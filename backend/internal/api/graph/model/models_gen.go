@@ -552,16 +552,18 @@ type SyncPairingCode struct {
 type SyncPeer struct {
 	Node string `json:"node"`
 	Name string `json:"name"`
-	// Where this instance reaches the peer. Empty when only the peer connects here.
+	// Where this instance reaches the peer. Empty when only the peer can connect, like a device that doesn't listen.
 	Address    *string    `json:"address,omitempty"`
 	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
+	// Connected now, so a change on either device reaches the other within seconds.
+	Online bool `json:"online"`
 }
 
 type SyncStatus struct {
 	// This instance's sync ID.
 	Node string `json:"node"`
-	// The name paired devices show for this instance.
-	Name  string      `json:"name"`
+	// The name other devices show for this one. Null until someone names it: the app asks for a name the first time sync is opened, and pairing waits for it.
+	Name  *string     `json:"name,omitempty"`
 	Peers []*SyncPeer `json:"peers"`
 	// Library titles synced here whose source hasn't been fetched yet.
 	PendingTitles int32 `json:"pendingTitles"`
