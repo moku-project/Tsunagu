@@ -260,15 +260,20 @@ func writeLine(b *strings.Builder, st Setting, c *Config, active bool) {
 		fmt.Fprintf(b, "  [%s]", st.Scope)
 	}
 	b.WriteString("\n")
+	v := st.get(c)
+	if ov, ok := c.envOverrides[st.Key]; ok {
+		// Write what the file says; the override only lasts while the variable is set.
+		fmt.Fprintf(b, "# %s overrides this right now (%s).\n", ov.Var, v)
+		v = ov.FileValue
+	}
 	prefix := ""
 	if !active {
 		prefix = "# "
 	}
-	fmt.Fprintf(b, "%s%s = %s\n\n", prefix, st.Key, tomlValue(st, c))
+	fmt.Fprintf(b, "%s%s = %s\n\n", prefix, st.Key, tomlValue(st, v))
 }
 
-func tomlValue(st Setting, c *Config) string {
-	v := st.get(c)
+func tomlValue(st Setting, v string) string {
 	switch st.Type {
 	case TypeBool, TypeInt:
 		return v
