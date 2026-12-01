@@ -17,11 +17,27 @@ type NearbyDevice struct {
 	Paired bool `json:"paired"`
 }
 
+// find runs discovery and makes every result carry its address list, which an app's own browser may leave out.
+func (e *Engine) find(ctx context.Context) ([]Nearby, error) {
+	found, err := e.discover(ctx, e.node)
+	if err != nil {
+		return nil, err
+	}
+	for i, n := range found {
+		if len(n.Addresses) == 0 {
+			found[i].Addresses = []string{n.Address}
+		} else if n.Address == "" {
+			found[i].Address = n.Addresses[0]
+		}
+	}
+	return found, nil
+}
+
 func (e *Engine) Nearby(ctx context.Context) ([]NearbyDevice, error) {
 	if e.discover == nil {
 		return nil, errors.New("local network discovery is off on this device")
 	}
-	found, err := e.discover(ctx, e.node)
+	found, err := e.find(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,12 +61,13 @@ func (e *Engine) Nearby(ctx context.Context) ([]NearbyDevice, error) {
 	return out, rows.Err()
 }
 
-// rediscover moves dialed peers to the address they now advertise, for when DHCP gave them a new one.
+// rediscover moves dialed peers to the address they now advertise, for when DHCP gave them a new one. A peer
+// advertising several addresses moves to the first that answers as that peer.
 func (e *Engine) rediscover(ctx context.Context) (int, error) {
 	if e.discover == nil {
 		return 0, nil
 	}
-	found, err := e.discover(ctx, e.node)
+	found, err := e.find(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -58,10 +75,19 @@ func (e *Engine) rediscover(ctx context.Context) (int, error) {
 	for _, n := range found {
 		var old string
 		err := e.db.QueryRowContext(ctx, `SELECT address FROM sync_peers WHERE node = ? AND dial_token != ''`, n.Node).Scan(&old)
-		if err != nil || old == n.Address || !replaceable(old) {
+		if err != nil || !replaceable(old) {
 			continue
 		}
-		if _, err := e.db.ExecContext(ctx, `UPDATE sync_peers SET address = ? WHERE node = ?`, n.Address, n.Node); err != nil {
+		address := n.Address
+		if len(n.Addresses) > 1 {
+			if address, err = reach(ctx, nil, n.Addresses, n.Node); err != nil {
+				continue
+			}
+		}
+		if address == old {
+			continue
+		}
+		if _, err := e.db.ExecContext(ctx, `UPDATE sync_peers SET address = ? WHERE node = ?`, address, n.Node); err != nil {
 			return moved, err
 		}
 		moved++
@@ -79,7 +105,8 @@ func replaceable(address string) bool {
 	return net.ParseIP(host) != nil || strings.HasSuffix(strings.ToLower(host), ".local")
 }
 
-// Addresses lists where other devices on the LAN can reach this instance's sync port.
+// Addresses lists where other devices can reach this instance's sync port, the likeliest first: the address the
+// default route uses, then other LAN ones, then VPN and overlay ones like Tailscale, then virtual adapters.
 func (e *Engine) Addresses() []string {
 	port := e.syncPort.Load()
 	if port == 0 {

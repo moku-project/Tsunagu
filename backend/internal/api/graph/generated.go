@@ -326,7 +326,7 @@ type ComplexityRoot struct {
 		ClearImageCache            func(childComplexity int) int
 		ClearReadingHistory        func(childComplexity int, mediaID *string) int
 		ClearStorageCategory       func(childComplexity int, key string) int
-		ConnectSyncPeer            func(childComplexity int, address string, code string, node string) int
+		ConnectSyncPeer            func(childComplexity int, address string, code string, node string, addresses []string) int
 		CreateDatabaseBackup       func(childComplexity int) int
 		CreateFolder               func(childComplexity int, name string, parentFolderID *string) int
 		CreateSyncPairingCode      func(childComplexity int) int
@@ -350,7 +350,7 @@ type ComplexityRoot struct {
 		MarkChaptersRead           func(childComplexity int, mediaID string, chapterIds []string, read bool) int
 		MigrateMangaDownloadFormat func(childComplexity int, target string) int
 		MigrateMedia               func(childComplexity int, fromMediaID string, toExtensionID string, toExternalID string) int
-		PreviewSyncPeer            func(childComplexity int, address string, code string) int
+		PreviewSyncPeer            func(childComplexity int, address string, code string, addresses []string) int
 		PullTracker                func(childComplexity int, mediaID string) int
 		RecomputeContentFilter     func(childComplexity int) int
 		RecordReadingSession       func(childComplexity int, input model.ReadingSessionInput) int
@@ -629,13 +629,15 @@ type ComplexityRoot struct {
 	}
 
 	SyncNearbyDevice struct {
-		Address func(childComplexity int) int
-		Name    func(childComplexity int) int
-		Node    func(childComplexity int) int
-		Paired  func(childComplexity int) int
+		Address   func(childComplexity int) int
+		Addresses func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Node      func(childComplexity int) int
+		Paired    func(childComplexity int) int
 	}
 
 	SyncPairPreview struct {
+		Address        func(childComplexity int) int
 		Folders        func(childComplexity int) int
 		MergingFolders func(childComplexity int) int
 		Name           func(childComplexity int) int
@@ -661,11 +663,13 @@ type ComplexityRoot struct {
 
 	SyncStatus struct {
 		Addresses         func(childComplexity int) int
+		ListenProblem     func(childComplexity int) int
 		MissingExtensions func(childComplexity int) int
 		Name              func(childComplexity int) int
 		Node              func(childComplexity int) int
 		Peers             func(childComplexity int) int
 		PendingTitles     func(childComplexity int) int
+		SyncPort          func(childComplexity int) int
 	}
 
 	TagFacet struct {
@@ -899,8 +903,8 @@ type MutationResolver interface {
 	ResetReadingStats(ctx context.Context) (bool, error)
 	RestoreDatabaseBackup(ctx context.Context, name string) (bool, error)
 	CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error)
-	PreviewSyncPeer(ctx context.Context, address string, code string) (*model.SyncPairPreview, error)
-	ConnectSyncPeer(ctx context.Context, address string, code string, node string) (*model.SyncPeer, error)
+	PreviewSyncPeer(ctx context.Context, address string, code string, addresses []string) (*model.SyncPairPreview, error)
+	ConnectSyncPeer(ctx context.Context, address string, code string, node string, addresses []string) (*model.SyncPeer, error)
 	InstallSyncExtension(ctx context.Context, packageName string) (*model.Extension, error)
 	RemoveSyncPeer(ctx context.Context, node string) (*model.SyncStatus, error)
 	SetSyncDeviceName(ctx context.Context, name string) (*model.SyncStatus, error)
@@ -2298,7 +2302,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ConnectSyncPeer(childComplexity, args["address"].(string), args["code"].(string), args["node"].(string)), true
+		return e.ComplexityRoot.Mutation.ConnectSyncPeer(childComplexity, args["address"].(string), args["code"].(string), args["node"].(string), args["addresses"].([]string)), true
 	case "Mutation.createDatabaseBackup":
 		if e.ComplexityRoot.Mutation.CreateDatabaseBackup == nil {
 			break
@@ -2537,7 +2541,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.PreviewSyncPeer(childComplexity, args["address"].(string), args["code"].(string)), true
+		return e.ComplexityRoot.Mutation.PreviewSyncPeer(childComplexity, args["address"].(string), args["code"].(string), args["addresses"].([]string)), true
 	case "Mutation.pullTracker":
 		if e.ComplexityRoot.Mutation.PullTracker == nil {
 			break
@@ -4172,6 +4176,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SyncNearbyDevice.Address(childComplexity), true
+	case "SyncNearbyDevice.addresses":
+		if e.ComplexityRoot.SyncNearbyDevice.Addresses == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncNearbyDevice.Addresses(childComplexity), true
 	case "SyncNearbyDevice.name":
 		if e.ComplexityRoot.SyncNearbyDevice.Name == nil {
 			break
@@ -4191,6 +4201,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SyncNearbyDevice.Paired(childComplexity), true
 
+	case "SyncPairPreview.address":
+		if e.ComplexityRoot.SyncPairPreview.Address == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncPairPreview.Address(childComplexity), true
 	case "SyncPairPreview.folders":
 		if e.ComplexityRoot.SyncPairPreview.Folders == nil {
 			break
@@ -4290,6 +4306,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SyncStatus.Addresses(childComplexity), true
+	case "SyncStatus.listenProblem":
+		if e.ComplexityRoot.SyncStatus.ListenProblem == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncStatus.ListenProblem(childComplexity), true
 	case "SyncStatus.missingExtensions":
 		if e.ComplexityRoot.SyncStatus.MissingExtensions == nil {
 			break
@@ -4320,6 +4342,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SyncStatus.PendingTitles(childComplexity), true
+	case "SyncStatus.syncPort":
+		if e.ComplexityRoot.SyncStatus.SyncPort == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncStatus.SyncPort(childComplexity), true
 
 	case "TagFacet.count":
 		if e.ComplexityRoot.TagFacet.Count == nil {
@@ -5734,6 +5762,8 @@ func (ec *executionContext) childFields_SyncNearbyDevice(ctx context.Context, fi
 		return ec.fieldContext_SyncNearbyDevice_name(ctx, field)
 	case "address":
 		return ec.fieldContext_SyncNearbyDevice_address(ctx, field)
+	case "addresses":
+		return ec.fieldContext_SyncNearbyDevice_addresses(ctx, field)
 	case "paired":
 		return ec.fieldContext_SyncNearbyDevice_paired(ctx, field)
 	}
@@ -5742,6 +5772,8 @@ func (ec *executionContext) childFields_SyncNearbyDevice(ctx context.Context, fi
 
 func (ec *executionContext) childFields_SyncPairPreview(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
+	case "address":
+		return ec.fieldContext_SyncPairPreview_address(ctx, field)
 	case "node":
 		return ec.fieldContext_SyncPairPreview_node(ctx, field)
 	case "name":
@@ -5802,6 +5834,10 @@ func (ec *executionContext) childFields_SyncStatus(ctx context.Context, field gr
 		return ec.fieldContext_SyncStatus_addresses(ctx, field)
 	case "missingExtensions":
 		return ec.fieldContext_SyncStatus_missingExtensions(ctx, field)
+	case "syncPort":
+		return ec.fieldContext_SyncStatus_syncPort(ctx, field)
+	case "listenProblem":
+		return ec.fieldContext_SyncStatus_listenProblem(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SyncStatus", field.Name)
 }
@@ -6341,6 +6377,14 @@ func (ec *executionContext) field_Mutation_connectSyncPeer_args(ctx context.Cont
 		return nil, err
 	}
 	args["node"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "addresses",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["addresses"] = arg3
 	return args, nil
 }
 
@@ -6735,6 +6779,14 @@ func (ec *executionContext) field_Mutation_previewSyncPeer_args(ctx context.Cont
 		return nil, err
 	}
 	args["code"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "addresses",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["addresses"] = arg2
 	return args, nil
 }
 
@@ -16255,7 +16307,7 @@ func (ec *executionContext) _Mutation_previewSyncPeer(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PreviewSyncPeer(ctx, fc.Args["address"].(string), fc.Args["code"].(string))
+			return ec.Resolvers.Mutation().PreviewSyncPeer(ctx, fc.Args["address"].(string), fc.Args["code"].(string), fc.Args["addresses"].([]string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.SyncPairPreview) graphql.Marshaler {
@@ -16299,7 +16351,7 @@ func (ec *executionContext) _Mutation_connectSyncPeer(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ConnectSyncPeer(ctx, fc.Args["address"].(string), fc.Args["code"].(string), fc.Args["node"].(string))
+			return ec.Resolvers.Mutation().ConnectSyncPeer(ctx, fc.Args["address"].(string), fc.Args["code"].(string), fc.Args["node"].(string), fc.Args["addresses"].([]string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.SyncPeer) graphql.Marshaler {
@@ -21116,6 +21168,29 @@ func (ec *executionContext) fieldContext_SyncNearbyDevice_address(_ context.Cont
 	return graphql.NewScalarFieldContext("SyncNearbyDevice", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _SyncNearbyDevice_addresses(ctx context.Context, field graphql.CollectedField, obj *model.SyncNearbyDevice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncNearbyDevice_addresses(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Addresses, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SyncNearbyDevice_addresses(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncNearbyDevice", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _SyncNearbyDevice_paired(ctx context.Context, field graphql.CollectedField, obj *model.SyncNearbyDevice) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -21137,6 +21212,29 @@ func (ec *executionContext) _SyncNearbyDevice_paired(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_SyncNearbyDevice_paired(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SyncNearbyDevice", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _SyncPairPreview_address(ctx context.Context, field graphql.CollectedField, obj *model.SyncPairPreview) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncPairPreview_address(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Address, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SyncPairPreview_address(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncPairPreview", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _SyncPairPreview_node(ctx context.Context, field graphql.CollectedField, obj *model.SyncPairPreview) (ret graphql.Marshaler) {
@@ -21638,6 +21736,52 @@ func (ec *executionContext) fieldContext_SyncStatus_missingExtensions(_ context.
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _SyncStatus_syncPort(ctx context.Context, field graphql.CollectedField, obj *model.SyncStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncStatus_syncPort(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SyncPort, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int32) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint32(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SyncStatus_syncPort(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncStatus", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _SyncStatus_listenProblem(ctx context.Context, field graphql.CollectedField, obj *model.SyncStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncStatus_listenProblem(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ListenProblem, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SyncStatus_listenProblem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncStatus", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _TagFacet_id(ctx context.Context, field graphql.CollectedField, obj *model.TagFacet) (ret graphql.Marshaler) {
@@ -30983,6 +31127,11 @@ func (ec *executionContext) _SyncNearbyDevice(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "addresses":
+			out.Values[i] = ec._SyncNearbyDevice_addresses(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "paired":
 			out.Values[i] = ec._SyncNearbyDevice_paired(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -31021,6 +31170,11 @@ func (ec *executionContext) _SyncPairPreview(ctx context.Context, sel ast.Select
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("SyncPairPreview")
+		case "address":
+			out.Values[i] = ec._SyncPairPreview_address(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "node":
 			out.Values[i] = ec._SyncPairPreview_node(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -31223,6 +31377,16 @@ func (ec *executionContext) _SyncStatus(ctx context.Context, sel ast.SelectionSe
 		case "missingExtensions":
 			out.Values[i] = ec._SyncStatus_missingExtensions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "syncPort":
+			out.Values[i] = ec._SyncStatus_syncPort(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "listenProblem":
+			out.Values[i] = ec._SyncStatus_listenProblem(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:

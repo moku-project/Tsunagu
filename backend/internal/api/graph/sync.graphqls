@@ -21,13 +21,20 @@ type SyncStatus {
   addresses: [String!]!
   "Extensions this device lacks that synced library titles come from. Those titles appear once it's installed."
   missingExtensions: [SyncMissingExtension!]!
+  "The port other devices pair and sync with on this one. Null when it doesn't listen."
+  syncPort: Int
+  "Why other devices may fail to reach this one, such as the configured sync port being taken by another program. Null when it listens as configured; show it when set."
+  listenProblem: String
 }
 
 "Another Tsunagu advertising on the local network."
 type SyncNearbyDevice {
   node: ID!
   name: String!
+  "The best of addresses: the one most likely reachable from here."
   address: String!
+  "Every address it advertised, best first. Pass them all to previewSyncPeer and connectSyncPeer, which use the first that answers."
+  addresses: [String!]!
   "Already paired with this one."
   paired: Boolean!
 }
@@ -50,6 +57,8 @@ type SyncMissingExtension {
 
 "What pairing with a device would merge. Shown before connecting so the user can back out."
 type SyncPairPreview {
+  "The address that answered. Pass it to connectSyncPeer."
+  address: String!
   node: ID!
   name: String!
   "Titles in their library, and how many of those this device doesn't have."
@@ -78,10 +87,10 @@ extend type Query {
 extend type Mutation {
   "Issues a one-time code another Tsunagu enters to pair with this one."
   createSyncPairingCode: SyncPairingCode!
-  "Shows what pairing with the Tsunagu at address would merge. The code stays usable."
-  previewSyncPeer(address: String!, code: String!): SyncPairPreview!
-  "Pairs with the Tsunagu at address, only if it's node, the device previewSyncPeer showed."
-  connectSyncPeer(address: String!, code: String!, node: ID!): SyncPeer!
+  "Shows what pairing with the Tsunagu at address would merge. The code stays usable. With addresses (such as every address in a QR code or a nearby device), they are tried together and the first that answers is used; address may then be empty."
+  previewSyncPeer(address: String!, code: String!, addresses: [String!]): SyncPairPreview!
+  "Pairs with the Tsunagu at address, only if it's node, the device previewSyncPeer showed. addresses works as in previewSyncPeer; only the address that answers gets the code."
+  connectSyncPeer(address: String!, code: String!, node: ID!, addresses: [String!]): SyncPeer!
   "Installs an extension synced titles need, adding the repository a paired device used when this one lacks it."
   installSyncExtension(packageName: String!): Extension!
   "Unpairs a device on this side."
