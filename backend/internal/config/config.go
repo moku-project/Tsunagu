@@ -48,6 +48,26 @@ type Config struct {
 	CloudflareSolverURL  string
 	ContentFilterLevel   string
 	MangaDownloadFormat  string
+
+	// Keys an environment variable overrides for this run, with the value the config file holds.
+	// tsunagu.toml keeps the file value, so an override never gets written back over it.
+	envOverrides map[string]envOverride
+}
+
+type envOverride struct {
+	Var       string
+	FileValue string
+}
+
+// overrideFromEnv applies an environment variable to one setting for this run only.
+func (c *Config) overrideFromEnv(key, envVar, value string, dst *string) {
+	if c.envOverrides == nil {
+		c.envOverrides = map[string]envOverride{}
+	}
+	if _, ok := c.envOverrides[key]; !ok {
+		c.envOverrides[key] = envOverride{Var: envVar, FileValue: *dst}
+	}
+	*dst = value
 }
 
 func (c *Config) IdleTimeout() time.Duration {
@@ -133,10 +153,10 @@ func Load(opts Options) (*Config, string, map[string]bool, error) {
 	}
 
 	if addr := os.Getenv("TSUNAGU_ADDR"); addr != "" {
-		c.HTTPAddr = addr
+		c.overrideFromEnv("http_addr", "TSUNAGU_ADDR", addr, &c.HTTPAddr)
 	}
 	if addr, ok := os.LookupEnv("TSUNAGU_SYNC_ADDR"); ok {
-		c.SyncAddr = addr
+		c.overrideFromEnv("sync_addr", "TSUNAGU_SYNC_ADDR", addr, &c.SyncAddr)
 	}
 
 	c.rebaseDataDir(opts.DataDir)
