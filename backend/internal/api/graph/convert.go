@@ -25,6 +25,7 @@ import (
 	"tsunagu/backend/internal/metadata"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/tracker"
+	"tsunagu/backend/internal/webui"
 )
 
 func toContentFilterRule(r contentfilter.Rule) *model.ContentFilterRule {
@@ -887,4 +888,26 @@ func nonEmptyPtr(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func webUIStatus(st webui.Status) *model.WebUIStatus {
+	opt := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	out := &model.WebUIStatus{
+		Enabled:       st.Enabled,
+		Custom:        st.Custom,
+		Version:       opt(st.Version),
+		LatestVersion: opt(st.Latest),
+		Updating:      st.Updating,
+		Error:         opt(st.Error),
+	}
+	if !st.LastChecked.IsZero() {
+		t := st.LastChecked
+		out.LastCheckedAt = &t
+	}
+	return out
 }

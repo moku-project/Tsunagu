@@ -23,6 +23,7 @@ import (
 	"tsunagu/backend/internal/streamresolve"
 	syncpkg "tsunagu/backend/internal/sync"
 	"tsunagu/backend/internal/tracker"
+	"tsunagu/backend/internal/webui"
 )
 
 type Resolver struct {
@@ -41,6 +42,7 @@ type Resolver struct {
 	Au        *automation.Manager
 	Am        *auth.Manager
 	Ms        *mokusync.Engine
+	Wu        *webui.Manager
 	MediaDir  string
 	Name      string
 	Version   string
