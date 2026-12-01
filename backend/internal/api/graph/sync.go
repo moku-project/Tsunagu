@@ -17,6 +17,13 @@ func (r *Resolver) syncStatus(ctx context.Context) (*model.SyncStatus, error) {
 		return nil, err
 	}
 	out := &model.SyncStatus{Node: st.Node, Peers: []*model.SyncPeer{}, PendingTitles: int32(st.PendingTitles), Addresses: st.Addresses, MissingExtensions: toMissingExtensions(st.MissingExtensions)}
+	if st.SyncPort > 0 {
+		port := int32(st.SyncPort)
+		out.SyncPort = &port
+	}
+	if st.ListenProblem != "" {
+		out.ListenProblem = &st.ListenProblem
+	}
 	if st.Name != "" {
 		out.Name = &st.Name
 	}
@@ -45,18 +52,18 @@ func (r *Resolver) syncNearby(ctx context.Context) ([]*model.SyncNearbyDevice, e
 	}
 	out := make([]*model.SyncNearbyDevice, 0, len(found))
 	for _, d := range found {
-		out = append(out, &model.SyncNearbyDevice{Node: d.Node, Name: d.Name, Address: d.Address, Paired: d.Paired})
+		out = append(out, &model.SyncNearbyDevice{Node: d.Node, Name: d.Name, Address: d.Address, Addresses: d.Addresses, Paired: d.Paired})
 	}
 	return out, nil
 }
 
-func (r *Resolver) previewSyncPeer(ctx context.Context, address, code string) (*model.SyncPairPreview, error) {
-	p, err := r.Ms.Preview(ctx, nil, address, code)
+func (r *Resolver) previewSyncPeer(ctx context.Context, address string, addresses []string, code string) (*model.SyncPairPreview, error) {
+	p, err := r.Ms.PreviewAny(ctx, nil, address, addresses, code)
 	if err != nil {
 		return nil, err
 	}
 	return &model.SyncPairPreview{
-		Node: p.Node, Name: p.Name, Titles: int32(p.Titles), NewTitles: int32(p.NewTitles), SentTitles: int32(p.SentTitles),
+		Address: p.Address, Node: p.Node, Name: p.Name, Titles: int32(p.Titles), NewTitles: int32(p.NewTitles), SentTitles: int32(p.SentTitles),
 		Folders: int32(p.Folders), ReadChapters: int32(p.ReadChapters), MergingFolders: p.MergingFolders,
 	}, nil
 }

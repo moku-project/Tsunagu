@@ -38,7 +38,9 @@ type Engine struct {
 	remoteChanged atomic.Bool
 	// syncPort is the LAN port peers reach this instance on; 0 when it only dials out.
 	syncPort atomic.Int32
-	discover func(ctx context.Context, self string) ([]Nearby, error)
+	// listenProblem says why other devices may not reach this one, like the sync port being taken; "" when fine.
+	listenProblem atomic.Pointer[string]
+	discover      func(ctx context.Context, self string) ([]Nearby, error)
 	// unreachable counts dialed peers whose watcher is failing; discovery then looks for their new address.
 	unreachable  atomic.Int32
 	pairFailures atomic.Int32
@@ -81,6 +83,17 @@ func (e *Engine) SetSyncPort(port int) { e.syncPort.Store(int32(port)) }
 
 // SyncPort is the port peers reach this instance on, or 0 when it only dials out.
 func (e *Engine) SyncPort() int { return int(e.syncPort.Load()) }
+
+// SetListenProblem records why other devices may fail to reach this one, for the apps to show; "" clears it.
+func (e *Engine) SetListenProblem(msg string) { e.listenProblem.Store(&msg) }
+
+// ListenProblem is what SetListenProblem last recorded.
+func (e *Engine) ListenProblem() string {
+	if p := e.listenProblem.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
 
 // SetDiscovery turns on finding instances on the local network; call before Run.
 func (e *Engine) SetDiscovery(find func(ctx context.Context, self string) ([]Nearby, error)) {

@@ -600,17 +600,22 @@ type SyncMissingExtension struct {
 
 // Another Tsunagu advertising on the local network.
 type SyncNearbyDevice struct {
-	Node    string `json:"node"`
-	Name    string `json:"name"`
+	Node string `json:"node"`
+	Name string `json:"name"`
+	// The best of addresses: the one most likely reachable from here.
 	Address string `json:"address"`
+	// Every address it advertised, best first. Pass them all to previewSyncPeer and connectSyncPeer, which use the first that answers.
+	Addresses []string `json:"addresses"`
 	// Already paired with this one.
 	Paired bool `json:"paired"`
 }
 
 // What pairing with a device would merge. Shown before connecting so the user can back out.
 type SyncPairPreview struct {
-	Node string `json:"node"`
-	Name string `json:"name"`
+	// The address that answered. Pass it to connectSyncPeer.
+	Address string `json:"address"`
+	Node    string `json:"node"`
+	Name    string `json:"name"`
 	// Titles in their library, and how many of those this device doesn't have.
 	Titles    int32 `json:"titles"`
 	NewTitles int32 `json:"newTitles"`
@@ -651,6 +656,10 @@ type SyncStatus struct {
 	Addresses []string `json:"addresses"`
 	// Extensions this device lacks that synced library titles come from. Those titles appear once it's installed.
 	MissingExtensions []*SyncMissingExtension `json:"missingExtensions"`
+	// The port other devices pair and sync with on this one. Null when it doesn't listen.
+	SyncPort *int32 `json:"syncPort,omitempty"`
+	// Why other devices may fail to reach this one, such as the configured sync port being taken by another program. Null when it listens as configured; show it when set.
+	ListenProblem *string `json:"listenProblem,omitempty"`
 }
 
 type TagFacet struct {
