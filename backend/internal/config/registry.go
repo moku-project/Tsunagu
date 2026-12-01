@@ -126,6 +126,8 @@ var settings = []Setting{
 	{"allowed_origins", KindRuntime, TypeString, ScopeFullRestart, notEditable, "Extra browser origins allowed to use the API, comma-separated (e.g. https://moku.example.com). Localhost and the desktop app are always allowed.", strGet(func(c *Config) *string { return &c.AllowedOrigins }), strSet(func(c *Config) *string { return &c.AllowedOrigins })},
 	{"sandbox_jar_path", KindRuntime, TypeString, ScopeFullRestart, notEditable, "Path to sandbox.jar. A bundled launcher may override this at runtime.", strGet(func(c *Config) *string { return &c.SandboxJarPath }), strSet(func(c *Config) *string { return &c.SandboxJarPath })},
 
+	{"webui_dir", KindRuntime, TypeString, ScopeFullRestart, notEditable, "Moku WebUI build served at /. Packages set TSUNAGU_WEBUI_DIR to the one they ship; setting this wins over it. Empty turns the WebUI off.", strGet(func(c *Config) *string { return &c.WebUIDir }), strSet(func(c *Config) *string { return &c.WebUIDir })},
+
 	{"server_name", KindRuntime, TypeString, ScopeLive, editable, "Name apps show for this server, e.g. Home or Living Room.", strGet(func(c *Config) *string { return &c.ServerName }), strSet(func(c *Config) *string { return &c.ServerName })},
 	{"public_url", KindRuntime, TypeString, ScopeFullRestart, editable, "Externally reachable base URL (OAuth callbacks, image links).", strGet(func(c *Config) *string { return &c.PublicURL }), strSet(func(c *Config) *string { return &c.PublicURL })},
 	{"media_dir", KindRuntime, TypeString, ScopeFullRestart, editable, "Where covers, downloads and other media are stored. Move existing files yourself before changing.", strGet(func(c *Config) *string { return &c.MediaDir }), strSet(func(c *Config) *string { return &c.MediaDir })},

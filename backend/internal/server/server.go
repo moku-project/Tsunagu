@@ -378,6 +378,11 @@ func Start(opts Options) (*Server, error) {
 	}
 	go syncEngine.Run(syncCtx, nil, 2*time.Second, time.Minute)
 	registerRoutes(mux, authMgr)
+	webUI := newWebUIHandler(cfg.WebUIDir)
+	mux.Handle("/", webUI)
+	if webUI.ok {
+		log.Printf("serving the WebUI from %s", cfg.WebUIDir)
+	}
 	registerGraphQL(mux, &graph.Resolver{
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,
 		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine,
