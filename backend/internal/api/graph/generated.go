@@ -372,6 +372,7 @@ type ComplexityRoot struct {
 		ResetContentFilterRules    func(childComplexity int) int
 		ResetMediaAutomation       func(childComplexity int, mediaID *string) int
 		ResetReadingStats          func(childComplexity int) int
+		RestoreDatabaseBackup      func(childComplexity int, name string) int
 		ResyncTrack                func(childComplexity int, linkID string) int
 		RetryDownload              func(childComplexity int, mediaID string, chapterID string) int
 		SetChaptersBookmarked      func(childComplexity int, mediaID string, chapterIds []string, bookmarked bool) int
@@ -896,6 +897,7 @@ type MutationResolver interface {
 	ImportReadingHistory(ctx context.Context, source string, sessions []*model.ReadingSessionInput, days []*model.ReadingDayInput) (*model.ReadingHistoryImport, error)
 	ClearReadingHistory(ctx context.Context, mediaID *string) (int32, error)
 	ResetReadingStats(ctx context.Context) (bool, error)
+	RestoreDatabaseBackup(ctx context.Context, name string) (bool, error)
 	CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error)
 	PreviewSyncPeer(ctx context.Context, address string, code string) (*model.SyncPairPreview, error)
 	ConnectSyncPeer(ctx context.Context, address string, code string, node string) (*model.SyncPeer, error)
@@ -2747,6 +2749,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ResetReadingStats(childComplexity), true
+	case "Mutation.restoreDatabaseBackup":
+		if e.ComplexityRoot.Mutation.RestoreDatabaseBackup == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_restoreDatabaseBackup_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RestoreDatabaseBackup(childComplexity, args["name"].(string)), true
 	case "Mutation.resyncTrack":
 		if e.ComplexityRoot.Mutation.ResyncTrack == nil {
 			break
@@ -4859,7 +4872,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "history.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
+//go:embed "history.graphqls" "restore.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -4872,6 +4885,7 @@ func sourceData(filename string) string {
 
 var sources = []*ast.Source{
 	{Name: "history.graphqls", Input: sourceData("history.graphqls"), BuiltIn: false},
+	{Name: "restore.graphqls", Input: sourceData("restore.graphqls"), BuiltIn: false},
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
 	{Name: "sync.graphqls", Input: sourceData("sync.graphqls"), BuiltIn: false},
 	{Name: "webui.graphqls", Input: sourceData("webui.graphqls"), BuiltIn: false},
@@ -7039,6 +7053,20 @@ func (ec *executionContext) field_Mutation_resetMediaAutomation_args(ctx context
 		return nil, err
 	}
 	args["mediaId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_restoreDatabaseBackup_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "name",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["name"] = arg0
 	return args, nil
 }
 
@@ -16139,6 +16167,50 @@ func (ec *executionContext) _Mutation_resetReadingStats(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_Mutation_resetReadingStats(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Mutation", field, true, true, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _Mutation_restoreDatabaseBackup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_restoreDatabaseBackup(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RestoreDatabaseBackup(ctx, fc.Args["name"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_restoreDatabaseBackup(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_restoreDatabaseBackup_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Mutation_createSyncPairingCode(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
@@ -28464,6 +28536,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "resetReadingStats":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_resetReadingStats(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "restoreDatabaseBackup":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_restoreDatabaseBackup(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

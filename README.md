@@ -40,6 +40,7 @@ Neither is required for local/loopback use — auth only matters once the server
 
 - **Mihon/Tachiyomi-format export** (`.tachibk`) — `exportMihonBackup`/`importMihonBackup` mutations. Manga/novel library only; anime is never included, since the format has no concept of it.
 - **SQLite snapshots** — `createDatabaseBackup`/`deleteDatabaseBackup` mutations, plus automatic scheduled snapshots via `backup_interval_hours`/`backup_retention_count` in `tsunagu.toml`.
+- **Restoring a snapshot** — on any Tsunagu, including one built into an app, so a PC's library can move to a phone. Upload it (`POST /api/backups/restore-file`, multipart field `file`) or pick one of the server's own (`restoreDatabaseBackup`), then restart the server. Before opening the database, Tsunagu checks the snapshot (a Tsunagu database, not from a newer version), keeps the database it replaces as `backups/pre-restore-<time>.db` (restore that to undo), and swaps it in. The library, progress, history and tracker links come over; the device keeps its own settings (paths, password, WebUI), extensions and name. Extensions it lacks are listed as not installed, downloads and cached files stay behind, and it gets a fresh sync identity, so pair it with other devices again.
 
 ## Moku Sync
 

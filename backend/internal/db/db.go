@@ -194,3 +194,18 @@ func migrate(conn *sql.DB) error {
 
 	return nil
 }
+
+// OpenRaw opens a database without migrating it, for inspecting one this server didn't create.
+func OpenRaw(path string) (*sql.DB, error) {
+	return sql.Open(driverName, path)
+}
+
+// KnownMigration reports whether this build has the named migration.
+func KnownMigration(name string) bool {
+	for _, m := range migrations {
+		if m.name == name {
+			return true
+		}
+	}
+	return false
+}

@@ -2,6 +2,7 @@ package rest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -86,4 +87,46 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		"trackingImported":   res.TrackingImported,
 		"warnings":           res.Warnings,
 	})
+}
+
+// DatabaseRestoreHandler stages a Tsunagu database snapshot, such as one made on another device, to replace
+// this server's database on its next start. Apps restart their bundled or embedded server afterwards.
+type DatabaseRestoreHandler struct {
+	Cfg *config.Store
+}
+
+func (h *DatabaseRestoreHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	// Libraries with cached pages run to hundreds of MB; stream the part instead of buffering a form.
+	mr, err := r.MultipartReader()
+	if err != nil {
+		http.Error(w, "invalid upload", http.StatusBadRequest)
+		return
+	}
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			http.Error(w, "missing file field", http.StatusBadRequest)
+			return
+		}
+		if part.FormName() != "file" {
+			part.Close()
+			continue
+		}
+		err = backup.Stage(r.Context(), h.Cfg.Config().DBPath, part)
+		part.Close()
+		switch {
+		case errors.Is(err, backup.ErrNotTsunagu), errors.Is(err, backup.ErrNewer):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case err != nil:
+			http.Error(w, fmt.Sprintf("restore failed: %v", err), http.StatusInternalServerError)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"restartRequired": true})
+		}
+		return
+	}
 }
