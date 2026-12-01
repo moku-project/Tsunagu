@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,9 +28,11 @@ const (
 var mdnsGroup = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
 
 type Nearby struct {
-	Node    string `json:"node"`
-	Name    string `json:"name"`
-	Address string `json:"address"`
+	Node string `json:"node"`
+	Name string `json:"name"`
+	// Address is the best of Addresses, every address it advertised, ranked by how likely this device reaches it.
+	Address   string   `json:"address"`
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 type advert struct {
@@ -230,28 +233,43 @@ func multicastInterfaces() []net.Interface {
 	return out
 }
 
+// interfaceIPv4s lists the addresses to advertise on ifi, or on every interface when it's nil, best first.
 func interfaceIPv4s(ifi *net.Interface) [][4]byte {
-	var addrs []net.Addr
-	var err error
-	if ifi != nil {
-		addrs, err = ifi.Addrs()
-	} else {
-		addrs, err = net.InterfaceAddrs()
-	}
-	if err != nil {
-		return nil
-	}
 	var out [][4]byte
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() {
-			continue
-		}
-		if v4 := n.IP.To4(); v4 != nil {
-			out = append(out, [4]byte(v4))
-		}
+	for _, a := range rankedLocal(ifi) {
+		out = append(out, [4]byte(a.ip))
 	}
 	return out
+}
+
+// interfaceFor is the joined interface on the querier's subnet, for when the OS can't say where a query arrived.
+func interfaceFor(src net.IP, joined []net.Interface) *net.Interface {
+	var addrs []localAddr
+	for i := range joined {
+		addrs = append(addrs, localAddrs(&joined[i])...)
+	}
+	index, ok := pickInterface(src, addrs)
+	if !ok {
+		return nil
+	}
+	for i := range joined {
+		if joined[i].Index == index {
+			return &joined[i]
+		}
+	}
+	return nil
+}
+
+// bestInterface is the joined interface holding this machine's best-ranked address, or nil.
+func bestInterface(joined []net.Interface) *net.Interface {
+	for _, a := range rankedLocal(nil) {
+		for i := range joined {
+			if joined[i].Index == a.index {
+				return &joined[i]
+			}
+		}
+	}
+	return nil
 }
 
 // Advertise answers mDNS queries for this instance's sync port until ctx ends, then says goodbye.
@@ -302,7 +320,11 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 	ad := newAdvert(e.node, e.Name(), port)
 	current.Store(&ad)
 
+	// The outgoing interface is a socket option, so choosing it and writing mustn't interleave with another send.
+	var wmu sync.Mutex
 	send := func(msg func(ips [][4]byte) []byte, to []net.Interface) {
+		wmu.Lock()
+		defer wmu.Unlock()
 		for _, ifi := range to {
 			if b := msg(interfaceIPv4s(&ifi)); b != nil && pc.SetMulticastInterface(&ifi) == nil {
 				_, _ = pc.WriteTo(b, nil, mdnsGroup)
@@ -334,19 +356,34 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 			if cm != nil && cm.IfIndex != 0 {
 				ifi, _ = net.InterfaceByIndex(cm.IfIndex)
 			}
-			legacy := src.Port != mdnsGroup.Port
-			reply := current.Load().answer(buf[:n], interfaceIPv4s(ifi), legacy)
-			if reply == nil {
+			// Most mDNS traffic asks about other services; skip it before looking up interfaces and routes.
+			if current.Load().answer(buf[:n], nil, false) == nil {
 				continue
 			}
-			if legacy {
-				_, _ = pc.WriteTo(reply, nil, src)
-			} else if ifi != nil {
-				if pc.SetMulticastInterface(ifi) == nil {
-					_, _ = pc.WriteTo(reply, nil, mdnsGroup)
+			// Windows never reports the receiving interface, so the querier's subnet stands in for it. Answering
+			// with every address instead hands out Hyper-V, WSL or VPN addresses the querier can't reach.
+			if ifi == nil {
+				ifi = interfaceFor(src.IP, interfaces())
+			}
+			ad, query := current.Load(), buf[:n]
+			answer := func(ips [][4]byte) []byte { return ad.answer(query, ips, false) }
+			switch {
+			case src.Port != mdnsGroup.Port:
+				// A one-shot querier gets a single unicast reply; off every known subnet, the best interface is the guess.
+				if ifi == nil {
+					ifi = bestInterface(interfaces())
 				}
-			} else {
-				_, _ = pc.WriteTo(reply, nil, mdnsGroup)
+				if ifi == nil {
+					continue
+				}
+				if reply := ad.answer(query, interfaceIPv4s(ifi), true); reply != nil {
+					_, _ = pc.WriteTo(reply, nil, src)
+				}
+			case ifi != nil:
+				send(answer, []net.Interface{*ifi})
+			default:
+				// Unknown network: answer on each interface with that interface's own addresses.
+				send(answer, interfaces())
 			}
 		}
 	}()
@@ -450,7 +487,10 @@ func (s *browseState) add(msg []byte) {
 				if err != nil {
 					return
 				}
-				s.a[name] = append(s.a[name], r.A)
+				// The same answer can arrive on both browse sockets, or once per interface.
+				if !slices.Contains(s.a[name], r.A) {
+					s.a[name] = append(s.a[name], r.A)
+				}
 			default:
 				if err := sec.skip(); err != nil {
 					return
@@ -461,6 +501,7 @@ func (s *browseState) add(msg []byte) {
 }
 
 func (s *browseState) found(self string) []Nearby {
+	local := localAddrs(nil)
 	seen := map[string]bool{}
 	var out []Nearby
 	for instance, live := range s.instances {
@@ -475,13 +516,21 @@ func (s *browseState) found(self string) []Nearby {
 			}
 		}
 		node := fields["node"]
-		ips := s.a[strings.ToLower(srv.Target.String())]
-		if node == "" || node == self || seen[node] || len(ips) == 0 {
+		raw := s.a[strings.ToLower(srv.Target.String())]
+		if node == "" || node == self || seen[node] || len(raw) == 0 {
 			continue
 		}
 		seen[node] = true
-		ip := net.IP(ips[0][:])
-		out = append(out, Nearby{Node: node, Name: fields["name"], Address: fmt.Sprintf("http://%s", net.JoinHostPort(ip.String(), fmt.Sprint(srv.Port)))})
+		ips := make([]net.IP, len(raw))
+		for i := range raw {
+			ips[i] = net.IP(raw[i][:])
+		}
+		n := Nearby{Node: node, Name: fields["name"]}
+		for _, ip := range rankRemote(ips, local) {
+			n.Addresses = append(n.Addresses, fmt.Sprintf("http://%s", net.JoinHostPort(ip.String(), fmt.Sprint(srv.Port))))
+		}
+		n.Address = n.Addresses[0]
+		out = append(out, n)
 	}
 	return out
 }
@@ -493,16 +542,29 @@ func Browse(ctx context.Context, wait time.Duration, self string) ([]Nearby, err
 		return nil, err
 	}
 	defer c.Close()
-	pc := ipv4.NewPacketConn(c)
-	_ = pc.SetMulticastTTL(255)
-	_ = pc.SetMulticastLoopback(true)
+	// The query from c is one-shot (not from port 5353), which compliant responders answer straight back to c.
+	// A responder that answers by multicast regardless is heard by a socket on 5353 in the group, and
+	// a query from it asks the standard way.
+	conns := []*ipv4.PacketConn{ipv4.NewPacketConn(c)}
+	if mc, err := (&net.ListenConfig{Control: reuseAddr}).ListenPacket(ctx, "udp4", "0.0.0.0:5353"); err == nil {
+		defer mc.Close()
+		pc := ipv4.NewPacketConn(mc)
+		for _, ifi := range multicastInterfaces() {
+			_ = pc.JoinGroup(&ifi, mdnsGroup)
+		}
+		conns = append(conns, pc)
+	}
 	q := browseQuery()
 	query := func() error {
 		sent := false
-		for _, ifi := range multicastInterfaces() {
-			if pc.SetMulticastInterface(&ifi) == nil {
-				if _, err := pc.WriteTo(q, nil, mdnsGroup); err == nil {
-					sent = true
+		for _, pc := range conns {
+			_ = pc.SetMulticastTTL(255)
+			_ = pc.SetMulticastLoopback(true)
+			for _, ifi := range multicastInterfaces() {
+				if pc.SetMulticastInterface(&ifi) == nil {
+					if _, err := pc.WriteTo(q, nil, mdnsGroup); err == nil {
+						sent = true
+					}
 				}
 			}
 		}
@@ -522,18 +584,35 @@ func Browse(ctx context.Context, wait time.Duration, self string) ([]Nearby, err
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
-	_ = c.SetReadDeadline(deadline)
-	stop := context.AfterFunc(ctx, func() { _ = c.SetReadDeadline(time.Now()) })
+	for _, pc := range conns {
+		_ = pc.SetReadDeadline(deadline)
+	}
+	stop := context.AfterFunc(ctx, func() {
+		for _, pc := range conns {
+			_ = pc.SetReadDeadline(time.Now())
+		}
+	})
 	defer stop()
 	s := newBrowseState()
-	buf := make([]byte, 9000)
-	for {
-		n, _, err := c.ReadFrom(buf)
-		if err != nil {
-			break
-		}
-		s.add(buf[:n])
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, pc := range conns {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			buf := make([]byte, 9000)
+			for {
+				n, _, _, err := pc.ReadFrom(buf)
+				if err != nil {
+					return
+				}
+				mu.Lock()
+				s.add(buf[:n])
+				mu.Unlock()
+			}
+		}()
 	}
+	wg.Wait()
 	return s.found(self), ctx.Err()
 }
 

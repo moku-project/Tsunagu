@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -38,8 +39,8 @@ func TestAdvertAnswersABrowse(t *testing.T) {
 	s := newBrowseState()
 	s.add(reply)
 	got := s.found("someone-else")
-	want := Nearby{Node: "0123456789abcdef", Name: "Living room PC", Address: "http://192.168.1.20:6008"}
-	if len(got) != 1 || got[0] != want {
+	want := Nearby{Node: "0123456789abcdef", Name: "Living room PC", Address: "http://192.168.1.20:6008", Addresses: []string{"http://192.168.1.20:6008"}}
+	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Fatalf("found %+v, want %+v", got, want)
 	}
 	if found := s.found("0123456789abcdef"); len(found) != 0 {
