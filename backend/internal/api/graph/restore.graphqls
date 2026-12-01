@@ -1,0 +1,8 @@
+extend type Mutation {
+  """
+  Sets one of this server's database snapshots to replace its database on the next start, such as one copied
+  from another device. The library comes over; this device keeps its settings, extensions and a fresh sync
+  identity, and the database it replaces is kept as a pre-restore snapshot. Restart the server to apply it.
+  """
+  restoreDatabaseBackup(name: String!): Boolean!
+}

@@ -133,6 +133,12 @@ func Start(opts Options) (*Server, error) {
 	s.cleanups = append(s.cleanups, func() { _ = ln.Close() })
 	boundAddr := ln.Addr().String()
 
+	// A restore staged through the API replaces the database before anything opens it.
+	if restored, err := backup.ApplyPending(context.Background(), bootCfg.DBPath, filepath.Join(bootCfg.DataDir, "backups")); err != nil {
+		log.Printf("%v; starting on the existing database", err)
+	} else if restored {
+		log.Print("restored the database from a snapshot; the one it replaced is in backups/ as pre-restore-*.db")
+	}
 	conn, err := db.Open(bootCfg.DBPath)
 	if err != nil {
 		return nil, fmt.Errorf("opening db: %w", err)
@@ -346,6 +352,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/proxy/icon/", &rest.IconProxyHandler{Q: q, IconCacheDir: filepath.Join(absMediaDir, "icons")})
 	mux.Handle("/internal/flaresolverr/", fsMgr.SolveHandler("/internal/flaresolverr"))
 	mux.Handle("/api/backups/import-file", &rest.BackupImportHandler{Q: q, Cfg: store})
+	mux.Handle("/api/backups/restore-file", &rest.DatabaseRestoreHandler{Cfg: store})
 	mux.Handle("/api/extensions/install-file", &rest.ExtensionUploadHandler{Sy: syncer, Sc: supervised})
 	mux.HandleFunc("/api/tracker/mal/callback", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
