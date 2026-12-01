@@ -18,6 +18,14 @@ GraphQL at `http://localhost:6007/api/graphql` (playground at `/api/graphql/play
 - **Arch** — [`packaging/tsunagu`](packaging/tsunagu/PKGBUILD) (latest tagged release) or [`packaging/tsunagu-git`](packaging/tsunagu-git/PKGBUILD) (latest commit), built with `makepkg -si` since neither is on the AUR yet. Either installs `/usr/bin/tsunagu` plus the sandbox jar it needs. [Moku](https://github.com/moku-project/Moku)'s default `moku`/`moku-git` PKGBUILDs depend on these to bundle the backend automatically.
 - **Nix** — `nix build .#tsunagu` (see `nix/packages.nix`).
 
+## WebUI
+
+Tsunagu serves the [Moku](https://github.com/moku-project/Moku) WebUI at `/`, so any browser can use it without installing an app.
+
+- **Where it comes from** — a Moku WebUI build (the `moku-webui-<version>.zip` attached to Moku releases, unzipped) in `webui_dir`, `<data_dir>/webui` by default. `TSUNAGU_WEBUI_DIR` points at one too; packages use it for the WebUI they ship, and a `webui_dir` in `tsunagu.toml` still wins. Set `webui_dir = ""` to turn it off.
+- **Nix** — `tsunagu.withWebUI <build>` wraps the server with a WebUI; Moku's flake uses it to pair each server with its matching frontend.
+- **Access** — the page itself is public; the app signs in through the same password or token as any client. To use it from other devices, bind `http_addr` beyond loopback and set a password first.
+
 ## Auth
 
 Two independent, optional gates in front of the API:

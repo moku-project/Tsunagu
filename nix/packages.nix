@@ -95,17 +95,23 @@ let
     meta.sourceProvenance = with lib.sourceTypes; [ fromSource binaryBytecode ];
   });
 
-  full = pkgs.symlinkJoin {
+  # webui: a Moku WebUI build (its index.html at the top) to serve at /, or null for none.
+  mkFull = webui: pkgs.symlinkJoin {
     name = "tsunagu-${version}";
     paths = [ server ];
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
-      wrapProgram $out/bin/tsunagu \
-        --set TSUNAGU_SANDBOX_JAR ${sandboxJar}/share/tsunagu/sandbox.jar \
-        --prefix PATH : ${lib.makeBinPath [ jre pkgs.ffmpeg-headless ]}
+      wrapProgram $out/bin/tsunagu ${lib.escapeShellArgs ([
+        "--set" "TSUNAGU_SANDBOX_JAR" "${sandboxJar}/share/tsunagu/sandbox.jar"
+        "--prefix" "PATH" ":" (lib.makeBinPath [ jre pkgs.ffmpeg-headless ])
+      ] ++ lib.optionals (webui != null) [ "--set-default" "TSUNAGU_WEBUI_DIR" "${webui}" ])}
     '';
+    # Moku's flake builds its WebUI and passes it here: tsunagu.withWebUI mokuWebui.
+    passthru.withWebUI = mkFull;
     meta.mainProgram = "tsunagu";
   };
+
+  full = mkFull null;
 
 in
 {

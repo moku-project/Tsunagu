@@ -21,6 +21,7 @@ type Config struct {
 	DownloadsDir      string
 	LocalSourceDir    string
 	SandboxJarPath    string
+	WebUIDir          string
 	SandboxAddr       string
 	SandboxPort       int
 	SandboxExtDir     string
@@ -62,6 +63,7 @@ func Defaults() Config {
 		JarCacheDir:          "jar-cache",
 		MediaDir:             "media",
 		SandboxJarPath:       "sandbox.jar",
+		WebUIDir:             "webui",
 		SandboxAddr:          "localhost:50051",
 		SandboxPort:          50051,
 		SandboxExtDir:        "sandbox/extensions",
@@ -132,6 +134,10 @@ func Load(opts Options) (*Config, string, map[string]bool, error) {
 	if addr, ok := os.LookupEnv("TSUNAGU_SYNC_ADDR"); ok {
 		c.SyncAddr = addr
 	}
+	// Packages point this at the WebUI they ship; a webui_dir in the config file still wins.
+	if dir := os.Getenv("TSUNAGU_WEBUI_DIR"); dir != "" && !active["webui_dir"] {
+		c.WebUIDir = dir
+	}
 
 	c.rebaseDataDir(opts.DataDir)
 	c.applyDataDir(active)
@@ -148,7 +154,7 @@ func (c *Config) rebaseDataDir(dataDir string) {
 	if old == "" {
 		return
 	}
-	for _, p := range []*string{&c.DBPath, &c.JarCacheDir, &c.MediaDir, &c.DownloadsDir, &c.LocalSourceDir, &c.SandboxExtDir, &c.SandboxStorageDir} {
+	for _, p := range []*string{&c.DBPath, &c.JarCacheDir, &c.WebUIDir, &c.MediaDir, &c.DownloadsDir, &c.LocalSourceDir, &c.SandboxExtDir, &c.SandboxStorageDir} {
 		if rel, err := filepath.Rel(old, *p); err == nil && filepath.IsAbs(*p) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			*p = filepath.Join(dataDir, rel)
 		}
@@ -166,6 +172,7 @@ func (c *Config) applyDataDir(active map[string]bool) {
 	}
 	root("db_path", "tsunagu.db", "tsunagu.db", &c.DBPath)
 	root("jar_cache_dir", "jar-cache", "jar-cache", &c.JarCacheDir)
+	root("webui_dir", "webui", "webui", &c.WebUIDir)
 	root("media_dir", "media", "media", &c.MediaDir)
 	root("sandbox_extensions_dir", "sandbox/extensions", "extensions", &c.SandboxExtDir)
 	root("sandbox_storage_dir", "data/plugin-storage", "plugin-storage", &c.SandboxStorageDir)

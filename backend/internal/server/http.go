@@ -114,7 +114,8 @@ func authMiddleware(token string, am *auth.Manager, next http.Handler) http.Hand
 		if r.URL.Path == "/healthz" || r.URL.Path == "/api/auth/status" || r.URL.Path == "/api/auth/login" ||
 			strings.HasPrefix(r.URL.Path, "/api/tracker/") || strings.HasPrefix(r.URL.Path, "/internal/") ||
 			// Paired instances authenticate with their own peer tokens.
-			strings.HasPrefix(r.URL.Path, mokusync.PeerPrefix) || r.Method == http.MethodOptions {
+			strings.HasPrefix(r.URL.Path, mokusync.PeerPrefix) || r.Method == http.MethodOptions ||
+			isWebUIRequest(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
