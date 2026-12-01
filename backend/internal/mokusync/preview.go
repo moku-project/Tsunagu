@@ -108,8 +108,10 @@ func customFolderNames(ctx context.Context, q querier) ([]string, error) {
 
 // PairPreview says what pairing with a device would merge, so the user can back out before anything mixes.
 type PairPreview struct {
-	Node string `json:"node"`
-	Name string `json:"name"`
+	// Address is the one that answered, to pair at.
+	Address string `json:"address"`
+	Node    string `json:"node"`
+	Name    string `json:"name"`
 	// Titles in their library, and how many of those this device doesn't have yet.
 	Titles    int `json:"titles"`
 	NewTitles int `json:"newTitles"`
@@ -123,16 +125,27 @@ type PairPreview struct {
 
 // Preview asks the instance at address what pairing would bring in, without spending the code.
 func (e *Engine) Preview(ctx context.Context, client *http.Client, address, code string) (PairPreview, error) {
+	return e.PreviewAny(ctx, client, address, nil, code)
+}
+
+// PreviewAny is Preview for a device known by several addresses; Address says which one answered.
+func (e *Engine) PreviewAny(ctx context.Context, client *http.Client, address string, addresses []string, code string) (PairPreview, error) {
 	if !e.Named() {
 		return PairPreview{}, ErrUnnamed
 	}
-	address, err := peerAddress(address)
+	candidates, err := peerAddresses(address, addresses)
 	if err != nil {
+		return PairPreview{}, err
+	}
+	if address, err = reach(ctx, client, candidates, ""); err != nil {
 		return PairPreview{}, err
 	}
 	var theirs previewResponse
 	if err := postJSON(ctx, client, address+previewPath, "", previewRequest{Code: code}, &theirs); err != nil {
-		return PairPreview{}, fmt.Errorf("preview %s: %w", address, err)
+		if errors.As(err, new(*unreachableError)) {
+			return PairPreview{}, err
+		}
+		return PairPreview{}, fmt.Errorf("preview %s: %w", hostPort(address), err)
 	}
 	if theirs.Node == e.node {
 		return PairPreview{}, errors.New("that address is this device")
@@ -141,7 +154,7 @@ func (e *Engine) Preview(ctx context.Context, client *http.Client, address, code
 	if err != nil {
 		return PairPreview{}, err
 	}
-	p := PairPreview{Node: theirs.Node, Name: theirs.Name, Titles: len(theirs.Library), Folders: len(theirs.Folders),
+	p := PairPreview{Address: address, Node: theirs.Node, Name: theirs.Name, Titles: len(theirs.Library), Folders: len(theirs.Folders),
 		ReadChapters: theirs.ReadChapters, MergingFolders: []string{}}
 	have := map[string]bool{}
 	for _, k := range mine.Library {

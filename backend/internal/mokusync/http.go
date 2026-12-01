@@ -72,6 +72,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.pair(w, r)
 	case r.URL.Path == previewPath && r.Method == http.MethodPost:
 		h.preview(w, r)
+	case r.URL.Path == helloPath && r.Method == http.MethodGet:
+		// The node is already public in the header and the mDNS advert; this just gives probes a 200.
+		writeJSON(w, r, map[string]string{"node": h.E.node})
 	case r.URL.Path == "/api/sync/v1/pairing-code" && r.Method == http.MethodPost:
 		h.pairingCode(w, r)
 	case r.URL.Path == "/api/sync/v1/connect" && r.Method == http.MethodPost:
@@ -254,15 +257,16 @@ func (h *Handler) pairingCode(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Address string `json:"address"`
-		Code    string `json:"code"`
-		Node    string `json:"node"`
+		Address   string   `json:"address"`
+		Addresses []string `json:"addresses"`
+		Code      string   `json:"code"`
+		Node      string   `json:"node"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	node, err := h.E.ConnectTo(r.Context(), h.Client, req.Address, req.Code, req.Node)
+	node, err := h.E.ConnectAny(r.Context(), h.Client, req.Address, req.Addresses, req.Code, req.Node)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
@@ -299,10 +303,20 @@ func peerAddress(raw string) (string, error) {
 }
 
 func (e *Engine) ConnectTo(ctx context.Context, client *http.Client, address, code, node string) (string, error) {
+	return e.ConnectAny(ctx, client, address, nil, code, node)
+}
+
+// ConnectAny is ConnectTo for a device known by several addresses, like the ones in a QR code: it pairs at the
+// first that answers. Only that one gets the code, since pairing spends it.
+func (e *Engine) ConnectAny(ctx context.Context, client *http.Client, address string, addresses []string, code, node string) (string, error) {
 	if !e.Named() {
 		return "", ErrUnnamed
 	}
-	address, err := peerAddress(address)
+	candidates, err := peerAddresses(address, addresses)
+	if err != nil {
+		return "", err
+	}
+	address, err = reach(ctx, client, candidates, node)
 	if err != nil {
 		return "", err
 	}
@@ -314,7 +328,10 @@ func (e *Engine) ConnectTo(ctx context.Context, client *http.Client, address, co
 	req := pairRequest{Code: code, Node: e.node, Name: e.Name(), Expect: node, Token: back, Port: int(e.syncPort.Load())}
 	var resp pairResponse
 	if err := postJSON(ctx, client, address+pairPath, "", req, &resp); err != nil {
-		return "", fmt.Errorf("pair with %s: %w", address, err)
+		if errors.As(err, new(*unreachableError)) {
+			return "", err
+		}
+		return "", fmt.Errorf("pair with %s: %w", hostPort(address), err)
 	}
 	if resp.Node == "" || resp.Token == "" {
 		return "", errors.New("peer sent an incomplete pairing reply")
@@ -405,7 +422,7 @@ func postJSON(ctx context.Context, client *http.Client, url, token string, body,
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		return explainDial(url, err)
 	}
 	defer res.Body.Close()
 	var rd io.Reader = res.Body

@@ -28,7 +28,7 @@ func TestPreviewShowsWhatPairingMerges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := PairPreview{Node: hub.e.Node(), Name: "desktop", Titles: 3, NewTitles: 2, SentTitles: 1, Folders: 2,
+	want := PairPreview{Address: srv.URL, Node: hub.e.Node(), Name: "desktop", Titles: 3, NewTitles: 2, SentTitles: 1, Folders: 2,
 		ReadChapters: 2, MergingFolders: []string{"Reading"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("preview\n got %+v\nwant %+v", got, want)
