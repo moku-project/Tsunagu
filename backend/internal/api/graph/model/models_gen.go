@@ -765,6 +765,23 @@ type VideoStream struct {
 	SkipMarkers []*SkipMarker    `json:"skipMarkers"`
 }
 
+// The Moku WebUI this server serves at /, for browsers.
+type WebUIStatus struct {
+	// Serving it is on (webui_enabled, or a package that ships one).
+	Enabled bool `json:"enabled"`
+	// A build from webui_dir or the package, served as-is and never updated by Tsunagu.
+	Custom bool `json:"custom"`
+	// Version being served. Null for a custom build, or while none is installed yet.
+	Version *string `json:"version,omitempty"`
+	// Newest WebUI found on Moku's releases at the last check.
+	LatestVersion *string `json:"latestVersion,omitempty"`
+	// Checking for or downloading an update right now.
+	Updating      bool       `json:"updating"`
+	LastCheckedAt *time.Time `json:"lastCheckedAt,omitempty"`
+	// Why the last check or download failed.
+	Error *string `json:"error,omitempty"`
+}
+
 type ContentBlockLevel string
 
 const (

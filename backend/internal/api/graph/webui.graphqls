@@ -1,0 +1,25 @@
+"The Moku WebUI this server serves at /, for browsers."
+type WebUIStatus {
+  "Serving it is on (webui_enabled, or a package that ships one)."
+  enabled: Boolean!
+  "A build from webui_dir or the package, served as-is and never updated by Tsunagu."
+  custom: Boolean!
+  "Version being served. Null for a custom build, or while none is installed yet."
+  version: String
+  "Newest WebUI found on Moku's releases at the last check."
+  latestVersion: String
+  "Checking for or downloading an update right now."
+  updating: Boolean!
+  lastCheckedAt: Time
+  "Why the last check or download failed."
+  error: String
+}
+
+extend type Query {
+  webUI: WebUIStatus!
+}
+
+extend type Mutation {
+  "Checks Moku's releases now and installs a newer WebUI. Fails for a custom build."
+  updateWebUI: WebUIStatus!
+}

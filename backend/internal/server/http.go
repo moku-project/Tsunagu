@@ -26,6 +26,7 @@ import (
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/sync"
+	"tsunagu/backend/internal/webui"
 )
 
 func reloadInstalledExtensions(ctx context.Context, sy *sync.Syncer, sc *sandbox.SupervisedClient) error {
@@ -115,7 +116,7 @@ func authMiddleware(token string, am *auth.Manager, next http.Handler) http.Hand
 			strings.HasPrefix(r.URL.Path, "/api/tracker/") || strings.HasPrefix(r.URL.Path, "/internal/") ||
 			// Paired instances authenticate with their own peer tokens.
 			strings.HasPrefix(r.URL.Path, mokusync.PeerPrefix) || r.Method == http.MethodOptions ||
-			isWebUIRequest(r) {
+			webui.IsPageRequest(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

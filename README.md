@@ -20,10 +20,11 @@ GraphQL at `http://localhost:6007/api/graphql` (playground at `/api/graphql/play
 
 ## WebUI
 
-Tsunagu serves the [Moku](https://github.com/moku-project/Moku) WebUI at `/`, so any browser can use it without installing an app.
+Tsunagu can serve the [Moku](https://github.com/moku-project/Moku) WebUI at `/`, so any browser can use it without installing an app.
 
-- **Where it comes from** — a Moku WebUI build (the `moku-webui-<version>.zip` attached to Moku releases, unzipped) in `webui_dir`, `<data_dir>/webui` by default. `TSUNAGU_WEBUI_DIR` points at one too; packages use it for the WebUI they ship, and a `webui_dir` in `tsunagu.toml` still wins. Set `webui_dir = ""` to turn it off.
-- **Nix** — `tsunagu.withWebUI <build>` wraps the server with a WebUI; Moku's flake uses it to pair each server with its matching frontend.
+- **Turning it on** — set `webui_enabled = true` in `tsunagu.toml`, or flip **Settings → Server → Serve the WebUI** in a connected Moku app. It applies straight away, no restart.
+- **Automatic** — Tsunagu downloads the `moku-webui-<version>.zip` attached to Moku's releases into `<data_dir>/webui`, checks its sha256 digest, and switches to it without a restart. It checks daily for a newer one (`webui_auto_update`, on by default; the app also has *Check for updates*), keeps the previous version, never downgrades, and never installs a release older than this Tsunagu supports. `webui_release_repo` points it at a fork's releases instead.
+- **Your own build** — set `webui_dir` to a folder with a Moku WebUI build (`index.html` at the top) and Tsunagu serves it as-is, never downloading or updating anything. Packages that ship a WebUI set `TSUNAGU_WEBUI_DIR` instead; that also turns serving on until you set `webui_enabled` yourself, and a `webui_dir` in `tsunagu.toml` still wins. On Nix, `tsunagu.withWebUI <build>` wraps the server this way.
 - **Access** — the page itself is public; the app signs in through the same password or token as any client. To use it from other devices, bind `http_addr` beyond loopback and set a password first.
 
 ## Auth
