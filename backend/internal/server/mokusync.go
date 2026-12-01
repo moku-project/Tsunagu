@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -37,11 +38,17 @@ func (s *Server) listenForPeers(ctx context.Context, e *mokusync.Engine, addr st
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		host, _, _ := net.SplitHostPort(addr)
-		if ln, err = net.Listen("tcp", net.JoinHostPort(host, "0")); err != nil {
-			return err
+		host, want, _ := net.SplitHostPort(addr)
+		var fallbackErr error
+		if ln, fallbackErr = net.Listen("tcp", net.JoinHostPort(host, "0")); fallbackErr != nil {
+			e.SetListenProblem(fmt.Sprintf("Other devices can't pair with or sync to this one: port %s is unavailable (%v).", want, err))
+			return fallbackErr
 		}
-		log.Printf("moku-sync: %s unavailable, listening on %s instead", addr, ln.Addr())
+		got := ln.Addr().(*net.TCPAddr).Port
+		log.Printf("moku-sync: %s unavailable (%v), listening on %s instead; firewall rules and addresses for port %s won't reach it", addr, err, ln.Addr(), want)
+		// A port that changes every start defeats firewall rules and typed addresses, so the apps say so.
+		e.SetListenProblem(fmt.Sprintf("Port %s is in use by another program, so this device listens on port %d until Moku restarts "+
+			"with %s free. Firewall rules and addresses that name port %s won't reach it.", want, got, want, want))
 	}
 	srv := &http.Server{
 		Handler:           &mokusync.Handler{E: e, PeerOnly: true},

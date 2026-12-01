@@ -19,12 +19,12 @@ func (r *mutationResolver) CreateSyncPairingCode(ctx context.Context) (*model.Sy
 	return &model.SyncPairingCode{Code: code, ExpiresAt: expires}, nil
 }
 
-func (r *mutationResolver) PreviewSyncPeer(ctx context.Context, address string, code string) (*model.SyncPairPreview, error) {
-	return r.previewSyncPeer(ctx, address, code)
+func (r *mutationResolver) PreviewSyncPeer(ctx context.Context, address string, code string, addresses []string) (*model.SyncPairPreview, error) {
+	return r.previewSyncPeer(ctx, address, addresses, code)
 }
 
-func (r *mutationResolver) ConnectSyncPeer(ctx context.Context, address string, code string, node string) (*model.SyncPeer, error) {
-	paired, err := r.Ms.ConnectTo(ctx, nil, address, code, node)
+func (r *mutationResolver) ConnectSyncPeer(ctx context.Context, address string, code string, node string, addresses []string) (*model.SyncPeer, error) {
+	paired, err := r.Ms.ConnectAny(ctx, nil, address, addresses, code, node)
 	if err != nil {
 		return nil, err
 	}
