@@ -59,6 +59,11 @@ class ExtensionServiceImpl(
     }
 
     private fun logExtensionFailure(e: Throwable) {
+        // The server gave up and CallGuard interrupted the call: not the extension's failure.
+        if (io.grpc.Context.current().isCancelled) {
+            logger.info { "extension call abandoned by the server (${compactCause(e)})" }
+            return
+        }
         if (verboseErrors) {
             logger.error(e) { "extension call failed" }
             return

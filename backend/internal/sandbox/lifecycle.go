@@ -400,6 +400,10 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
+// runawayExitCode is the status the sandbox exits with when an extension won't stop using CPU (RUNAWAY_EXIT_CODE in
+// sandbox/src/main/kotlin/tsunagu/Main.kt).
+const runawayExitCode = 75
+
 func (sc *SupervisedClient) spawnLocked() error {
 	sc.killStalePid()
 	cmd, err := sc.buildCmd(sc.pickPortLocked())
@@ -422,6 +426,10 @@ func (sc *SupervisedClient) spawnLocked() error {
 	exited := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
+		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == runawayExitCode {
+			log.Printf("sandbox: stopped itself because an extension kept using CPU after its request was abandoned " +
+				"(the [sandbox] lines above name it); a fresh sandbox starts on the next request")
+		}
 		close(exited)
 	}()
 	sc.cmd = cmd

@@ -46,10 +46,21 @@ class NovelPlugin(
 
     private fun <T> onJs(block: () -> T): T {
         if (Thread.currentThread() === jsThread) return block()
+        val future = exec.submit(Callable { block() })
         return try {
-            exec.submit(Callable { block() }).get()
+            future.get()
         } catch (e: ExecutionException) {
             throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            // The call was abandoned. Stop the script too, or a plugin stuck in a loop keeps its thread busy and
+            // every later call to it queues up behind that.
+            future.cancel(false)
+            try {
+                context.interrupt(java.time.Duration.ofSeconds(5))
+            } catch (_: Throwable) {
+                // Still busy in host code (a network wait); its own timeouts end that.
+            }
+            throw e
         }
     }
 
