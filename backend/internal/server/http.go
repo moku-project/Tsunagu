@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -242,7 +244,13 @@ func registerRoutes(mux *http.ServeMux, am *auth.Manager) {
 			http.Error(w, "invalid request body", http.StatusBadRequest)
 			return
 		}
-		token, exp, err := am.Login(r.Context(), req.Password)
+		token, exp, err := am.LoginFrom(r.Context(), clientAddr(r), req.Password)
+		var tooMany *auth.TooManyAttemptsError
+		if errors.As(err, &tooMany) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(tooMany.RetryAfter.Seconds())+1))
+			http.Error(w, tooMany.Error(), http.StatusTooManyRequests)
+			return
+		}
 		if err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -250,4 +258,13 @@ func registerRoutes(mux *http.ServeMux, am *auth.Manager) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"token": token, "expiresAt": exp.UTC().Format(time.RFC3339)})
 	})
+}
+
+// clientAddr is the connecting address, without the port. Forwarding headers
+// aren't trusted, since any client could set them.
+func clientAddr(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }

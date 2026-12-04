@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -104,5 +105,60 @@ func TestSessionAcrossManagerInstances(t *testing.T) {
 	m2 := auth.New(q)
 	if !m2.VerifySession(ctx, token) {
 		t.Fatal("expected a fresh Manager sharing the same DB to verify the same session secret/token")
+	}
+}
+
+// Changing the password, or turning it off and on again, left sessions issued
+// under the old one valid: the secret signing them never changed.
+func TestPasswordChangeSignsEveryoneOut(t *testing.T) {
+	ctx := context.Background()
+	m := newManager(t)
+	if err := m.SetPassword(ctx, "first password!"); err != nil {
+		t.Fatal(err)
+	}
+	old, _, err := m.Login(ctx, "first password!")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetPassword(ctx, "second password"); err != nil {
+		t.Fatal(err)
+	}
+	if m.VerifySession(ctx, old) {
+		t.Fatal("a session from before the password change still works")
+	}
+
+	again, _, err := m.Login(ctx, "second password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DisablePassword(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetPassword(ctx, "second password"); err != nil {
+		t.Fatal(err)
+	}
+	if m.VerifySession(ctx, again) {
+		t.Fatal("a session survived turning the password off and on")
+	}
+}
+
+func TestFailedLoginsBackOffPerAddress(t *testing.T) {
+	ctx := context.Background()
+	m := newManager(t)
+	if err := m.SetPassword(ctx, "right password"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		if _, _, err := m.LoginFrom(ctx, "10.0.0.9", "wrong"); err != auth.ErrWrongPassword {
+			t.Fatalf("attempt %d: %v", i+1, err)
+		}
+	}
+	_, _, err := m.LoginFrom(ctx, "10.0.0.9", "right password")
+	var tooMany *auth.TooManyAttemptsError
+	if !errors.As(err, &tooMany) || tooMany.RetryAfter <= 0 {
+		t.Fatalf("after 5 failures got %v, want a lockout", err)
+	}
+	if _, _, err := m.LoginFrom(ctx, "10.0.0.10", "right password"); err != nil {
+		t.Fatalf("another address was locked out too: %v", err)
 	}
 }

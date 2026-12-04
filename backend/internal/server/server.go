@@ -388,8 +388,9 @@ func Start(opts Options) (*Server, error) {
 	})
 
 	s.http = &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           corsMiddleware(cfg.AllowedOrigins, authMiddleware(cfg.APIToken, authMgr, logRequests(mux))),
+		Addr: cfg.HTTPAddr,
+		Handler: hostGuard(cfg.APIToken, cfg.PublicURL, cfg.AllowedOrigins, authMgr,
+			corsMiddleware(cfg.AllowedOrigins, authMiddleware(cfg.APIToken, authMgr, logRequests(mux)))),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
