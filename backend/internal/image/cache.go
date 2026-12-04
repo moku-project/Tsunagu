@@ -2,6 +2,8 @@ package image
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,15 +56,8 @@ func DownloadToFileWith(client *http.Client, url, destDir, destName string) (str
 
 	ext := ExtFromContentType(resp.Header.Get("Content-Type"))
 	path := filepath.Join(destDir, destName+ext)
-
-	f, err := os.Create(path)
-	if err != nil {
-		return "", fmt.Errorf("creating file %s: %w", path, err)
-	}
-	defer f.Close()
-
-	if _, err := io.Copy(f, body); err != nil {
-		return "", fmt.Errorf("writing file %s: %w", path, err)
+	if err := writeAtomic(path, io.LimitReader(body, MaxImageBytes+1)); err != nil {
+		return "", err
 	}
 	return path, nil
 }
@@ -76,10 +71,9 @@ func SaveBytesToFile(data []byte, contentType, destDir, destName string) (string
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", fmt.Errorf("creating dir %s: %w", destDir, err)
 	}
-	ext := ExtFromContentType(contentType)
-	path := filepath.Join(destDir, destName+ext)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		return "", fmt.Errorf("writing file %s: %w", path, err)
+	path := filepath.Join(destDir, destName+ExtFromContentType(contentType))
+	if err := writeAtomic(path, bytes.NewReader(data)); err != nil {
+		return "", err
 	}
 	return path, nil
 }
@@ -101,4 +95,86 @@ func ClearDir(dir string) error {
 		}
 	}
 	return nil
+}
+
+// MaxImageBytes caps a downloaded image; anything larger is refused rather
+// than written to disk.
+const MaxImageBytes = 32 << 20
+
+var errTooLarge = errors.New("image is larger than the size limit")
+
+var imageExts = []string{".jpg", ".png", ".webp", ".gif"}
+
+// writeAtomic writes r to a temporary file next to path and renames it into
+// place, so a reader never sees a half-written image and a failed download
+// leaves the old one. It also removes the same image saved under another
+// extension, which would otherwise linger.
+func writeAtomic(path string, r io.Reader) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.part")
+	if err != nil {
+		return fmt.Errorf("creating file %s: %w", path, err)
+	}
+	tmp := f.Name()
+	n, err := io.Copy(f, r)
+	if err == nil && n > MaxImageBytes {
+		err = errTooLarge
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("writing file %s: %w", path, err)
+	}
+	base := strings.TrimSuffix(path, filepath.Ext(path))
+	for _, ext := range imageExts {
+		if other := base + ext; other != path {
+			_ = os.Remove(other)
+		}
+	}
+	return nil
+}
+
+// Cached returns the image saved as destName in dir if it is younger than
+// maxAge.
+func Cached(dir, destName string, maxAge time.Duration) (string, bool) {
+	for _, ext := range imageExts {
+		p := filepath.Join(dir, destName+ext)
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) < maxAge {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+// PruneDir deletes files in dir (not subfolders) last written more than
+// maxAge ago, along with temporary files left by interrupted writes.
+func PruneDir(dir string, maxAge time.Duration) (removed int, err error) {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, e := range entries {
+		if !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		stalePart := strings.HasSuffix(e.Name(), ".part") && time.Since(info.ModTime()) > time.Hour
+		if info.ModTime().Before(cutoff) || stalePart {
+			if os.Remove(filepath.Join(dir, e.Name())) == nil {
+				removed++
+			}
+		}
+	}
+	return removed, nil
 }

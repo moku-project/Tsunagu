@@ -2,6 +2,14 @@ package rest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,4 +58,20 @@ func TestSharedImageFetchOutlivesFirstCaller(t *testing.T) {
 		t.Fatal("second caller never got the page")
 	}
 	mangaImages.clear()
+}
+
+// The /proxy/img cache was written on every request and never read.
+func TestRemoteImageServedFromFreshCache(t *testing.T) {
+	dir := t.TempDir()
+	h := &RemoteCoverProxyHandler{CoverCacheDir: dir, lastPrune: time.Now()}
+	u := "https://images.example.com/cover.png"
+	sum := sha256.Sum256([]byte(u))
+	if err := os.WriteFile(filepath.Join(dir, hex.EncodeToString(sum[:])+".png"), []byte("\x89PNG\r\n\x1a\ncached"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/proxy/img/"+base64.URLEncoding.EncodeToString([]byte(u)), nil))
+	if rec.Code != http.StatusOK || !strings.HasSuffix(rec.Body.String(), "cached") {
+		t.Fatalf("status %d body %q; want the cached copy without fetching", rec.Code, rec.Body.String())
+	}
 }
