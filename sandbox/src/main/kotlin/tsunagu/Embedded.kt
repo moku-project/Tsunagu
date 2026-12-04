@@ -15,6 +15,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import tsunagu.grpc.CallGuard
 import tsunagu.grpc.ExtensionServiceImpl
 import tsunagu.registry.ExtensionRegistry
 
@@ -24,6 +25,7 @@ object Embedded {
     private var server: Server? = null
     private var groups: List<NioEventLoopGroup> = emptyList()
     private var registry: ExtensionRegistry? = null
+    private val watchdog by lazy { CallGuard.Watchdog().also { it.start() } }
 
     /** Starts the host on a random loopback port and returns the port. */
     @JvmStatic
@@ -60,7 +62,9 @@ object Embedded {
                 // Match main(): the Go client sends idle pings every 20 seconds.
                 .permitKeepAliveTime(15, TimeUnit.SECONDS)
                 .permitKeepAliveWithoutCalls(true)
-                .addService(ServerInterceptors.intercept(ExtensionServiceImpl(reg), RequireToken(token)))
+                // In-app, a runaway is only logged: exiting would take the app down with it. Interceptors run
+                // last-first, so the token is checked before anything else.
+                .addService(ServerInterceptors.intercept(ExtensionServiceImpl(reg), CallGuard(watchdog), RequireToken(token)))
                 .build()
                 .start()
             groups = listOf(boss, worker)
