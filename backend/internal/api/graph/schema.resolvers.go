@@ -861,6 +861,11 @@ func (r *mutationResolver) EnqueueDownload(ctx context.Context, mediaID string, 
 		d, err := r.Q.EnqueueDownload(ctx, id)
 		if err == sql.ErrNoRows {
 			d, err = r.Q.GetLatestDownloadForChapter(ctx, id)
+			if err == sql.ErrNoRows {
+				// Already on disk with no download history (the queue was
+				// cleared, or it came from a restore): nothing to queue.
+				continue
+			}
 		}
 		if err != nil {
 			return nil, err
