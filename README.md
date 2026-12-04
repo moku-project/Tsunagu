@@ -36,6 +36,10 @@ Two independent, optional gates in front of the API:
 
 Neither is required for local/loopback use — auth only matters once the server is reachable from outside your machine.
 
+Without either, Tsunagu only answers requests whose `Host` is an IP address, `localhost` (or `*.localhost`, such as Moku desktop's `tauri.localhost`), a single-label or `.local` name, the `public_url` host, or a host from `allowed_origins`. That stops a web page from reaching the server through a domain it points at your machine (DNS rebinding). To reach the server by another name, such as through a reverse proxy, set a password or token, or put the name in `public_url`.
+
+Failed logins are slowed per client address, and setting, changing or turning off the password signs out every session.
+
 ## Backups
 
 - **Mihon/Tachiyomi-format export** (`.tachibk`) — `exportMihonBackup`/`importMihonBackup` mutations. Manga/novel library only; anime is never included, since the format has no concept of it.
