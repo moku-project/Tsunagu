@@ -40,23 +40,27 @@ func kindOf(archivePath string) archiveKind {
 }
 
 func ArchiveHasEntry(archivePath, entryName string) bool {
+	names, err := archiveEntryNames(archivePath)
+	return err == nil && names[entryName]
+}
+
+// archiveEntryNames lists the files in an archive (the pages of a PDF).
+func archiveEntryNames(archivePath string) (map[string]bool, error) {
+	names := map[string]bool{}
 	switch kindOf(archivePath) {
 	case archivePdf:
-		names, err := pdfPageNames(archivePath)
+		pages, err := pdfPageNames(archivePath)
 		if err != nil {
-			return false
+			return nil, err
 		}
-		for _, n := range names {
-			if n == entryName {
-				return true
-			}
+		for _, n := range pages {
+			names[n] = true
 		}
-		return false
 
 	case archiveRar:
 		rr, err := rardecode.OpenReader(archivePath)
 		if err != nil {
-			return false
+			return nil, err
 		}
 		defer rr.Close()
 		for {
@@ -65,31 +69,27 @@ func ArchiveHasEntry(archivePath, entryName string) bool {
 				break
 			}
 			if err != nil {
-				return false
+				return nil, err
 			}
-			if !h.IsDir && h.Name == entryName {
-				return true
+			if !h.IsDir {
+				names[h.Name] = true
 			}
 		}
-		return false
 
 	case archiveSevenZip:
 		zr, err := sevenzip.OpenReader(archivePath)
 		if err != nil {
-			return false
+			return nil, err
 		}
 		defer zr.Close()
 		for _, f := range zr.File {
-			if f.Name == entryName {
-				return true
-			}
+			names[f.Name] = true
 		}
-		return false
 
 	case archiveTar:
 		f, err := os.Open(archivePath)
 		if err != nil {
-			return false
+			return nil, err
 		}
 		defer f.Close()
 		tr := tar.NewReader(f)
@@ -99,27 +99,24 @@ func ArchiveHasEntry(archivePath, entryName string) bool {
 				break
 			}
 			if err != nil {
-				return false
+				return nil, err
 			}
-			if h.Typeflag == tar.TypeReg && h.Name == entryName {
-				return true
+			if h.Typeflag == tar.TypeReg {
+				names[h.Name] = true
 			}
 		}
-		return false
 
 	default:
 		zr, err := zip.OpenReader(archivePath)
 		if err != nil {
-			return false
+			return nil, err
 		}
 		defer zr.Close()
 		for _, f := range zr.File {
-			if f.Name == entryName {
-				return true
-			}
+			names[f.Name] = true
 		}
-		return false
 	}
+	return names, nil
 }
 
 func ReadArchiveEntry(archivePath, entryName string) ([]byte, error) {

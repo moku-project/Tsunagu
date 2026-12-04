@@ -20,7 +20,8 @@ type RelocateResult struct {
 // copying existing files over first. Unlike downloads, there's no separate
 // DB-path rewrite step needed — a rescan (left to the caller) regenerates
 // every manga_pages/novel_chapter_content/anime_episode_streams row from the
-// new location, and prune() cleans up whatever's left pointing at the old one.
+// new location (chapters keep their rows, keyed by name). Rows of chapters
+// that weren't moved keep pointing at the old folder until rescanned there.
 //
 // The old and new folders are compared on disk, not by string, so the same
 // folder reached through a symlink or another spelling is a no-op instead of
