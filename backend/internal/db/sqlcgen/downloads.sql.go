@@ -191,13 +191,13 @@ INSERT INTO downloads (chapter_id, status, position)
 SELECT ?1, 'queued', COALESCE((SELECT MAX(position) FROM downloads WHERE status = 'queued'), 0) + 1
 WHERE NOT EXISTS (
     SELECT 1 FROM downloads d
-    WHERE d.chapter_id = ?1
-      AND (d.status IN ('queued', 'downloading') OR (d.status = 'done' AND (
-        EXISTS (SELECT 1 FROM manga_pages mp WHERE mp.chapter_id = d.chapter_id AND mp.local_path IS NOT NULL AND mp.local_path != '')
-        OR EXISTS (SELECT 1 FROM novel_chapter_content nc WHERE nc.chapter_id = d.chapter_id AND nc.local_path IS NOT NULL AND nc.local_path != '')
-        OR EXISTS (SELECT 1 FROM anime_episode_streams a WHERE a.chapter_id = d.chapter_id AND a.local_path IS NOT NULL AND a.local_path != '')
-      )))
+    WHERE d.chapter_id = ?1 AND d.status IN ('queued', 'downloading')
 )
+-- Files on record, whatever the download history says: a new download would
+-- replace (and, failing, used to delete) the copy already there.
+AND NOT EXISTS (SELECT 1 FROM manga_pages mp WHERE mp.chapter_id = ?1 AND mp.local_path IS NOT NULL AND mp.local_path != '')
+AND NOT EXISTS (SELECT 1 FROM novel_chapter_content nc WHERE nc.chapter_id = ?1 AND nc.local_path IS NOT NULL AND nc.local_path != '')
+AND NOT EXISTS (SELECT 1 FROM anime_episode_streams a WHERE a.chapter_id = ?1 AND a.local_path IS NOT NULL AND a.local_path != '')
 RETURNING id, chapter_id, status, progress, downloaded_bytes, bytes_per_sec, position, error, created_at, completed_at
 `
 

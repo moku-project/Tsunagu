@@ -196,6 +196,15 @@ func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
 	if err != nil {
 		return fmt.Errorf("resolving chapter context: %w", err)
 	}
+	// A chapter with files on record is never downloaded over: the new copy
+	// would replace a good one. Enqueue refuses these too; this catches a
+	// retried job whose chapter was downloaded some other way meanwhile.
+	if has, err := m.hasLocalContent(ctx, chapterID, dctx.ContentType); err != nil {
+		return err
+	} else if has {
+		log.Printf("download: chapter %d already has local files; nothing to download", chapterID)
+		return nil
+	}
 
 	client, err := m.sc.Ensure(ctx)
 	if err != nil {
@@ -314,11 +323,13 @@ func (m *Manager) downloadManga(ctx context.Context, jobID int64, client *sandbo
 	}
 
 	chapterDir := m.buildChapterDir(dctx)
-	if err := os.MkdirAll(chapterDir, 0o755); err != nil {
-		return fmt.Errorf("creating chapter dir: %w", err)
+	stage, err := newStage(chapterDir)
+	if err != nil {
+		return err
 	}
 
 	total := len(urls)
+	files := make([]string, total)
 	for i, pageURL := range urls {
 		img, err := client.GetImageBytes(ctx, dctx.ExtensionPackageName, pageURL)
 		if err != nil {
@@ -327,18 +338,10 @@ func (m *Manager) downloadManga(ctx context.Context, jobID int64, client *sandbo
 
 		ext := extFromContentType(img.GetContentType())
 		fileName := fmt.Sprintf("%03d%s", i+1, ext)
-		localPath := filepath.Join(chapterDir, fileName)
-		if err := os.WriteFile(localPath, img.GetData(), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(stage, fileName), img.GetData(), 0o644); err != nil {
 			return fmt.Errorf("writing page %d: %w", i+1, err)
 		}
-
-		if err := m.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
-			ChapterID:  dctx.ChapterID,
-			PageNumber: int64(i + 1),
-			LocalPath:  sql.NullString{String: localPath, Valid: true},
-		}); err != nil {
-			return fmt.Errorf("recording page %d: %w", i+1, err)
-		}
+		files[i] = fileName
 
 		progress := float64(i+1) / float64(total)
 		if err := m.q.UpdateDownloadProgress(ctx, sqlcgen.UpdateDownloadProgressParams{
@@ -350,6 +353,18 @@ func (m *Manager) downloadManga(ctx context.Context, jobID int64, client *sandbo
 		}
 	}
 
+	if err := commitStage(stage, chapterDir); err != nil {
+		return err
+	}
+	for i, fileName := range files {
+		if err := m.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
+			ChapterID:  dctx.ChapterID,
+			PageNumber: int64(i + 1),
+			LocalPath:  sql.NullString{String: filepath.Join(chapterDir, fileName), Valid: true},
+		}); err != nil {
+			return fmt.Errorf("recording page %d: %w", i+1, err)
+		}
+	}
 	return nil
 }
 
@@ -436,18 +451,22 @@ func (m *Manager) downloadNovel(ctx context.Context, jobID int64, client *sandbo
 	}
 
 	chapterDir := m.buildChapterDir(dctx)
-	if err := os.MkdirAll(chapterDir, 0o755); err != nil {
-		return fmt.Errorf("creating chapter dir: %w", err)
+	stage, err := newStage(chapterDir)
+	if err != nil {
+		return err
 	}
 
 	ext := ".html"
 	if text.GetFormat() != "" && text.GetFormat() != "html" {
 		ext = "." + text.GetFormat()
 	}
-	localPath := filepath.Join(chapterDir, "content"+ext)
-	if err := os.WriteFile(localPath, []byte(text.GetContent()), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(stage, "content"+ext), []byte(text.GetContent()), 0o644); err != nil {
 		return fmt.Errorf("writing chapter content: %w", err)
 	}
+	if err := commitStage(stage, chapterDir); err != nil {
+		return err
+	}
+	localPath := filepath.Join(chapterDir, "content"+ext)
 
 	if err := m.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
 		ChapterID: dctx.ChapterID,
@@ -557,10 +576,12 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 	}
 
 	chapterDir := m.buildChapterDir(dctx)
-	if err := os.MkdirAll(chapterDir, 0o755); err != nil {
-		return fmt.Errorf("creating chapter dir: %w", err)
+	stage, err := newStage(chapterDir)
+	if err != nil {
+		return err
 	}
-	outputPath := filepath.Join(chapterDir, "episode.mp4")
+	outputPath := filepath.Join(stage, "episode.mp4")
+	finalPath := filepath.Join(chapterDir, "episode.mp4")
 
 	if err := m.q.UpdateDownloadProgress(ctx, sqlcgen.UpdateDownloadProgressParams{
 		Status:   "downloading",
@@ -574,7 +595,10 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 		if err := m.downloadWithEngine(ctx, jobID, streamURL, stream.GetHeaders(), outputPath); err != nil {
 			return err
 		}
-		return m.finishAnime(ctx, jobID, dctx, streamURL, outputPath)
+		if err := commitStage(stage, chapterDir); err != nil {
+			return err
+		}
+		return m.finishAnime(ctx, jobID, dctx, streamURL, finalPath)
 	}
 
 	inputArgs := []string{"-y"}
@@ -680,7 +704,10 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 	if _, err := os.Stat(outputPath); err != nil {
 		return fmt.Errorf("ffmpeg reported success but output file missing: %w", err)
 	}
-	return m.finishAnime(ctx, jobID, dctx, streamURL, outputPath)
+	if err := commitStage(stage, chapterDir); err != nil {
+		return err
+	}
+	return m.finishAnime(ctx, jobID, dctx, streamURL, finalPath)
 }
 
 // finishAnime records a downloaded episode so playback serves the local file.
@@ -925,25 +952,6 @@ func (m *Manager) Cancel(ctx context.Context, chapterID int64) error {
 	}
 }
 
-func (m *Manager) discardPartial(chapterID int64) {
-	ctx := context.Background()
-	dctx, err := m.q.GetChapterDownloadContext(ctx, chapterID)
-	if err != nil {
-		log.Printf("download: cleanup for chapter %d: %v", chapterID, err)
-		return
-	}
-	dir := m.buildChapterDir(dctx)
-	if err := os.RemoveAll(dir); err != nil {
-		log.Printf("download: cleanup: removing %s: %v", dir, err)
-	}
-	_ = os.Remove(dir + ".cbz")
-	_ = os.Remove(dir + ".cbz.part")
-	m.removeEmptyDirs(filepath.Dir(dir))
-	_ = m.q.DeleteMangaPages(ctx, chapterID)
-	_ = m.q.DeleteNovelChapterContent(ctx, chapterID)
-	_ = m.q.DeleteAnimeEpisodeStream(ctx, chapterID)
-}
-
 func (m *Manager) Pause() {
 	m.pausedMu.Lock()
 	m.paused = true
@@ -1121,4 +1129,80 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 	}
 
 	return nil
+}
+
+// discardPartial removes what a failed or cancelled job left behind: only its
+// staging folder and unfinished archive. The chapter's final folder and its
+// rows are never touched, so a copy that was already there survives.
+func (m *Manager) discardPartial(chapterID int64) {
+	ctx := context.Background()
+	dctx, err := m.q.GetChapterDownloadContext(ctx, chapterID)
+	if err != nil {
+		log.Printf("download: cleanup for chapter %d: %v", chapterID, err)
+		return
+	}
+	dir := m.buildChapterDir(dctx)
+	if err := os.RemoveAll(stagingDir(dir)); err != nil {
+		log.Printf("download: cleanup: removing %s: %v", stagingDir(dir), err)
+	}
+	_ = os.Remove(dir + ".cbz.part")
+	m.removeEmptyDirs(filepath.Dir(dir))
+}
+
+// stagingDir is where a chapter is written until it is complete.
+func stagingDir(chapterDir string) string { return chapterDir + ".part" }
+
+// newStage makes an empty staging folder for chapterDir.
+func newStage(chapterDir string) (string, error) {
+	stage := stagingDir(chapterDir)
+	if err := os.RemoveAll(stage); err != nil {
+		return "", fmt.Errorf("clearing staging dir: %w", err)
+	}
+	if err := os.MkdirAll(stage, 0o755); err != nil {
+		return "", fmt.Errorf("creating chapter dir: %w", err)
+	}
+	return stage, nil
+}
+
+// commitStage moves a complete download into place. Whatever was at
+// chapterDir has no rows (enqueue refuses chapters that do), so it is a
+// leftover and is replaced.
+func commitStage(stage, chapterDir string) error {
+	if err := os.RemoveAll(chapterDir); err != nil {
+		return fmt.Errorf("replacing %s: %w", chapterDir, err)
+	}
+	if err := os.Rename(stage, chapterDir); err != nil {
+		return fmt.Errorf("finalizing chapter dir: %w", err)
+	}
+	return nil
+}
+
+// hasLocalContent reports whether the chapter has downloaded files on record.
+func (m *Manager) hasLocalContent(ctx context.Context, chapterID int64, contentType string) (bool, error) {
+	switch contentType {
+	case "manga":
+		pages, err := m.q.ListMangaPages(ctx, chapterID)
+		if err != nil {
+			return false, err
+		}
+		for _, p := range pages {
+			if p.LocalPath.Valid && p.LocalPath.String != "" {
+				return true, nil
+			}
+		}
+		return false, nil
+	case "novel":
+		c, err := m.q.GetNovelChapterContent(ctx, chapterID)
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return err == nil && c.LocalPath.Valid && c.LocalPath.String != "", err
+	case "anime":
+		s, err := m.q.GetAnimeEpisodeStream(ctx, chapterID)
+		if err == sql.ErrNoRows {
+			return false, nil
+		}
+		return err == nil && s.LocalPath.Valid && s.LocalPath.String != "", err
+	}
+	return false, nil
 }
