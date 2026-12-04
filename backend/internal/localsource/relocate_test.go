@@ -80,3 +80,37 @@ func TestRelocateSameDirIsNoop(t *testing.T) {
 		t.Errorf("MovedFiles = %d, want 0 for a same-dir relocate", res.MovedFiles)
 	}
 }
+
+// The same folder reached by another path (here a symlink) used to pass the
+// string compare: every file was skipped as "same size" and then the folder
+// was removed, deleting the library.
+func TestRelocateToSameFolderByAnotherPathKeepsLibrary(t *testing.T) {
+	q := openTestDB(t)
+	mediaDir := t.TempDir()
+	lib := filepath.Join(mediaDir, "local")
+	chapter := filepath.Join(lib, "manga", "Series", "Ch 1.cbz")
+	if err := os.MkdirAll(filepath.Dir(chapter), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeCBZ(t, chapter, "01.jpg")
+
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(lib, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	s := localsource.New(q, mediaDir)
+	if _, err := s.Relocate(alias, true); err != nil {
+		t.Fatalf("relocate: %v", err)
+	}
+	if _, err := os.Stat(chapter); err != nil {
+		t.Fatalf("library deleted by relocating onto itself: %v", err)
+	}
+
+	// A folder inside the library, reached through the alias, is nested.
+	if _, err := s.Relocate(filepath.Join(alias, "manga", "inner"), true); err == nil {
+		t.Fatal("expected a path nested through a symlink to be rejected")
+	}
+	if _, err := os.Stat(chapter); err != nil {
+		t.Fatalf("library touched by a rejected relocate: %v", err)
+	}
+}

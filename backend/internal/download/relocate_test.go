@@ -116,3 +116,30 @@ func TestRelocateRejectsNested(t *testing.T) {
 		t.Fatal("expected rejection of nested path")
 	}
 }
+
+func TestRelocateToSameFolderByAnotherPathKeepsDownloads(t *testing.T) {
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "dl")
+	page := filepath.Join(root, "manga", "ExtA", "TitleA", "Ch1", "1.jpg")
+	writeFile(t, page, "aaa")
+	alias := filepath.Join(tmp, "alias")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	conn, err := db.Open(filepath.Join(tmp, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	m := &Manager{q: sqlcgen.New(conn), mediaDir: root, downloadsDir: root}
+
+	if _, err := m.Relocate(context.Background(), alias, true); err != nil {
+		t.Fatalf("relocate: %v", err)
+	}
+	if b, err := os.ReadFile(page); err != nil || string(b) != "aaa" {
+		t.Fatalf("downloads deleted by relocating onto the same folder: %q %v", b, err)
+	}
+	if _, err := m.Relocate(context.Background(), filepath.Join(alias, "inner"), true); err == nil {
+		t.Fatal("expected a path nested through a symlink to be rejected")
+	}
+}
