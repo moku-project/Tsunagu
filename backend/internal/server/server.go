@@ -326,20 +326,10 @@ func Start(opts Options) (*Server, error) {
 	}
 
 	if h := cfg.BackupIntervalHours; h > 0 {
-		backupDir := filepath.Join(cfg.DataDir, "backups")
-		go func() {
-			t := time.NewTicker(time.Duration(h) * time.Hour)
-			defer t.Stop()
-			for range t.C {
-				if _, err := backup.CreateSnapshot(context.Background(), conn, backupDir); err != nil {
-					log.Printf("scheduled backup: %v", err)
-					continue
-				}
-				if err := backup.PruneSnapshots(backupDir, cfg.BackupRetentionCount); err != nil {
-					log.Printf("scheduled backup: prune: %v", err)
-				}
-			}
-		}()
+		// Due by the age of the newest snapshot, checked at startup and hourly:
+		// desktop and phone servers rarely stay up for a whole interval.
+		go backup.RunScheduled(context.Background(), conn, filepath.Join(cfg.DataDir, "backups"),
+			time.Duration(h)*time.Hour, time.Hour, cfg.BackupRetentionCount)
 	}
 
 	mux := http.NewServeMux()
