@@ -164,6 +164,22 @@ type DownloaderStatus struct {
 	FailedCount      int32 `json:"failedCount"`
 }
 
+// Moving the downloads folder, run on the server. It finishes even if the app that started it closes.
+type DownloadsMoveJob struct {
+	ID         string             `json:"id"`
+	Running    bool               `json:"running"`
+	NewPath    string             `json:"newPath"`
+	Migrate    bool               `json:"migrate"`
+	Phase      DownloadsMovePhase `json:"phase"`
+	TotalFiles int32              `json:"totalFiles"`
+	TotalBytes float64            `json:"totalBytes"`
+	MovedFiles int32              `json:"movedFiles"`
+	MovedBytes float64            `json:"movedBytes"`
+	Error      *string            `json:"error,omitempty"`
+	StartedAt  time.Time          `json:"startedAt"`
+	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
+}
+
 type Extension struct {
 	ID               string      `json:"id"`
 	RepositoryID     string      `json:"repositoryId"`
@@ -990,6 +1006,73 @@ func (e *DownloadStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e DownloadStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type DownloadsMovePhase string
+
+const (
+	// Waiting for running downloads to stop; they resume when the move ends.
+	DownloadsMovePhasePreparing DownloadsMovePhase = "PREPARING"
+	DownloadsMovePhaseCopying   DownloadsMovePhase = "COPYING"
+	// Pointing the library at the copied files.
+	DownloadsMovePhaseUpdating DownloadsMovePhase = "UPDATING"
+	// Deleting the old copies.
+	DownloadsMovePhaseCleaning DownloadsMovePhase = "CLEANING"
+	DownloadsMovePhaseDone     DownloadsMovePhase = "DONE"
+	// The move stopped; error says why. Until UPDATING finished, nothing changed.
+	DownloadsMovePhaseFailed DownloadsMovePhase = "FAILED"
+)
+
+var AllDownloadsMovePhase = []DownloadsMovePhase{
+	DownloadsMovePhasePreparing,
+	DownloadsMovePhaseCopying,
+	DownloadsMovePhaseUpdating,
+	DownloadsMovePhaseCleaning,
+	DownloadsMovePhaseDone,
+	DownloadsMovePhaseFailed,
+}
+
+func (e DownloadsMovePhase) IsValid() bool {
+	switch e {
+	case DownloadsMovePhasePreparing, DownloadsMovePhaseCopying, DownloadsMovePhaseUpdating, DownloadsMovePhaseCleaning, DownloadsMovePhaseDone, DownloadsMovePhaseFailed:
+		return true
+	}
+	return false
+}
+
+func (e DownloadsMovePhase) String() string {
+	return string(e)
+}
+
+func (e *DownloadsMovePhase) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DownloadsMovePhase(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DownloadsMovePhase", str)
+	}
+	return nil
+}
+
+func (e DownloadsMovePhase) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DownloadsMovePhase) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DownloadsMovePhase) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

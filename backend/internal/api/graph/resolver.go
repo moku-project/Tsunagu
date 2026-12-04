@@ -44,12 +44,14 @@ type Resolver struct {
 	Ms  *mokusync.Engine
 	Wu  *webui.Manager
 
-	migrationsOnce  sync.Once
-	migrationsState *migrations
-	MediaDir        string
-	Name            string
-	Version         string
-	BuildTime       string
+	migrationsOnce      sync.Once
+	migrationsState     *migrations
+	downloadsMovesOnce  sync.Once
+	downloadsMovesState *downloadsMoves
+	MediaDir            string
+	Name                string
+	Version             string
+	BuildTime           string
 
 	storageInfoMu      sync.Mutex
 	storageInfoCache   *model.StorageInfo
