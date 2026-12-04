@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"tsunagu/backend/internal/download"
+	"tsunagu/backend/internal/logfile"
 	"tsunagu/backend/internal/server"
 )
 
@@ -142,11 +143,8 @@ func setupLog(dataDir string) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return
 	}
-	path := filepath.Join(dataDir, "tsunagu.log")
-	if st, err := os.Stat(path); err == nil && st.Size() > 4<<20 {
-		_ = os.Rename(path, path+".old")
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	// Rotates itself at 10 MB, keeping one older file as tsunagu.log.old.
+	f, err := logfile.Open(filepath.Join(dataDir, "tsunagu.log"), logfile.DefaultMaxBytes, 0o600)
 	if err != nil {
 		return
 	}
