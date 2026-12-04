@@ -316,12 +316,37 @@ type ComplexityRoot struct {
 		PagesMigrated         func(childComplexity int) int
 	}
 
+	MigrationItem struct {
+		Error           func(childComplexity int) int
+		FromExtensionID func(childComplexity int) int
+		FromExternalID  func(childComplexity int) int
+		MediaID         func(childComplexity int) int
+		NewMediaID      func(childComplexity int) int
+		State           func(childComplexity int) int
+		Title           func(childComplexity int) int
+		ToExtensionID   func(childComplexity int) int
+		ToExternalID    func(childComplexity int) int
+	}
+
+	MigrationJob struct {
+		Cancelled  func(childComplexity int) int
+		Done       func(childComplexity int) int
+		Failed     func(childComplexity int) int
+		FinishedAt func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Items      func(childComplexity int) int
+		Running    func(childComplexity int) int
+		StartedAt  func(childComplexity int) int
+		Total      func(childComplexity int) int
+	}
+
 	Mutation struct {
 		AddContentFilterRule       func(childComplexity int, category string, field model.FilterField, keyword string, minWeight *int32, blockLevel model.ContentBlockLevel) int
 		AddMediaToFolder           func(childComplexity int, mediaID string, folderID string) int
 		AddRepository              func(childComplexity int, indexURL string, name *string) int
 		ApplyMetadataMatch         func(childComplexity int, mediaID string, providerID string, provider *string) int
 		BindTrack                  func(childComplexity int, mediaID string, trackerKey string, remoteID string) int
+		CancelMigration            func(childComplexity int) int
 		ClearDownloads             func(childComplexity int, status []model.DownloadStatus) int
 		ClearImageCache            func(childComplexity int) int
 		ClearReadingHistory        func(childComplexity int, mediaID *string) int
@@ -385,6 +410,7 @@ type ComplexityRoot struct {
 		SetSyncDeviceName          func(childComplexity int, name string) int
 		StartDownloader            func(childComplexity int) int
 		StartLibraryUpdate         func(childComplexity int, folderID *string, trigger *model.LibraryUpdateTrigger) int
+		StartMigration             func(childComplexity int, items []*model.MigrationItemInput) int
 		StopDownloader             func(childComplexity int) int
 		SyncChapters               func(childComplexity int, mediaID string) int
 		SyncNow                    func(childComplexity int) int
@@ -434,6 +460,7 @@ type ComplexityRoot struct {
 		MediaAutomation          func(childComplexity int, mediaID string) int
 		MediaAutomationOverrides func(childComplexity int) int
 		MediaInFolder            func(childComplexity int, folderID string) int
+		MigrationJob             func(childComplexity int) int
 		PopularManga             func(childComplexity int, extensionID string, page *int32) int
 		ReadingProgress          func(childComplexity int, mediaID string) int
 		ReadingSessions          func(childComplexity int, limit *int32, before *time.Time, mediaID *string) int
@@ -901,6 +928,8 @@ type MutationResolver interface {
 	ImportReadingHistory(ctx context.Context, source string, sessions []*model.ReadingSessionInput, days []*model.ReadingDayInput) (*model.ReadingHistoryImport, error)
 	ClearReadingHistory(ctx context.Context, mediaID *string) (int32, error)
 	ResetReadingStats(ctx context.Context) (bool, error)
+	StartMigration(ctx context.Context, items []*model.MigrationItemInput) (*model.MigrationJob, error)
+	CancelMigration(ctx context.Context) (*model.MigrationJob, error)
 	RestoreDatabaseBackup(ctx context.Context, name string) (bool, error)
 	CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error)
 	PreviewSyncPeer(ctx context.Context, address string, code string, addresses []string) (*model.SyncPairPreview, error)
@@ -956,6 +985,7 @@ type QueryResolver interface {
 	SkipTimestamps(ctx context.Context, chapterID string, episodeLengthMs *int32) ([]*model.SkipMarker, error)
 	ReadingSessions(ctx context.Context, limit *int32, before *time.Time, mediaID *string) ([]*model.ReadingSession, error)
 	ReadingStats(ctx context.Context, timeZone *string) (*model.ReadingStats, error)
+	MigrationJob(ctx context.Context) (*model.MigrationJob, error)
 	SyncStatus(ctx context.Context) (*model.SyncStatus, error)
 	SyncNearby(ctx context.Context) ([]*model.SyncNearbyDevice, error)
 	WebUI(ctx context.Context) (*model.WebUIStatus, error)
@@ -2198,6 +2228,116 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MigrateMangaFormatResult.PagesMigrated(childComplexity), true
 
+	case "MigrationItem.error":
+		if e.ComplexityRoot.MigrationItem.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.Error(childComplexity), true
+	case "MigrationItem.fromExtensionId":
+		if e.ComplexityRoot.MigrationItem.FromExtensionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.FromExtensionID(childComplexity), true
+	case "MigrationItem.fromExternalId":
+		if e.ComplexityRoot.MigrationItem.FromExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.FromExternalID(childComplexity), true
+	case "MigrationItem.mediaId":
+		if e.ComplexityRoot.MigrationItem.MediaID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.MediaID(childComplexity), true
+	case "MigrationItem.newMediaId":
+		if e.ComplexityRoot.MigrationItem.NewMediaID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.NewMediaID(childComplexity), true
+	case "MigrationItem.state":
+		if e.ComplexityRoot.MigrationItem.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.State(childComplexity), true
+	case "MigrationItem.title":
+		if e.ComplexityRoot.MigrationItem.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.Title(childComplexity), true
+	case "MigrationItem.toExtensionId":
+		if e.ComplexityRoot.MigrationItem.ToExtensionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.ToExtensionID(childComplexity), true
+	case "MigrationItem.toExternalId":
+		if e.ComplexityRoot.MigrationItem.ToExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationItem.ToExternalID(childComplexity), true
+
+	case "MigrationJob.cancelled":
+		if e.ComplexityRoot.MigrationJob.Cancelled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.Cancelled(childComplexity), true
+	case "MigrationJob.done":
+		if e.ComplexityRoot.MigrationJob.Done == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.Done(childComplexity), true
+	case "MigrationJob.failed":
+		if e.ComplexityRoot.MigrationJob.Failed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.Failed(childComplexity), true
+	case "MigrationJob.finishedAt":
+		if e.ComplexityRoot.MigrationJob.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.FinishedAt(childComplexity), true
+	case "MigrationJob.id":
+		if e.ComplexityRoot.MigrationJob.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.ID(childComplexity), true
+	case "MigrationJob.items":
+		if e.ComplexityRoot.MigrationJob.Items == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.Items(childComplexity), true
+	case "MigrationJob.running":
+		if e.ComplexityRoot.MigrationJob.Running == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.Running(childComplexity), true
+	case "MigrationJob.startedAt":
+		if e.ComplexityRoot.MigrationJob.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.StartedAt(childComplexity), true
+	case "MigrationJob.total":
+		if e.ComplexityRoot.MigrationJob.Total == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MigrationJob.Total(childComplexity), true
+
 	case "Mutation.addContentFilterRule":
 		if e.ComplexityRoot.Mutation.AddContentFilterRule == nil {
 			break
@@ -2253,6 +2393,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.BindTrack(childComplexity, args["mediaId"].(string), args["trackerKey"].(string), args["remoteId"].(string)), true
+	case "Mutation.cancelMigration":
+		if e.ComplexityRoot.Mutation.CancelMigration == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mutation.CancelMigration(childComplexity), true
 	case "Mutation.clearDownloads":
 		if e.ComplexityRoot.Mutation.ClearDownloads == nil {
 			break
@@ -2891,6 +3037,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.StartLibraryUpdate(childComplexity, args["folderId"].(*string), args["trigger"].(*model.LibraryUpdateTrigger)), true
+	case "Mutation.startMigration":
+		if e.ComplexityRoot.Mutation.StartMigration == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_startMigration_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.StartMigration(childComplexity, args["items"].([]*model.MigrationItemInput)), true
 	case "Mutation.stopDownloader":
 		if e.ComplexityRoot.Mutation.StopDownloader == nil {
 			break
@@ -3314,6 +3471,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MediaInFolder(childComplexity, args["folderId"].(string)), true
+	case "Query.migrationJob":
+		if e.ComplexityRoot.Query.MigrationJob == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.MigrationJob(childComplexity), true
 	case "Query.popularManga":
 		if e.ComplexityRoot.Query.PopularManga == nil {
 			break
@@ -4820,6 +4983,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		ec.unmarshalInputLibraryFilter,
 		ec.unmarshalInputLibrarySortInput,
 		ec.unmarshalInputMediaAutomationInput,
+		ec.unmarshalInputMigrationItemInput,
 		ec.unmarshalInputReadingDayInput,
 		ec.unmarshalInputReadingSessionInput,
 		ec.unmarshalInputSelectFilterInput,
@@ -4900,7 +5064,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "history.graphqls" "restore.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
+//go:embed "history.graphqls" "migration.graphqls" "restore.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -4913,6 +5077,7 @@ func sourceData(filename string) string {
 
 var sources = []*ast.Source{
 	{Name: "history.graphqls", Input: sourceData("history.graphqls"), BuiltIn: false},
+	{Name: "migration.graphqls", Input: sourceData("migration.graphqls"), BuiltIn: false},
 	{Name: "restore.graphqls", Input: sourceData("restore.graphqls"), BuiltIn: false},
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
 	{Name: "sync.graphqls", Input: sourceData("sync.graphqls"), BuiltIn: false},
@@ -5442,6 +5607,54 @@ func (ec *executionContext) childFields_MigrateMangaFormatResult(ctx context.Con
 		return ec.fieldContext_MigrateMangaFormatResult_chaptersAlreadyTarget(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MigrateMangaFormatResult", field.Name)
+}
+
+func (ec *executionContext) childFields_MigrationItem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "mediaId":
+		return ec.fieldContext_MigrationItem_mediaId(ctx, field)
+	case "title":
+		return ec.fieldContext_MigrationItem_title(ctx, field)
+	case "state":
+		return ec.fieldContext_MigrationItem_state(ctx, field)
+	case "error":
+		return ec.fieldContext_MigrationItem_error(ctx, field)
+	case "newMediaId":
+		return ec.fieldContext_MigrationItem_newMediaId(ctx, field)
+	case "fromExtensionId":
+		return ec.fieldContext_MigrationItem_fromExtensionId(ctx, field)
+	case "fromExternalId":
+		return ec.fieldContext_MigrationItem_fromExternalId(ctx, field)
+	case "toExtensionId":
+		return ec.fieldContext_MigrationItem_toExtensionId(ctx, field)
+	case "toExternalId":
+		return ec.fieldContext_MigrationItem_toExternalId(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MigrationItem", field.Name)
+}
+
+func (ec *executionContext) childFields_MigrationJob(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_MigrationJob_id(ctx, field)
+	case "running":
+		return ec.fieldContext_MigrationJob_running(ctx, field)
+	case "cancelled":
+		return ec.fieldContext_MigrationJob_cancelled(ctx, field)
+	case "total":
+		return ec.fieldContext_MigrationJob_total(ctx, field)
+	case "done":
+		return ec.fieldContext_MigrationJob_done(ctx, field)
+	case "failed":
+		return ec.fieldContext_MigrationJob_failed(ctx, field)
+	case "items":
+		return ec.fieldContext_MigrationJob_items(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_MigrationJob_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_MigrationJob_finishedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MigrationJob", field.Name)
 }
 
 func (ec *executionContext) childFields_ReadingDay(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -7353,6 +7566,20 @@ func (ec *executionContext) field_Mutation_startLibraryUpdate_args(ctx context.C
 		return nil, err
 	}
 	args["trigger"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_startMigration_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "items",
+		func(ctx context.Context, v any) ([]*model.MigrationItemInput, error) {
+			return ec.unmarshalNMigrationItemInput2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemInputᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["items"] = arg0
 	return args, nil
 }
 
@@ -13061,6 +13288,429 @@ func (ec *executionContext) fieldContext_MigrateMangaFormatResult_chaptersAlread
 	return graphql.NewScalarFieldContext("MigrateMangaFormatResult", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
+func (ec *executionContext) _MigrationItem_mediaId(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_mediaId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MediaID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_mediaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_title(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_state(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.MigrationItemState) graphql.Marshaler {
+			return ec.marshalNMigrationItemState2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type MigrationItemState does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_error(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_newMediaId(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_newMediaId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NewMediaID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_newMediaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_fromExtensionId(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_fromExtensionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FromExtensionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_fromExtensionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_fromExternalId(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_fromExternalId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FromExternalID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_fromExternalId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_toExtensionId(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_toExtensionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ToExtensionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_toExtensionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationItem_toExternalId(ctx context.Context, field graphql.CollectedField, obj *model.MigrationItem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationItem_toExternalId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ToExternalID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationItem_toExternalId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationItem", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_id(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_running(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_running(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Running, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_cancelled(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_cancelled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cancelled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_cancelled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_total(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_total(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Total, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_total(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_done(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_done(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Done, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_done(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_failed(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_failed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Failed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_failed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_items(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_items(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Items, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MigrationItem) graphql.Marshaler {
+			return ec.marshalNMigrationItem2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_items(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MigrationJob",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MigrationItem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MigrationJob_startedAt(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _MigrationJob_finishedAt(ctx context.Context, field graphql.CollectedField, obj *model.MigrationJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MigrationJob_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MigrationJob_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MigrationJob", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
 func (ec *executionContext) _Mutation_createFolder(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -16221,6 +16871,82 @@ func (ec *executionContext) fieldContext_Mutation_resetReadingStats(_ context.Co
 	return graphql.NewScalarFieldContext("Mutation", field, true, true, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _Mutation_startMigration(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_startMigration(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().StartMigration(ctx, fc.Args["items"].([]*model.MigrationItemInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MigrationJob) graphql.Marshaler {
+			return ec.marshalNMigrationJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationJob(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_startMigration(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MigrationJob(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_startMigration_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_cancelMigration(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_cancelMigration(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Mutation().CancelMigration(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MigrationJob) graphql.Marshaler {
+			return ec.marshalOMigrationJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationJob(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_cancelMigration(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MigrationJob(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_restoreDatabaseBackup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18321,6 +19047,38 @@ func (ec *executionContext) fieldContext_Query_readingStats(ctx context.Context,
 	if fc.Args, err = ec.field_Query_readingStats_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_migrationJob(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_migrationJob(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().MigrationJob(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MigrationJob) graphql.Marshaler {
+			return ec.marshalOMigrationJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationJob(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_migrationJob(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MigrationJob(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -25033,6 +25791,50 @@ func (ec *executionContext) unmarshalInputMediaAutomationInput(ctx context.Conte
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputMigrationItemInput(ctx context.Context, obj any) (model.MigrationItemInput, error) {
+	var it model.MigrationItemInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"mediaId", "toExtensionId", "toExternalId"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "mediaId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("mediaId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.MediaID = data
+		case "toExtensionId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("toExtensionId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ToExtensionID = data
+		case "toExternalId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("toExternalId"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ToExternalID = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputReadingDayInput(ctx context.Context, obj any) (model.ReadingDayInput, error) {
 	var it model.ReadingDayInput
 	if obj == nil {
@@ -28125,6 +28927,162 @@ func (ec *executionContext) _MigrateMangaFormatResult(ctx context.Context, sel a
 	return out
 }
 
+var migrationItemImplementors = []string{"MigrationItem"}
+
+func (ec *executionContext) _MigrationItem(ctx context.Context, sel ast.SelectionSet, obj *model.MigrationItem) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, migrationItemImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MigrationItem")
+		case "mediaId":
+			out.Values[i] = ec._MigrationItem_mediaId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "title":
+			out.Values[i] = ec._MigrationItem_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._MigrationItem_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._MigrationItem_error(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "newMediaId":
+			out.Values[i] = ec._MigrationItem_newMediaId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "fromExtensionId":
+			out.Values[i] = ec._MigrationItem_fromExtensionId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "fromExternalId":
+			out.Values[i] = ec._MigrationItem_fromExternalId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "toExtensionId":
+			out.Values[i] = ec._MigrationItem_toExtensionId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "toExternalId":
+			out.Values[i] = ec._MigrationItem_toExternalId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var migrationJobImplementors = []string{"MigrationJob"}
+
+func (ec *executionContext) _MigrationJob(ctx context.Context, sel ast.SelectionSet, obj *model.MigrationJob) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, migrationJobImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MigrationJob")
+		case "id":
+			out.Values[i] = ec._MigrationJob_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "running":
+			out.Values[i] = ec._MigrationJob_running(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cancelled":
+			out.Values[i] = ec._MigrationJob_cancelled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "total":
+			out.Values[i] = ec._MigrationJob_total(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "done":
+			out.Values[i] = ec._MigrationJob_done(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "failed":
+			out.Values[i] = ec._MigrationJob_failed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "items":
+			out.Values[i] = ec._MigrationJob_items(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._MigrationJob_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "finishedAt":
+			out.Values[i] = ec._MigrationJob_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var mutationImplementors = []string{"Mutation"}
 
 func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet) graphql.Marshaler {
@@ -28682,6 +29640,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 				return ec._Mutation_resetReadingStats(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startMigration":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_startMigration(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cancelMigration":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_cancelMigration(ctx, field)
+			})
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "restoreDatabaseBackup":
@@ -29745,6 +30717,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				}()
 				res = ec._Query_readingStats(ctx, field)
 				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "migrationJob":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_migrationJob(ctx, field)
+				if res == graphql.RequiredNull {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
 				return res
@@ -33166,6 +34160,71 @@ func (ec *executionContext) marshalNMigrateMangaFormatResult2ᚖtsunaguᚋbacken
 	return ec._MigrateMangaFormatResult(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMigrationItem2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MigrationItem) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMigrationItem2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItem(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMigrationItem2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItem(ctx context.Context, sel ast.SelectionSet, v *model.MigrationItem) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MigrationItem(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMigrationItemInput2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemInputᚄ(ctx context.Context, v any) ([]*model.MigrationItemInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*model.MigrationItemInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNMigrationItemInput2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNMigrationItemInput2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemInput(ctx context.Context, v any) (*model.MigrationItemInput, error) {
+	res, err := ec.unmarshalInputMigrationItemInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNMigrationItemState2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemState(ctx context.Context, v any) (model.MigrationItemState, error) {
+	var res model.MigrationItemState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMigrationItemState2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationItemState(ctx context.Context, sel ast.SelectionSet, v model.MigrationItemState) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNMigrationJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationJob(ctx context.Context, sel ast.SelectionSet, v *model.MigrationJob) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MigrationJob(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNReadingDay2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐReadingDayᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ReadingDay) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -34395,6 +35454,13 @@ func (ec *executionContext) marshalOMetadataMatch2ᚖtsunaguᚋbackendᚋinterna
 		return graphql.Null
 	}
 	return ec._MetadataMatch(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOMigrationJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrationJob(ctx context.Context, sel ast.SelectionSet, v *model.MigrationJob) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._MigrationJob(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOReadingProgress2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐReadingProgress(ctx context.Context, sel ast.SelectionSet, v *model.ReadingProgress) graphql.Marshaler {

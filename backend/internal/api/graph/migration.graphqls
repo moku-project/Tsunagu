@@ -1,0 +1,53 @@
+input MigrationItemInput {
+  mediaId: ID!
+  toExtensionId: ID!
+  toExternalId: String!
+}
+
+enum MigrationItemState {
+  PENDING
+  MIGRATING
+  MIGRATED
+  FAILED
+  "Not migrated because the job was cancelled; the title stays on its old source."
+  SKIPPED
+}
+
+type MigrationItem {
+  "The title being moved. Once MIGRATED it's gone and newMediaId replaces it."
+  mediaId: ID!
+  title: String!
+  state: MigrationItemState!
+  error: String
+  newMediaId: ID
+  "The old title's source, for apps that key per-title settings by source."
+  fromExtensionId: ID
+  fromExternalId: String
+  toExtensionId: ID!
+  toExternalId: String!
+}
+
+"A bulk source migration running on the server. It finishes even if the app that started it closes."
+type MigrationJob {
+  id: ID!
+  running: Boolean!
+  cancelled: Boolean!
+  total: Int!
+  done: Int!
+  failed: Int!
+  items: [MigrationItem!]!
+  startedAt: Time!
+  finishedAt: Time
+}
+
+extend type Query {
+  "The running bulk migration, or the last one; null if none ran since the server started."
+  migrationJob: MigrationJob
+}
+
+extend type Mutation {
+  "Starts migrating many titles, one after another, in the background. Fails while another migration runs."
+  startMigration(items: [MigrationItemInput!]!): MigrationJob!
+  "Stops the running migration after the title in progress; the rest stay on their old sources."
+  cancelMigration: MigrationJob
+}
