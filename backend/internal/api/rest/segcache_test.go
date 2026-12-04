@@ -32,3 +32,25 @@ func TestSegCacheRejectsOversized(t *testing.T) {
 		t.Error("object larger than cache must not be stored")
 	}
 }
+
+// The caches never shrank; Android needs to give memory back when asked.
+func TestSegCacheShrinkAndClear(t *testing.T) {
+	c := newSegCache(100)
+	c.put("a", bytes.Repeat([]byte{1}, 40), "x")
+	c.put("b", bytes.Repeat([]byte{2}, 40), "x")
+	c.setMax(50)
+	if _, _, ok := c.get("a"); ok {
+		t.Error("shrinking should evict the least recently used entry")
+	}
+	if _, _, ok := c.get("b"); !ok {
+		t.Error("b should fit the smaller cache")
+	}
+	c.clear()
+	if _, _, ok := c.get("b"); ok || c.size != 0 {
+		t.Error("clear left entries behind")
+	}
+	c.put("c", bytes.Repeat([]byte{3}, 40), "x")
+	if _, _, ok := c.get("c"); !ok {
+		t.Error("the cache should keep working after clear")
+	}
+}

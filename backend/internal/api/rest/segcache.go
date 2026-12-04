@@ -37,11 +37,11 @@ func (c *segCache) get(key string) (data []byte, ct string, ok bool) {
 
 func (c *segCache) put(key string, data []byte, ct string) {
 	n := int64(len(data))
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if n == 0 || n > c.max {
 		return
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	if el, ok := c.m[key]; ok {
 		e := el.Value.(*segEntry)
 		c.size += n - int64(len(e.data))
@@ -51,6 +51,28 @@ func (c *segCache) put(key string, data []byte, ct string) {
 		c.m[key] = c.ll.PushFront(&segEntry{key: key, data: data, ct: ct})
 		c.size += n
 	}
+	c.evictLocked()
+}
+
+// setMax changes the cache's size, evicting the least recently used entries
+// to fit. A size of 0 empties it and keeps it empty.
+func (c *segCache) setMax(maxBytes int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.max = maxBytes
+	c.evictLocked()
+}
+
+// clear drops every entry but keeps the size limit.
+func (c *segCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ll.Init()
+	c.m = map[string]*list.Element{}
+	c.size = 0
+}
+
+func (c *segCache) evictLocked() {
 	for c.size > c.max {
 		back := c.ll.Back()
 		if back == nil {
@@ -61,4 +83,29 @@ func (c *segCache) put(key string, data []byte, ct string) {
 		delete(c.m, e.key)
 		c.ll.Remove(back)
 	}
+}
+
+// Default in-memory cache sizes for a desktop or standalone server.
+const (
+	DefaultMangaImageCacheBytes = 384 << 20
+	DefaultStreamCacheBytes     = 256 << 20
+)
+
+// SetCacheLimits sizes the in-memory caches of manga pages and video
+// segments, in bytes. A value <= 0 leaves that cache as it is. Embedders on
+// small devices set them low.
+func SetCacheLimits(mangaImageBytes, streamBytes int64) {
+	if mangaImageBytes > 0 {
+		mangaImages.setMax(mangaImageBytes)
+	}
+	if streamBytes > 0 {
+		streamSegments.setMax(streamBytes)
+	}
+}
+
+// TrimCaches empties the in-memory caches, for when the system asks the app
+// to give memory back.
+func TrimCaches() {
+	mangaImages.clear()
+	streamSegments.clear()
 }

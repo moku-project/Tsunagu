@@ -45,6 +45,7 @@ func Start(dataDir, sandboxAddr, sandboxToken string) error {
 		return errors.New("tsunagu is already running")
 	}
 	setupLog(dataDir)
+	applyMemoryLimit()
 
 	token, err := randomToken()
 	if err != nil {
@@ -61,6 +62,9 @@ func Start(dataDir, sandboxAddr, sandboxToken string) error {
 		PreferAPK:       preferAPK,
 		VideoEngine:     engineOption(),
 		SyncDiscovery:   discoveryOption(),
+
+		MangaImageCacheBytes: int64(mangaCacheMB) << 20,
+		StreamCacheBytes:     int64(streamCacheMB) << 20,
 	})
 	if err != nil {
 		return err

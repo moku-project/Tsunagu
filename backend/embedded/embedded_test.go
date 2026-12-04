@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"os"
+	"runtime/debug"
 	"strings"
 	"testing"
 
@@ -112,4 +114,30 @@ func TestStartDeferredThenAttach(t *testing.T) {
 	if err := AttachSandbox(deadAddr, "host-token"); err == nil {
 		t.Fatal("AttachSandbox succeeded with no host listening")
 	}
+}
+
+func TestMemorySettings(t *testing.T) {
+	defer SetCacheSizesMB(0, 0)
+	defer SetMemoryLimitMB(0)
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(-1))
+
+	SetCacheSizesMB(0, 0)
+	if mangaCacheMB != defaultMangaCacheMB || streamCacheMB != defaultStreamCacheMB {
+		t.Fatalf("defaults = %d/%d", mangaCacheMB, streamCacheMB)
+	}
+	SetCacheSizesMB(16, 8)
+	if mangaCacheMB != 16 || streamCacheMB != 8 {
+		t.Fatalf("sizes = %d/%d, want 16/8", mangaCacheMB, streamCacheMB)
+	}
+
+	if os.Getenv("GOMEMLIMIT") == "" {
+		SetMemoryLimitMB(200)
+		mu.Lock()
+		applyMemoryLimit()
+		mu.Unlock()
+		if got := debug.SetMemoryLimit(-1); got != 200<<20 {
+			t.Fatalf("memory limit = %d, want %d", got, 200<<20)
+		}
+	}
+	TrimMemory() // must not panic while stopped
 }
