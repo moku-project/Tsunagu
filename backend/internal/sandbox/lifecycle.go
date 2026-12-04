@@ -27,6 +27,10 @@ func (w *logWriter) Write(p []byte) (int, error) {
 // minute, and killing it then only starts the same slow boot over.
 const defaultReadyTimeout = 3 * time.Minute
 
+// sandboxMainClass is the JVM entry point, which also identifies a sandbox
+// process by its command line.
+const sandboxMainClass = "tsunagu.MainKt"
+
 type SupervisedClient struct {
 	jarPath           string
 	port              int
@@ -300,8 +304,13 @@ func (sc *SupervisedClient) killStalePid() {
 	if err != nil || pid <= 0 {
 		return
 	}
-	if p, err := os.FindProcess(pid); err == nil {
-		_ = p.Kill()
+	// The pid may have been reused by an unrelated program since the file was
+	// written; only a process that is a sandbox JVM is killed.
+	if isSandboxProcess(pid) {
+		if p, err := os.FindProcess(pid); err == nil {
+			log.Printf("sandbox: killing leftover sandbox process %d", pid)
+			_ = p.Kill()
+		}
 	}
 	_ = os.Remove(sc.pidFile())
 }
@@ -371,7 +380,7 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		// Stacks are reserved, not committed, so this costs memory only when deep calls touch it.
 		"-Xss64m",
 		"-cp", resolved.JarPath,
-		"tsunagu.MainKt",
+		sandboxMainClass,
 	)
 	cmd.Env = append(os.Environ(),
 		"SANDBOX_PORT="+strconv.Itoa(port),

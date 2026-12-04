@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"sync"
 	"testing"
@@ -138,5 +139,35 @@ func TestEnsureUsesAnotherPortWhenTaken(t *testing.T) {
 	}
 	if ports := spawns.get(); len(ports) != 1 || ports[0] == taken {
 		t.Fatalf("spawned on ports %v, want one spawn off port %d", ports, taken)
+	}
+}
+
+// A pid file left by a crash can name a pid the OS has since given to an
+// unrelated program; that program used to be killed on the next spawn.
+func TestKillStalePidSparesUnrelatedProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sleep binary")
+	}
+	other := exec.Command("sleep", "30")
+	if err := other.Start(); err != nil {
+		t.Skipf("sleep unavailable: %v", err)
+	}
+	exited := make(chan struct{})
+	go func() { _ = other.Wait(); close(exited) }()
+	defer func() { _ = other.Process.Kill(); <-exited }()
+
+	sc := &SupervisedClient{storageDir: t.TempDir()}
+	if err := os.WriteFile(sc.pidFile(), []byte(strconv.Itoa(other.Process.Pid)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sc.killStalePid()
+
+	select {
+	case <-exited:
+		t.Fatal("an unrelated process named by a stale pid file was killed")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := os.Stat(sc.pidFile()); !os.IsNotExist(err) {
+		t.Fatalf("stale pid file kept (stat err %v)", err)
 	}
 }
