@@ -13,6 +13,10 @@ GraphQL at `http://localhost:6007/api/graphql` (playground at `/api/graphql/play
 - `sandbox/` — JVM extension loader/executor
 - `proto/` — shared gRPC contract
 
+Start with the [contributor quickstart](CONTRIBUTING.md). The
+[development handbook](docs/development/README.md) has subsystem guides for
+Go, GraphQL, SQLite, the JVM sandbox, protobuf/gRPC, testing, and packaging.
+
 ## Packaging
 
 - **Arch** — not on the AUR yet, so build it with `makepkg -si`. [`packaging/tsunagu-git`](packaging/tsunagu-git/PKGBUILD) builds the latest commit; [`packaging/tsunagu`](packaging/tsunagu/PKGBUILD) builds the latest tagged release. Either installs `/usr/bin/tsunagu` plus the sandbox jar it needs. [Moku](https://github.com/moku-project/Moku)'s `moku-git` and `moku` PKGBUILDs depend on it to bundle the backend.
