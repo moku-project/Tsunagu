@@ -412,19 +412,61 @@ func (s *Scanner) maybeEnrich(mediaID int64) {
 	})
 }
 
-func gone(path string) bool {
+// pruner decides which rows point at local files that are really gone.
+//
+// Rows of downloaded chapters share these tables, so only paths inside the
+// local source folder are considered; a downloads folder on a drive that
+// isn't mounted must not lose its rows to a library scan. A path counts as
+// gone only when the file is missing: any other error (a permission
+// problem, a disk that went away mid-scan, an archive that can't be read
+// right now) keeps the row. Each archive is read once per prune.
+type pruner struct {
+	root     string
+	archives map[string]archiveState
+}
+
+type archiveState struct {
+	names map[string]bool
+	gone  bool // the archive itself is missing
+	err   error
+}
+
+func newPruner(root string) *pruner {
+	return &pruner{root: filepath.Clean(root), archives: map[string]archiveState{}}
+}
+
+func (p *pruner) inRoot(path string) bool {
+	rel, err := filepath.Rel(p.root, filepath.Clean(path))
+	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func (p *pruner) gone(path string) bool {
 	if path == "" {
-		return true
+		return false
 	}
 	if archivePath, entryName, ok := ParseZipPagePath(path); ok {
-		if _, err := os.Stat(archivePath); err != nil {
-			return os.IsNotExist(err)
+		if !p.inRoot(archivePath) {
+			return false
 		}
-		return !ArchiveHasEntry(archivePath, entryName)
+		st, cached := p.archives[archivePath]
+		if !cached {
+			if _, err := os.Stat(archivePath); err != nil {
+				st = archiveState{gone: os.IsNotExist(err), err: err}
+			} else {
+				st.names, st.err = archiveEntryNames(archivePath)
+			}
+			p.archives[archivePath] = st
+		}
+		if st.gone {
+			return true
+		}
+		return st.err == nil && !st.names[entryName]
 	}
 	if docxPath, ok := ParseDocxBookPath(path); ok {
-		_, err := os.Stat(docxPath)
-		return err != nil && os.IsNotExist(err)
+		path = docxPath
+	}
+	if !p.inRoot(path) {
+		return false
 	}
 	_, err := os.Stat(path)
 	return err != nil && os.IsNotExist(err)
@@ -432,13 +474,21 @@ func gone(path string) bool {
 
 func (s *Scanner) prune(ctx context.Context) (int, error) {
 	n := 0
+	root := s.LocalDir()
+	// A missing root is far more likely an unmounted drive or a typo than a
+	// library the user deleted; dropping every row would lose all progress
+	// links the moment the drive is back.
+	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
+		return 0, nil
+	}
+	p := newPruner(root)
 
 	pages, err := s.q.ListAllMangaPagePaths(ctx)
 	if err != nil {
 		return n, err
 	}
 	for _, r := range pages {
-		if !gone(r.LocalPath.String) {
+		if !p.gone(r.LocalPath.String) {
 			continue
 		}
 		if err := s.q.DeleteMangaPage(ctx, sqlcgen.DeleteMangaPageParams{
@@ -454,7 +504,7 @@ func (s *Scanner) prune(ctx context.Context) (int, error) {
 		return n, err
 	}
 	for _, r := range novels {
-		if !gone(r.LocalPath.String) {
+		if !p.gone(r.LocalPath.String) {
 			continue
 		}
 		if err := s.q.DeleteNovelChapterContent(ctx, r.ChapterID); err != nil {
@@ -468,7 +518,7 @@ func (s *Scanner) prune(ctx context.Context) (int, error) {
 		return n, err
 	}
 	for _, r := range streams {
-		if !gone(r.LocalPath.String) {
+		if !p.gone(r.LocalPath.String) {
 			continue
 		}
 		if err := s.q.DeleteAnimeEpisodeStream(ctx, r.ChapterID); err != nil {
