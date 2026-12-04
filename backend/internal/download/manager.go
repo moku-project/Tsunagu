@@ -26,6 +26,7 @@ import (
 
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/localsource"
+	"tsunagu/backend/internal/outbound"
 	"tsunagu/backend/internal/sandbox"
 )
 
@@ -641,10 +642,13 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 		"-fflags", "+genpts+igndts+discardcorrupt",
 		"-err_detect", "ignore_err",
 	)
+	// Without it a stalled connection blocks ffmpeg forever; -reconnect only
+	// helps once a read has failed. Microseconds.
+	inputArgs = append(inputArgs, "-rw_timeout", strconv.FormatInt(int64(outbound.IdleRead/time.Microsecond), 10))
 	inputArgs = append(inputArgs, "-i", streamURL)
 
 	if debugPath := os.Getenv("TSUNAGU_DEBUG_ANIME_M3U8"); debugPath != "" {
-		if resp, dErr := http.Get(streamURL); dErr == nil {
+		if resp, dErr := outbound.Client.Get(streamURL); dErr == nil {
 			body, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
 			_ = os.WriteFile(debugPath, body, 0o644)
@@ -741,7 +745,7 @@ func (m *Manager) muxViaSegments(ctx context.Context, jobID int64, playlistURL s
 		return err
 	}
 	setHdrs(req)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := outbound.Client.Do(req)
 	if err != nil {
 		return fmt.Errorf("fetch playlist: %w", err)
 	}
@@ -790,7 +794,7 @@ func (m *Manager) muxViaSegments(ctx context.Context, jobID int64, playlistURL s
 			return rErr
 		}
 		setHdrs(sreq)
-		sresp, sErr := http.DefaultClient.Do(sreq)
+		sresp, sErr := outbound.Client.Do(sreq)
 		if sErr != nil {
 			raw.Close()
 			return fmt.Errorf("segment %d: %w", i, sErr)

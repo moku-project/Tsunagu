@@ -18,6 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"tsunagu/backend/internal/outbound"
 )
 
 const (
@@ -167,7 +169,7 @@ func (m *Manager) doInstall(ctx context.Context, a asset) error {
 	if err != nil {
 		return err
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := outbound.Client.Do(req)
 	if err != nil {
 		return err
 	}
