@@ -1,6 +1,8 @@
 package rest
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +21,12 @@ import (
 // BackupImportHandler accepts a single uploaded .tachibk file and imports it
 // directly, instead of requiring the user to drop it into the server's backup
 // folder by hand first.
+// importTimeout bounds a Mihon import.
+const importTimeout = 30 * time.Minute
+
 type BackupImportHandler struct {
 	Q   *sqlcgen.Queries
+	DB  *sql.DB
 	Cfg *config.Store
 }
 
@@ -72,7 +78,11 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, fmt.Sprintf("invalid backup file: %v", err), http.StatusBadRequest)
 		return
 	}
-	res, err := backup.Import(r.Context(), h.Q, b)
+	// Not the request's context: an app that gives up waiting must not cut
+	// the import off between batches.
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), importTimeout)
+	defer cancel()
+	res, err := backup.ImportDB(ictx, h.DB, b)
 	if err != nil {
 		os.Remove(dest)
 		http.Error(w, fmt.Sprintf("import failed: %v", err), http.StatusInternalServerError)
