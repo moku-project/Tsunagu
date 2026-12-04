@@ -28,6 +28,7 @@ WHERE (CAST(?1 AS INTEGER) IS NULL OR repository_id = ?1)
   AND (CAST(?4 AS BOOLEAN) IS NULL OR installed = ?4)
   AND (CAST(?5 AS TEXT) IS NULL
        OR name LIKE '%' || ?5 || '%'
+       OR REPLACE(name, ' ', '') LIKE '%' || REPLACE(?5, ' ', '') || '%'
        OR package_name LIKE '%' || ?5 || '%')
 `
 
@@ -222,6 +223,7 @@ WHERE (CAST(?1 AS INTEGER) IS NULL OR repository_id = ?1)
   AND (CAST(?3 AS BOOLEAN) IS NULL OR installed = ?3)
   AND (CAST(?4 AS TEXT) IS NULL
        OR name LIKE '%' || ?4 || '%'
+       OR REPLACE(name, ' ', '') LIKE '%' || REPLACE(?4, ' ', '') || '%'
        OR package_name LIKE '%' || ?4 || '%')
 ORDER BY lang
 `
@@ -555,6 +557,7 @@ WHERE (CAST(?1 AS INTEGER) IS NULL OR repository_id = ?1)
   AND (CAST(?4 AS BOOLEAN) IS NULL OR installed = ?4)
   AND (CAST(?5 AS TEXT) IS NULL
        OR name LIKE '%' || ?5 || '%'
+       OR REPLACE(name, ' ', '') LIKE '%' || REPLACE(?5, ' ', '') || '%'
        OR package_name LIKE '%' || ?5 || '%')
 ORDER BY installed DESC, name
 LIMIT ?7 OFFSET ?6

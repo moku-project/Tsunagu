@@ -57,6 +57,7 @@ WHERE (CAST(sqlc.narg('repository_id') AS INTEGER) IS NULL OR repository_id = sq
   AND (CAST(sqlc.narg('installed') AS BOOLEAN) IS NULL OR installed = sqlc.narg('installed'))
   AND (CAST(sqlc.narg('search') AS TEXT) IS NULL
        OR name LIKE '%' || sqlc.narg('search') || '%'
+       OR REPLACE(name, ' ', '') LIKE '%' || REPLACE(sqlc.narg('search'), ' ', '') || '%'
        OR package_name LIKE '%' || sqlc.narg('search') || '%')
 ORDER BY installed DESC, name
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
@@ -68,6 +69,7 @@ WHERE (CAST(sqlc.narg('repository_id') AS INTEGER) IS NULL OR repository_id = sq
   AND (CAST(sqlc.narg('installed') AS BOOLEAN) IS NULL OR installed = sqlc.narg('installed'))
   AND (CAST(sqlc.narg('search') AS TEXT) IS NULL
        OR name LIKE '%' || sqlc.narg('search') || '%'
+       OR REPLACE(name, ' ', '') LIKE '%' || REPLACE(sqlc.narg('search'), ' ', '') || '%'
        OR package_name LIKE '%' || sqlc.narg('search') || '%')
 ORDER BY lang;
 
@@ -79,6 +81,7 @@ WHERE (CAST(sqlc.narg('repository_id') AS INTEGER) IS NULL OR repository_id = sq
   AND (CAST(sqlc.narg('installed') AS BOOLEAN) IS NULL OR installed = sqlc.narg('installed'))
   AND (CAST(sqlc.narg('search') AS TEXT) IS NULL
        OR name LIKE '%' || sqlc.narg('search') || '%'
+       OR REPLACE(name, ' ', '') LIKE '%' || REPLACE(sqlc.narg('search'), ' ', '') || '%'
        OR package_name LIKE '%' || sqlc.narg('search') || '%');
 
 -- name: MarkExtensionInstalled :one
