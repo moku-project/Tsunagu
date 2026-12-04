@@ -1,0 +1,142 @@
+package sandbox
+
+import (
+	"context"
+	"net"
+	"os"
+	"os/exec"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+
+	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
+)
+
+type fakeSandbox struct {
+	sandboxv1.UnimplementedExtensionServiceServer
+}
+
+func (fakeSandbox) ListLoadedExtensions(context.Context, *sandboxv1.Empty) (*sandboxv1.ExtensionList, error) {
+	return &sandboxv1.ExtensionList{}, nil
+}
+
+// TestHelperSandbox stands in for the JVM when run as a child process: it
+// waits FAKE_SANDBOX_DELAY, then serves on SANDBOX_PORT. FAKE_SANDBOX_EXIT
+// makes it die at once instead.
+func TestHelperSandbox(t *testing.T) {
+	if os.Getenv("FAKE_SANDBOX") != "1" {
+		t.Skip("helper process")
+	}
+	if os.Getenv("FAKE_SANDBOX_EXIT") == "1" {
+		os.Exit(3)
+	}
+	d, _ := time.ParseDuration(os.Getenv("FAKE_SANDBOX_DELAY"))
+	time.Sleep(d)
+	lis, err := net.Listen("tcp", "127.0.0.1:"+os.Getenv("SANDBOX_PORT"))
+	if err != nil {
+		os.Exit(4)
+	}
+	srv := grpc.NewServer()
+	sandboxv1.RegisterExtensionServiceServer(srv, fakeSandbox{})
+	_ = srv.Serve(lis)
+	os.Exit(0)
+}
+
+type spawnLog struct {
+	mu    sync.Mutex
+	ports []int
+}
+
+func (l *spawnLog) get() []int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]int(nil), l.ports...)
+}
+
+func newFakeSupervised(t *testing.T, port int, env ...string) (*SupervisedClient, *spawnLog) {
+	t.Helper()
+	sc := NewSupervised(SupervisedConfig{
+		Port:       port,
+		Addr:       net.JoinHostPort("127.0.0.1", strconv.Itoa(port)),
+		StorageDir: t.TempDir(),
+	})
+	spawns := &spawnLog{}
+	sc.buildCmd = func(p int) (*exec.Cmd, error) {
+		spawns.mu.Lock()
+		spawns.ports = append(spawns.ports, p)
+		spawns.mu.Unlock()
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHelperSandbox$")
+		cmd.Env = append(os.Environ(), append([]string{"FAKE_SANDBOX=1", "SANDBOX_PORT=" + strconv.Itoa(p)}, env...)...)
+		return cmd, nil
+	}
+	t.Cleanup(sc.Shutdown)
+	return sc, spawns
+}
+
+func unusedPort(t *testing.T) int {
+	t.Helper()
+	p, err := freePort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// A request that gave up while the JVM was still booting used to leave it
+// without a client, and the next Ensure killed it as "exited unexpectedly"
+// and started over, so a slow machine never got a sandbox.
+func TestEnsureWaitsForSlowBootAcrossRequests(t *testing.T) {
+	sc, spawns := newFakeSupervised(t, unusedPort(t), "FAKE_SANDBOX_DELAY=1500ms")
+
+	short, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := sc.Ensure(short); err == nil {
+		t.Fatal("expected the impatient request to time out")
+	}
+
+	ctx, cancel2 := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel2()
+	if _, err := sc.Ensure(ctx); err != nil {
+		t.Fatalf("second Ensure: %v", err)
+	}
+	if n := len(spawns.get()); n != 1 {
+		t.Fatalf("the booting sandbox was killed and respawned (%d spawns)", n)
+	}
+}
+
+// A JVM that dies at startup used to go unnoticed for the whole 30 s wait.
+func TestEnsureNoticesExitDuringStartup(t *testing.T) {
+	sc, _ := newFakeSupervised(t, unusedPort(t), "FAKE_SANDBOX_EXIT=1")
+	start := time.Now()
+	_, err := sc.Ensure(context.Background())
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Fatalf("took %s to notice the sandbox died", time.Since(start))
+	}
+}
+
+// With the configured port held by another program, every start failed its
+// wait and was respawned on the same port forever.
+func TestEnsureUsesAnotherPortWhenTaken(t *testing.T) {
+	squatter, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer squatter.Close()
+	taken := squatter.Addr().(*net.TCPAddr).Port
+
+	sc, spawns := newFakeSupervised(t, taken)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := sc.Ensure(ctx); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	if ports := spawns.get(); len(ports) != 1 || ports[0] == taken {
+		t.Fatalf("spawned on ports %v, want one spawn off port %d", ports, taken)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,11 @@ func (w *logWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// defaultReadyTimeout bounds how long a starting sandbox may take to answer.
+// A JVM loading many extensions on a slow disk can take well over half a
+// minute, and killing it then only starts the same slow boot over.
+const defaultReadyTimeout = 3 * time.Minute
+
 type SupervisedClient struct {
 	jarPath           string
 	port              int
@@ -34,15 +40,33 @@ type SupervisedClient struct {
 	heapMB            int
 	flaresolverrURLFn func() string
 
+	// buildCmd makes the sandbox command listening on port; tests replace it.
+	buildCmd     func(port int) (*exec.Cmd, error)
+	readyTimeout time.Duration
+
+	// life is the sandbox's own lifetime. A start runs on it, not on the
+	// context of whichever request happened to trigger it, so a request that
+	// gives up doesn't abandon (and later kill) a JVM that is still booting.
+	life     context.Context
+	stopLife context.CancelFunc
+
 	mu         sync.Mutex
 	cmd        *exec.Cmd
 	exited     chan struct{} // closed once cmd has been reaped
 	client     *Client
 	adopted    bool // client talks to a sandbox this process did not spawn
 	lastAccess time.Time
-	holds      int // long jobs that reuse one *Client; the reaper waits for them
+	holds      int    // long jobs that reuse one *Client; the reaper waits for them
+	boot       *start // the start in progress, shared by every caller waiting on it
 
 	stopReaper chan struct{}
+}
+
+// start is one attempt to bring the sandbox up; done closes when it ends.
+type start struct {
+	done   chan struct{}
+	client *Client
+	err    error
 }
 
 type SupervisedConfig struct {
@@ -62,6 +86,7 @@ type SupervisedConfig struct {
 }
 
 func NewSupervised(cfg SupervisedConfig) *SupervisedClient {
+	life, stopLife := context.WithCancel(context.Background())
 	sc := &SupervisedClient{
 		jarPath:           cfg.JarPath,
 		port:              cfg.Port,
@@ -74,64 +99,180 @@ func NewSupervised(cfg SupervisedConfig) *SupervisedClient {
 		idleTimeout:       cfg.IdleTimeout,
 		heapMB:            cfg.HeapMB,
 		flaresolverrURLFn: cfg.FlareSolverrURLFunc,
+		readyTimeout:      defaultReadyTimeout,
+		life:              life,
+		stopLife:          stopLife,
 		stopReaper:        make(chan struct{}),
 	}
+	sc.buildCmd = sc.jvmCommand
 	go sc.reapLoop()
 	return sc
 }
 
+// Ensure returns a client for a running sandbox, starting one if needed. The
+// start itself carries on in the background if ctx ends first; the next call
+// joins it instead of starting over.
 func (sc *SupervisedClient) Ensure(ctx context.Context) (*Client, error) {
 	sc.mu.Lock()
-	defer sc.mu.Unlock()
-
 	sc.lastAccess = time.Now()
-
 	if sc.client != nil && (sc.processAlive() || sc.adopted && sc.client.usable()) {
-		return sc.client, nil
+		c := sc.client
+		sc.mu.Unlock()
+		return c, nil
 	}
-	if sc.cmd != nil {
+	b := sc.boot
+	if b == nil {
+		if sc.life.Err() != nil {
+			sc.mu.Unlock()
+			return nil, errors.New("sandbox is shut down")
+		}
+		if sc.external && sc.addr == "" {
+			sc.mu.Unlock()
+			return nil, ErrHostNotAttached
+		}
+		if sc.client != nil {
+			sc.client.Close()
+			sc.client = nil
+		}
+		sc.adopted = false
+		b = &start{done: make(chan struct{})}
+		sc.boot = b
+		go sc.runStart(b)
+	}
+	sc.mu.Unlock()
+
+	select {
+	case <-b.done:
+		return b.client, b.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (sc *SupervisedClient) runStart(b *start) {
+	client, adopted, err := sc.bringUp()
+	sc.mu.Lock()
+	if sc.boot == b {
+		sc.boot = nil
+		if err == nil {
+			sc.client = client
+			sc.adopted = adopted
+			clearPageLists()
+		}
+	} else if client != nil {
+		// Attach or Shutdown replaced this start while it ran.
+		client.Close()
+		client, err = nil, errors.New("sandbox start was superseded")
+	}
+	sc.mu.Unlock()
+	b.client, b.err = client, err
+	close(b.done)
+}
+
+// bringUp connects to the external host, adopts a sandbox already listening at
+// the configured address, or spawns one, and waits until it answers.
+func (sc *SupervisedClient) bringUp() (*Client, bool, error) {
+	ctx, cancel := context.WithTimeout(sc.life, sc.readyTimeout)
+	defer cancel()
+
+	sc.mu.Lock()
+	external, addr, token := sc.external, sc.addr, sc.token
+	sc.mu.Unlock()
+
+	if external {
+		c, err := waitReady(ctx, addr, token, nil)
+		if err != nil {
+			return nil, false, fmt.Errorf("extension host at %s: %w", addr, err)
+		}
+		log.Printf("sandbox: ready at %s", addr)
+		return c, true, nil
+	}
+
+	sc.mu.Lock()
+	if sc.cmd != nil && !sc.processAlive() {
 		log.Printf("sandbox: process exited unexpectedly, respawning")
 		sc.killLocked()
 	}
-	if sc.client != nil {
-		sc.client.Close()
-		sc.client = nil
-	}
-	sc.adopted = false
+	spawned := sc.cmd != nil
+	sc.mu.Unlock()
 
-	if sc.external {
-		if sc.addr == "" {
-			return nil, ErrHostNotAttached
+	if !spawned {
+		if c, err := NewClient(addr, token); err == nil {
+			checkCtx, cancelCheck := context.WithTimeout(ctx, 2*time.Second)
+			_, pingErr := c.ListLoadedExtensions(checkCtx)
+			cancelCheck()
+			if pingErr == nil {
+				log.Printf("sandbox: adopting existing process at %s", addr)
+				return c, true, nil
+			}
+			c.Close()
 		}
-		if err := sc.waitReadyLocked(ctx); err != nil {
-			return nil, fmt.Errorf("extension host at %s: %w", sc.addr, err)
+		sc.mu.Lock()
+		err := sc.spawnLocked()
+		sc.mu.Unlock()
+		if err != nil {
+			return nil, false, err
 		}
-		sc.adopted = true
-		return sc.client, nil
 	}
 
-	if sc.cmd == nil {
-		if client, err := NewClient(sc.addr, sc.token); err == nil {
+	// A process that is still alive (and booting) is waited on, never killed
+	// and respawned: that would only restart the same slow boot.
+	sc.mu.Lock()
+	cmd, exited, addr := sc.cmd, sc.exited, sc.addr
+	sc.mu.Unlock()
+	c, err := waitReady(ctx, addr, token, exited)
+	if err == nil {
+		log.Printf("sandbox: ready at %s", addr)
+		return c, false, nil
+	}
+	sc.mu.Lock()
+	if sc.cmd == cmd && cmd != nil && sc.life.Err() == nil {
+		// Only a sandbox that never answered within readyTimeout, or that
+		// died, is cleaned up here.
+		sc.killLocked()
+	}
+	sc.mu.Unlock()
+	return nil, false, err
+}
+
+// errExited means the sandbox process died before it answered.
+var errExited = errors.New("sandbox process exited during startup")
+
+// waitReady polls addr until the sandbox answers, ctx ends, or exited closes.
+func waitReady(ctx context.Context, addr, token string, exited <-chan struct{}) (*Client, error) {
+	backoff := 200 * time.Millisecond
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, readyErr(err)
+		}
+		client, err := NewClient(addr, token)
+		if err == nil {
 			checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 			_, pingErr := client.ListLoadedExtensions(checkCtx)
 			cancel()
 			if pingErr == nil {
-				log.Printf("sandbox: adopting existing process at %s", sc.addr)
-				sc.client = client
-				sc.adopted = true
-				return sc.client, nil
+				return client, nil
 			}
 			client.Close()
 		}
+		select {
+		case <-ctx.Done():
+			return nil, readyErr(ctx.Err())
+		case <-exited: // nil for an external host: never fires
+			return nil, errExited
+		case <-time.After(backoff):
+		}
+		if backoff < 2*time.Second {
+			backoff *= 2
+		}
 	}
+}
 
-	if err := sc.spawnLocked(); err != nil {
-		return nil, err
+func readyErr(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("sandbox did not become ready within timeout")
 	}
-	if err := sc.waitReadyLocked(ctx); err != nil {
-		return nil, err
-	}
-	return sc.client, nil
+	return err
 }
 
 func (sc *SupervisedClient) processAlive() bool {
@@ -165,11 +306,51 @@ func (sc *SupervisedClient) killStalePid() {
 	_ = os.Remove(sc.pidFile())
 }
 
-func (sc *SupervisedClient) spawnLocked() error {
-	sc.killStalePid()
+// portFree reports whether nothing listens on the loopback port.
+func portFree(port int) bool {
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
+}
+
+func freePort() (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port, nil
+}
+
+// pickPortLocked returns the configured port when it is free, or else any free
+// loopback port, and points addr at it. Something else holding the configured
+// port (it didn't answer as a sandbox when adoption was tried) used to make
+// every start fail its wait and respawn forever.
+func (sc *SupervisedClient) pickPortLocked() int {
+	port := sc.port
+	if port <= 0 || !portFree(port) {
+		if p, err := freePort(); err == nil {
+			if port > 0 {
+				log.Printf("sandbox: port %d is taken by another program; using %d", port, p)
+			}
+			port = p
+		}
+	}
+	host := "localhost"
+	if h, _, err := net.SplitHostPort(sc.addr); err == nil && h != "" {
+		host = h
+	}
+	sc.addr = net.JoinHostPort(host, strconv.Itoa(port))
+	return port
+}
+
+func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 	resolved, err := resolveRuntime(sc.jarPath)
 	if err != nil {
-		return fmt.Errorf("resolving sandbox runtime: %w", err)
+		return nil, fmt.Errorf("resolving sandbox runtime: %w", err)
 	}
 	log.Printf("sandbox: spawning %s -cp %s tsunagu.MainKt (source: %s)",
 		resolved.JavaBin, resolved.JarPath, resolved.Source)
@@ -192,9 +373,8 @@ func (sc *SupervisedClient) spawnLocked() error {
 		"-cp", resolved.JarPath,
 		"tsunagu.MainKt",
 	)
-	cmd.SysProcAttr = childSysProcAttr()
 	cmd.Env = append(os.Environ(),
-		"SANDBOX_PORT="+strconv.Itoa(sc.port),
+		"SANDBOX_PORT="+strconv.Itoa(port),
 		"SANDBOX_EXTENSIONS_DIR="+sc.extDir,
 		"SANDBOX_STORAGE_DIR="+sc.storageDir,
 		"SANDBOX_ENABLE_NOVEL="+strconv.FormatBool(sc.novelEnabled),
@@ -204,11 +384,20 @@ func (sc *SupervisedClient) spawnLocked() error {
 			cmd.Env = append(cmd.Env, "SANDBOX_FLARESOLVERR_URL="+u)
 		}
 	}
-
 	if tmp := usableSandboxTempDir(); tmp != "" {
 		cmd.Env = append(cmd.Env, "TMP="+tmp, "TEMP="+tmp)
 		log.Printf("sandbox: redirecting child TMP/TEMP to %s (default temp dir rejects AF_UNIX sockets)", tmp)
 	}
+	return cmd, nil
+}
+
+func (sc *SupervisedClient) spawnLocked() error {
+	sc.killStalePid()
+	cmd, err := sc.buildCmd(sc.pickPortLocked())
+	if err != nil {
+		return err
+	}
+	cmd.SysProcAttr = childSysProcAttr()
 	cmd.Stdout = &logWriter{prefix: "[sandbox] "}
 	cmd.Stderr = &logWriter{prefix: "[sandbox] "}
 	if err := cmd.Start(); err != nil {
@@ -229,38 +418,6 @@ func (sc *SupervisedClient) spawnLocked() error {
 	sc.cmd = cmd
 	sc.exited = exited
 	return nil
-}
-
-func (sc *SupervisedClient) waitReadyLocked(ctx context.Context) error {
-	deadline := time.Now().Add(30 * time.Second)
-	backoff := 200 * time.Millisecond
-	for time.Now().Before(deadline) {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		client, err := NewClient(sc.addr, sc.token)
-		if err == nil {
-			checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			_, pingErr := client.ListLoadedExtensions(checkCtx)
-			cancel()
-			if pingErr == nil {
-				sc.client = client
-				clearPageLists()
-				log.Printf("sandbox: ready at %s", sc.addr)
-				return nil
-			}
-			client.Close()
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(backoff):
-		}
-		if backoff < 2*time.Second {
-			backoff *= 2
-		}
-	}
-	return fmt.Errorf("sandbox did not become ready within timeout")
 }
 
 func (sc *SupervisedClient) reapLoop() {
@@ -367,12 +524,14 @@ func (sc *SupervisedClient) Attach(addr, token string) error {
 		sc.client = nil
 	}
 	sc.adopted = false
+	sc.boot = nil // a start against the old address no longer counts
 	sc.addr, sc.token = addr, token
 	return nil
 }
 
 func (sc *SupervisedClient) Shutdown() {
 	close(sc.stopReaper)
+	sc.stopLife() // ends a start in progress
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
 	sc.killLocked()
