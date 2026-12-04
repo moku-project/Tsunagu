@@ -12,6 +12,7 @@ import (
 	_ "net/http/pprof"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -64,6 +65,11 @@ type Options struct {
 	// SyncDiscovery finds devices through the platform's own service discovery instead of mDNS sockets, which
 	// iOS doesn't allow without a special entitlement. The embedder then also advertises this instance.
 	SyncDiscovery func(ctx context.Context, self string) ([]mokusync.Nearby, error)
+
+	// In-memory cache sizes in bytes for manga pages and video segments; 0 keeps
+	// the defaults (rest.DefaultMangaImageCacheBytes, rest.DefaultStreamCacheBytes).
+	MangaImageCacheBytes int64
+	StreamCacheBytes     int64
 }
 
 type Server struct {
@@ -99,6 +105,15 @@ func Start(opts Options) (*Server, error) {
 			s.runCleanups()
 		}
 	}()
+
+	mangaCache, streamCache := opts.MangaImageCacheBytes, opts.StreamCacheBytes
+	if mangaCache <= 0 {
+		mangaCache = rest.DefaultMangaImageCacheBytes
+	}
+	if streamCache <= 0 {
+		streamCache = rest.DefaultStreamCacheBytes
+	}
+	rest.SetCacheLimits(mangaCache, streamCache)
 
 	bootCfg, tomlPath, activeKeys, err := config.Load(config.Options{ConfigPath: opts.ConfigPath, DataDir: opts.DataDir})
 	if err != nil {
@@ -435,6 +450,13 @@ func (s *Server) BrowserCookies(ctx context.Context, extensionID, url, stateJSON
 		return "", err
 	}
 	return client.BrowserCookies(ctx, url, stateJSON, apply)
+}
+
+// TrimMemory empties the in-memory caches and returns freed memory to the
+// OS, for when the system is short of memory.
+func (s *Server) TrimMemory() {
+	rest.TrimCaches()
+	debug.FreeOSMemory()
 }
 
 // shutdownGrace caps Shutdown's wait for idle and streaming connections; iOS allows a backgrounded app only seconds.

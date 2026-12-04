@@ -831,7 +831,7 @@ func applyUpstreamHeaders(req *http.Request, headers map[string]string) {
 	}
 }
 
-var streamSegments = newSegCache(256 << 20)
+var streamSegments = newSegCache(DefaultStreamCacheBytes)
 
 // proxyClient fetches client-named URLs; see netguard.
 var proxyClient = &http.Client{Transport: netguard.Transport(streamLoopbackPort)}
