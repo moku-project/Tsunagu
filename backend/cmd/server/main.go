@@ -70,12 +70,36 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	<-stop
+	// Opt-in only: under systemd or Docker stdin is often closed or /dev/null
+	// from the start, and a standalone server must not exit there.
+	var stdinClosed <-chan struct{}
+	if os.Getenv("TSUNAGU_EXIT_WITH_STDIN") == "1" {
+		stdinClosed = watchStdin(os.Stdin)
+	}
+	select {
+	case <-stop:
+		log.Print("shutting down")
+	case <-stdinClosed:
+		log.Print("stdin closed; shutting down")
+	}
 
-	log.Print("shutting down")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("shutdown error: %v", err)
 	}
+}
+
+// watchStdin returns a channel closed once r reaches EOF or fails to read.
+// An app that runs the server as a child process keeps a pipe to its stdin
+// open and sets TSUNAGU_EXIT_WITH_STDIN=1; the pipe closes when the app
+// exits, even if it crashed, so the server shuts down instead of being left
+// orphaned (Windows and macOS have no parent-death signal).
+func watchStdin(r io.Reader) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, r)
+		close(done)
+	}()
+	return done
 }
