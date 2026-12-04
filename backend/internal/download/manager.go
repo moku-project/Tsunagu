@@ -32,6 +32,7 @@ import (
 
 type Manager struct {
 	q        *sqlcgen.Queries
+	db       *sql.DB // for transactions; see SetDB
 	sc       *sandbox.SupervisedClient
 	mediaDir string
 
@@ -51,6 +52,8 @@ type Manager struct {
 	wg        sync.WaitGroup
 	runningMu sync.Mutex
 	running   map[int64]*runningJob
+	moving    bool         // a downloads move holds the queue; guarded by runningMu
+	moveMu    sync.RWMutex // held shared by each processOne, exclusively by a move
 
 	pausedMu sync.RWMutex
 	paused   bool
@@ -128,6 +131,14 @@ func (m *Manager) workerLoop() {
 
 func (m *Manager) processOne() {
 	ctx := context.Background()
+	m.moveMu.RLock()
+	defer m.moveMu.RUnlock()
+	m.runningMu.Lock()
+	moving := m.moving
+	m.runningMu.Unlock()
+	if moving {
+		return
+	}
 
 	jobs, err := m.q.ListQueuedDownloads(ctx)
 	if err != nil {
@@ -154,6 +165,15 @@ func (m *Manager) processOne() {
 	run := &runningJob{cancel: cancel, done: make(chan struct{})}
 	m.runningMu.Lock()
 	m.running[job.ChapterID] = run
+	if m.moving { // a move began after the check above
+		run.requeue = true
+		cancel()
+	}
+	requeue := func() bool {
+		m.runningMu.Lock()
+		defer m.runningMu.Unlock()
+		return run.requeue
+	}
 	m.runningMu.Unlock()
 	defer func() {
 		m.runningMu.Lock()
@@ -168,8 +188,9 @@ func (m *Manager) processOne() {
 	err = m.runJob(jobCtx, job.ID, job.ChapterID)
 	if jobCtx.Err() != nil {
 		m.discardPartial(job.ChapterID)
-		if m.baseCtx.Err() != nil {
-			// Shutting down: the next start requeues it.
+		if m.baseCtx.Err() != nil || requeue() {
+			// Shutting down: the next start requeues it. Interrupted by a
+			// downloads move: the move requeues it when done.
 			log.Printf("download: job %d (chapter %d) interrupted by shutdown; will resume on next start", job.ID, job.ChapterID)
 			return
 		}
@@ -931,8 +952,9 @@ func parseInt64(s string) (int64, error) {
 }
 
 type runningJob struct {
-	cancel context.CancelFunc
-	done   chan struct{}
+	cancel  context.CancelFunc
+	done    chan struct{}
+	requeue bool // interrupted by a downloads move: back to the queue, not failed
 }
 
 // Cancel stops the chapter's job and waits for its cleanup, so a re-enqueue right after isn't deleted by the old worker.

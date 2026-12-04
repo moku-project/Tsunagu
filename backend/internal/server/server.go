@@ -274,6 +274,7 @@ func Start(opts Options) (*Server, error) {
 		return d
 	}
 	downloadMgr := download.New(q, supervised, absMediaDir, resolveDownloadsDir(), store.Config().MangaDownloadFormat)
+	downloadMgr.SetDB(conn)
 	if opts.VideoEngine != nil {
 		downloadMgr.SetVideoEngine(opts.VideoEngine)
 	}

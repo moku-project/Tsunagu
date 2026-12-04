@@ -1,0 +1,42 @@
+enum DownloadsMovePhase {
+  "Waiting for running downloads to stop; they resume when the move ends."
+  PREPARING
+  COPYING
+  "Pointing the library at the copied files."
+  UPDATING
+  "Deleting the old copies."
+  CLEANING
+  DONE
+  "The move stopped; error says why. Until UPDATING finished, nothing changed."
+  FAILED
+}
+
+"Moving the downloads folder, run on the server. It finishes even if the app that started it closes."
+type DownloadsMoveJob {
+  id: ID!
+  running: Boolean!
+  newPath: String!
+  migrate: Boolean!
+  phase: DownloadsMovePhase!
+  totalFiles: Int!
+  totalBytes: Float!
+  movedFiles: Int!
+  movedBytes: Float!
+  error: String
+  startedAt: Time!
+  finishedAt: Time
+}
+
+extend type Query {
+  "The running downloads move, or the last one; null if none ran since the server started."
+  downloadsMoveJob: DownloadsMoveJob
+}
+
+extend type Mutation {
+  """
+  Starts moving the downloads folder to newPath in the background and returns at once; follow it with
+  downloadsMoveJob. With migrate, existing downloads are copied over and downloading pauses until the move
+  ends. Fails while another move runs.
+  """
+  startDownloadsMove(newPath: String!, migrate: Boolean!): DownloadsMoveJob!
+}

@@ -167,6 +167,21 @@ type ComplexityRoot struct {
 		QueuedCount      func(childComplexity int) int
 	}
 
+	DownloadsMoveJob struct {
+		Error      func(childComplexity int) int
+		FinishedAt func(childComplexity int) int
+		ID         func(childComplexity int) int
+		Migrate    func(childComplexity int) int
+		MovedBytes func(childComplexity int) int
+		MovedFiles func(childComplexity int) int
+		NewPath    func(childComplexity int) int
+		Phase      func(childComplexity int) int
+		Running    func(childComplexity int) int
+		StartedAt  func(childComplexity int) int
+		TotalBytes func(childComplexity int) int
+		TotalFiles func(childComplexity int) int
+	}
+
 	Extension struct {
 		ApkURL           func(childComplexity int) int
 		BaseURL          func(childComplexity int) int
@@ -409,6 +424,7 @@ type ComplexityRoot struct {
 		SetSourcePreference        func(childComplexity int, extensionID string, key string, value string) int
 		SetSyncDeviceName          func(childComplexity int, name string) int
 		StartDownloader            func(childComplexity int) int
+		StartDownloadsMove         func(childComplexity int, newPath string, migrate bool) int
 		StartLibraryUpdate         func(childComplexity int, folderID *string, trigger *model.LibraryUpdateTrigger) int
 		StartMigration             func(childComplexity int, items []*model.MigrationItemInput) int
 		StopDownloader             func(childComplexity int) int
@@ -445,6 +461,7 @@ type ComplexityRoot struct {
 		DownloadQueue            func(childComplexity int) int
 		DownloadStatus           func(childComplexity int, mediaID string, chapterID string) int
 		DownloaderStatus         func(childComplexity int) int
+		DownloadsMoveJob         func(childComplexity int) int
 		Extensions               func(childComplexity int, repositoryID *string, query *string, contentType *model.ContentType, lang *string, installed *bool, limit *int32, offset *int32) int
 		FilterOptions            func(childComplexity int, extensionID string) int
 		Folder                   func(childComplexity int, id string) int
@@ -930,6 +947,7 @@ type MutationResolver interface {
 	ResetReadingStats(ctx context.Context) (bool, error)
 	StartMigration(ctx context.Context, items []*model.MigrationItemInput) (*model.MigrationJob, error)
 	CancelMigration(ctx context.Context) (*model.MigrationJob, error)
+	StartDownloadsMove(ctx context.Context, newPath string, migrate bool) (*model.DownloadsMoveJob, error)
 	RestoreDatabaseBackup(ctx context.Context, name string) (bool, error)
 	CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error)
 	PreviewSyncPeer(ctx context.Context, address string, code string, addresses []string) (*model.SyncPairPreview, error)
@@ -986,6 +1004,7 @@ type QueryResolver interface {
 	ReadingSessions(ctx context.Context, limit *int32, before *time.Time, mediaID *string) ([]*model.ReadingSession, error)
 	ReadingStats(ctx context.Context, timeZone *string) (*model.ReadingStats, error)
 	MigrationJob(ctx context.Context) (*model.MigrationJob, error)
+	DownloadsMoveJob(ctx context.Context) (*model.DownloadsMoveJob, error)
 	SyncStatus(ctx context.Context) (*model.SyncStatus, error)
 	SyncNearby(ctx context.Context) ([]*model.SyncNearbyDevice, error)
 	WebUI(ctx context.Context) (*model.WebUIStatus, error)
@@ -1537,6 +1556,79 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DownloaderStatus.QueuedCount(childComplexity), true
+
+	case "DownloadsMoveJob.error":
+		if e.ComplexityRoot.DownloadsMoveJob.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.Error(childComplexity), true
+	case "DownloadsMoveJob.finishedAt":
+		if e.ComplexityRoot.DownloadsMoveJob.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.FinishedAt(childComplexity), true
+	case "DownloadsMoveJob.id":
+		if e.ComplexityRoot.DownloadsMoveJob.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.ID(childComplexity), true
+	case "DownloadsMoveJob.migrate":
+		if e.ComplexityRoot.DownloadsMoveJob.Migrate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.Migrate(childComplexity), true
+	case "DownloadsMoveJob.movedBytes":
+		if e.ComplexityRoot.DownloadsMoveJob.MovedBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.MovedBytes(childComplexity), true
+	case "DownloadsMoveJob.movedFiles":
+		if e.ComplexityRoot.DownloadsMoveJob.MovedFiles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.MovedFiles(childComplexity), true
+	case "DownloadsMoveJob.newPath":
+		if e.ComplexityRoot.DownloadsMoveJob.NewPath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.NewPath(childComplexity), true
+	case "DownloadsMoveJob.phase":
+		if e.ComplexityRoot.DownloadsMoveJob.Phase == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.Phase(childComplexity), true
+	case "DownloadsMoveJob.running":
+		if e.ComplexityRoot.DownloadsMoveJob.Running == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.Running(childComplexity), true
+	case "DownloadsMoveJob.startedAt":
+		if e.ComplexityRoot.DownloadsMoveJob.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.StartedAt(childComplexity), true
+	case "DownloadsMoveJob.totalBytes":
+		if e.ComplexityRoot.DownloadsMoveJob.TotalBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.TotalBytes(childComplexity), true
+	case "DownloadsMoveJob.totalFiles":
+		if e.ComplexityRoot.DownloadsMoveJob.TotalFiles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DownloadsMoveJob.TotalFiles(childComplexity), true
 
 	case "Extension.apkUrl":
 		if e.ComplexityRoot.Extension.ApkURL == nil {
@@ -3026,6 +3118,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.StartDownloader(childComplexity), true
+	case "Mutation.startDownloadsMove":
+		if e.ComplexityRoot.Mutation.StartDownloadsMove == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_startDownloadsMove_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.StartDownloadsMove(childComplexity, args["newPath"].(string), args["migrate"].(bool)), true
 	case "Mutation.startLibraryUpdate":
 		if e.ComplexityRoot.Mutation.StartLibraryUpdate == nil {
 			break
@@ -3325,6 +3428,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.DownloaderStatus(childComplexity), true
+	case "Query.downloadsMoveJob":
+		if e.ComplexityRoot.Query.DownloadsMoveJob == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.DownloadsMoveJob(childComplexity), true
 	case "Query.extensions":
 		if e.ComplexityRoot.Query.Extensions == nil {
 			break
@@ -5064,7 +5173,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "history.graphqls" "migration.graphqls" "restore.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
+//go:embed "history.graphqls" "migration.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -5078,6 +5187,7 @@ func sourceData(filename string) string {
 var sources = []*ast.Source{
 	{Name: "history.graphqls", Input: sourceData("history.graphqls"), BuiltIn: false},
 	{Name: "migration.graphqls", Input: sourceData("migration.graphqls"), BuiltIn: false},
+	{Name: "relocate.graphqls", Input: sourceData("relocate.graphqls"), BuiltIn: false},
 	{Name: "restore.graphqls", Input: sourceData("restore.graphqls"), BuiltIn: false},
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
 	{Name: "sync.graphqls", Input: sourceData("sync.graphqls"), BuiltIn: false},
@@ -5327,6 +5437,36 @@ func (ec *executionContext) childFields_DownloaderStatus(ctx context.Context, fi
 		return ec.fieldContext_DownloaderStatus_failedCount(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DownloaderStatus", field.Name)
+}
+
+func (ec *executionContext) childFields_DownloadsMoveJob(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DownloadsMoveJob_id(ctx, field)
+	case "running":
+		return ec.fieldContext_DownloadsMoveJob_running(ctx, field)
+	case "newPath":
+		return ec.fieldContext_DownloadsMoveJob_newPath(ctx, field)
+	case "migrate":
+		return ec.fieldContext_DownloadsMoveJob_migrate(ctx, field)
+	case "phase":
+		return ec.fieldContext_DownloadsMoveJob_phase(ctx, field)
+	case "totalFiles":
+		return ec.fieldContext_DownloadsMoveJob_totalFiles(ctx, field)
+	case "totalBytes":
+		return ec.fieldContext_DownloadsMoveJob_totalBytes(ctx, field)
+	case "movedFiles":
+		return ec.fieldContext_DownloadsMoveJob_movedFiles(ctx, field)
+	case "movedBytes":
+		return ec.fieldContext_DownloadsMoveJob_movedBytes(ctx, field)
+	case "error":
+		return ec.fieldContext_DownloadsMoveJob_error(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_DownloadsMoveJob_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_DownloadsMoveJob_finishedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DownloadsMoveJob", field.Name)
 }
 
 func (ec *executionContext) childFields_Extension(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -7544,6 +7684,28 @@ func (ec *executionContext) field_Mutation_setSyncDeviceName_args(ctx context.Co
 		return nil, err
 	}
 	args["name"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_startDownloadsMove_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "newPath",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["newPath"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "migrate",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["migrate"] = arg1
 	return args, nil
 }
 
@@ -10579,6 +10741,282 @@ func (ec *executionContext) _DownloaderStatus_failedCount(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_DownloaderStatus_failedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DownloaderStatus", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_id(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_running(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_running(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Running, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_newPath(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_newPath(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NewPath, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_newPath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_migrate(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_migrate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Migrate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_migrate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_phase(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_phase(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Phase, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v model.DownloadsMovePhase) graphql.Marshaler {
+			return ec.marshalNDownloadsMovePhase2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMovePhase(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_phase(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type DownloadsMovePhase does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_totalFiles(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_totalFiles(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalFiles, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_totalFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_totalBytes(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_totalBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_totalBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_movedFiles(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_movedFiles(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MovedFiles, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_movedFiles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_movedBytes(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_movedBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MovedBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_movedBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_error(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_startedAt(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _DownloadsMoveJob_finishedAt(ctx context.Context, field graphql.CollectedField, obj *model.DownloadsMoveJob) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DownloadsMoveJob_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DownloadsMoveJob_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
 func (ec *executionContext) _Extension_id(ctx context.Context, field graphql.CollectedField, obj *model.Extension) (ret graphql.Marshaler) {
@@ -16947,6 +17385,50 @@ func (ec *executionContext) fieldContext_Mutation_cancelMigration(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_startDownloadsMove(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_startDownloadsMove(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().StartDownloadsMove(ctx, fc.Args["newPath"].(string), fc.Args["migrate"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.DownloadsMoveJob) graphql.Marshaler {
+			return ec.marshalNDownloadsMoveJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMoveJob(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_startDownloadsMove(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DownloadsMoveJob(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_startDownloadsMove_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_restoreDatabaseBackup(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -19078,6 +19560,38 @@ func (ec *executionContext) fieldContext_Query_migrationJob(_ context.Context, f
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MigrationJob(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_downloadsMoveJob(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_downloadsMoveJob(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().DownloadsMoveJob(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.DownloadsMoveJob) graphql.Marshaler {
+			return ec.marshalODownloadsMoveJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMoveJob(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_downloadsMoveJob(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DownloadsMoveJob(ctx, field)
 		},
 	}
 	return fc, nil
@@ -27372,6 +27886,99 @@ func (ec *executionContext) _DownloaderStatus(ctx context.Context, sel ast.Selec
 	return out
 }
 
+var downloadsMoveJobImplementors = []string{"DownloadsMoveJob"}
+
+func (ec *executionContext) _DownloadsMoveJob(ctx context.Context, sel ast.SelectionSet, obj *model.DownloadsMoveJob) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, downloadsMoveJobImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DownloadsMoveJob")
+		case "id":
+			out.Values[i] = ec._DownloadsMoveJob_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "running":
+			out.Values[i] = ec._DownloadsMoveJob_running(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "newPath":
+			out.Values[i] = ec._DownloadsMoveJob_newPath(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "migrate":
+			out.Values[i] = ec._DownloadsMoveJob_migrate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "phase":
+			out.Values[i] = ec._DownloadsMoveJob_phase(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalFiles":
+			out.Values[i] = ec._DownloadsMoveJob_totalFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalBytes":
+			out.Values[i] = ec._DownloadsMoveJob_totalBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "movedFiles":
+			out.Values[i] = ec._DownloadsMoveJob_movedFiles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "movedBytes":
+			out.Values[i] = ec._DownloadsMoveJob_movedBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._DownloadsMoveJob_error(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._DownloadsMoveJob_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "finishedAt":
+			out.Values[i] = ec._DownloadsMoveJob_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var extensionImplementors = []string{"Extension"}
 
 func (ec *executionContext) _Extension(ctx context.Context, sel ast.SelectionSet, obj *model.Extension) graphql.Marshaler {
@@ -29656,6 +30263,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "startDownloadsMove":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_startDownloadsMove(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "restoreDatabaseBackup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_restoreDatabaseBackup(ctx, field)
@@ -30738,6 +31352,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_migrationJob(ctx, field)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "downloadsMoveJob":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_downloadsMoveJob(ctx, field)
 				if res == graphql.RequiredNull {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -33843,6 +34479,26 @@ func (ec *executionContext) marshalNDownloaderStatus2ᚖtsunaguᚋbackendᚋinte
 	return ec._DownloaderStatus(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNDownloadsMoveJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMoveJob(ctx context.Context, sel ast.SelectionSet, v *model.DownloadsMoveJob) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DownloadsMoveJob(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDownloadsMovePhase2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMovePhase(ctx context.Context, v any) (model.DownloadsMovePhase, error) {
+	var res model.DownloadsMovePhase
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDownloadsMovePhase2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMovePhase(ctx context.Context, sel ast.SelectionSet, v model.DownloadsMovePhase) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNExtension2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐExtensionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Extension) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -35281,6 +35937,13 @@ func (ec *executionContext) marshalODownloadStatus2ᚕtsunaguᚋbackendᚋintern
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalODownloadsMoveJob2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDownloadsMoveJob(ctx context.Context, sel ast.SelectionSet, v *model.DownloadsMoveJob) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._DownloadsMoveJob(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOExtension2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐExtension(ctx context.Context, sel ast.SelectionSet, v *model.Extension) graphql.Marshaler {
