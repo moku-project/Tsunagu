@@ -152,6 +152,9 @@ type Querier interface {
 	ListRecomputableMediaIDs(ctx context.Context) ([]int64, error)
 	ListRepositories(ctx context.Context) ([]Repository, error)
 	ListSettings(ctx context.Context) ([]ListSettingsRow, error)
+	// Page rows of titles from a source. Local-source rows point straight at the
+	// user's own library files, so they're left out.
+	ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error)
 	ListTags(ctx context.Context) ([]Tag, error)
 	ListTagsByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListTagsByMediaIDsRow, error)
 	ListTagsForMedia(ctx context.Context, mediaID int64) ([]Tag, error)

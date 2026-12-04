@@ -286,3 +286,12 @@ SELECT media_id, COUNT(*) AS bookmark_count
 FROM chapters
 WHERE media_id IN (sqlc.slice('media_ids')) AND bookmarked
 GROUP BY media_id;
+
+-- name: ListSourceMangaPagePaths :many
+-- Page rows of titles from a source. Local-source rows point straight at the
+-- user's own library files, so they're left out.
+SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
+JOIN chapters c ON c.id = mp.chapter_id
+JOIN media m ON m.id = c.media_id
+WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
+  AND m.external_id NOT LIKE 'local:%';
