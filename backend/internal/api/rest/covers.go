@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -134,8 +135,37 @@ func (h *CoverProxyHandler) fetchViaSandbox(ctx context.Context, packageName, ur
 	return image.SaveBytesToFile(img.GetData(), img.GetContentType(), h.CoverCacheDir, destName)
 }
 
+// RemoteCoverProxyHandler fetches and caches images by URL. The cache used
+// to be written on every request and never read or cleaned, so it only grew;
+// now a copy younger than remoteImageFresh is served as is, and copies are
+// deleted remoteImageMaxAge after they were last fetched.
 type RemoteCoverProxyHandler struct {
 	CoverCacheDir string
+
+	pruneMu   sync.Mutex
+	lastPrune time.Time
+}
+
+const (
+	remoteImageFresh  = 7 * 24 * time.Hour
+	remoteImageMaxAge = 30 * 24 * time.Hour
+)
+
+// maybePrune cleans the cache in the background at most once an hour.
+func (h *RemoteCoverProxyHandler) maybePrune() {
+	h.pruneMu.Lock()
+	defer h.pruneMu.Unlock()
+	if time.Since(h.lastPrune) < time.Hour {
+		return
+	}
+	h.lastPrune = time.Now()
+	go func() {
+		if n, err := image.PruneDir(h.CoverCacheDir, remoteImageMaxAge); err != nil {
+			log.Printf("image cache: prune: %v", err)
+		} else if n > 0 {
+			log.Printf("image cache: removed %d images not fetched in %s", n, remoteImageMaxAge)
+		}
+	}()
 }
 
 func (h *RemoteCoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -164,10 +194,20 @@ func (h *RemoteCoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	// Hashed to stay under the 255-byte file name limit.
 	sum := sha256.Sum256([]byte(upstreamURL))
 	destName := hex.EncodeToString(sum[:])
-	localPath, err := image.DownloadToFileWith(publicImageClient, upstreamURL, h.CoverCacheDir, destName)
-	if err != nil {
-		http.Error(w, "fetching cover failed", http.StatusBadGateway)
-		return
+	h.maybePrune()
+	localPath, fresh := image.Cached(h.CoverCacheDir, destName, remoteImageFresh)
+	if !fresh {
+		var err error
+		localPath, err = image.DownloadToFileWith(publicImageClient, upstreamURL, h.CoverCacheDir, destName)
+		if err != nil {
+			// A stale copy beats nothing when the source is down.
+			if stale, ok := image.Cached(h.CoverCacheDir, destName, remoteImageMaxAge); ok {
+				localPath = stale
+			} else {
+				http.Error(w, "fetching cover failed", http.StatusBadGateway)
+				return
+			}
+		}
 	}
 
 	data, ct, ok := readCachedCover(localPath)

@@ -19,33 +19,55 @@ func mangaImageKey(extensionID, url string) string {
 	return extensionID + "\x00" + url
 }
 
+// mangaFetchTimeout bounds one shared page fetch.
+const mangaFetchTimeout = 60 * time.Second
+
 func fetchMangaImage(ctx context.Context, client *sandbox.Client, extensionID, url string) ([]byte, string, error) {
-	key := mangaImageKey(extensionID, url)
+	return sharedImageFetch(ctx, mangaImageKey(extensionID, url), func(ctx context.Context) ([]byte, string, error) {
+		img, err := client.GetImageBytes(ctx, extensionID, url)
+		if err != nil {
+			return nil, "", err
+		}
+		return img.GetData(), img.GetContentType(), nil
+	})
+}
+
+// sharedImageFetch fetches a page once for every caller asking for it at the
+// same time. The fetch runs on its own context, not the first caller's: a
+// reader that scrolled past (or a prefetch that timed out) used to cancel the
+// fetch for everyone else waiting on the same page. Each caller still stops
+// waiting when its own context ends.
+func sharedImageFetch(ctx context.Context, key string, fetch func(context.Context) ([]byte, string, error)) ([]byte, string, error) {
 	if data, ct, ok := mangaImages.get(key); ok {
 		return data, ct, nil
 	}
-	v, err, _ := mangaImageGroup.Do(key, func() (any, error) {
+	ch := mangaImageGroup.DoChan(key, func() (any, error) {
 		if data, ct, ok := mangaImages.get(key); ok {
 			return [2]any{data, ct}, nil
 		}
-		img, err := client.GetImageBytes(ctx, extensionID, url)
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mangaFetchTimeout)
+		defer cancel()
+		data, ct, err := fetch(fctx)
 		if err != nil {
 			return nil, err
 		}
-		data := img.GetData()
-		ct := img.GetContentType()
 		if len(data) > 0 {
 			mangaImages.put(key, data, ct)
 		}
 		return [2]any{data, ct}, nil
 	})
-	if err != nil {
-		return nil, "", err
+	select {
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, "", res.Err
+		}
+		pair := res.Val.([2]any)
+		data, _ := pair[0].([]byte)
+		ct, _ := pair[1].(string)
+		return data, ct, nil
 	}
-	pair := v.([2]any)
-	data, _ := pair[0].([]byte)
-	ct, _ := pair[1].(string)
-	return data, ct, nil
 }
 
 // prefetchMangaImages warms the image cache for the given upstream URLs in the
