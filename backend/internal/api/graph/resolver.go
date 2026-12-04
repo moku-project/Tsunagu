@@ -27,26 +27,29 @@ import (
 )
 
 type Resolver struct {
-	Sy        *syncpkg.Syncer
-	Sc        *sandbox.SupervisedClient
-	Dm        *download.Manager
-	Ls        *localsource.Scanner
-	Tk        *tracker.Manager
-	Md        *metadata.Manager
-	Sr        *streamresolve.Resolver
-	Q         *sqlcgen.Queries
-	DB        *sql.DB
-	Fs        *flaresolverr.Manager
-	Cfg       *config.Store
-	Cf        *contentfilter.Manager
-	Au        *automation.Manager
-	Am        *auth.Manager
-	Ms        *mokusync.Engine
-	Wu        *webui.Manager
-	MediaDir  string
-	Name      string
-	Version   string
-	BuildTime string
+	Sy  *syncpkg.Syncer
+	Sc  *sandbox.SupervisedClient
+	Dm  *download.Manager
+	Ls  *localsource.Scanner
+	Tk  *tracker.Manager
+	Md  *metadata.Manager
+	Sr  *streamresolve.Resolver
+	Q   *sqlcgen.Queries
+	DB  *sql.DB
+	Fs  *flaresolverr.Manager
+	Cfg *config.Store
+	Cf  *contentfilter.Manager
+	Au  *automation.Manager
+	Am  *auth.Manager
+	Ms  *mokusync.Engine
+	Wu  *webui.Manager
+
+	migrationsOnce  sync.Once
+	migrationsState *migrations
+	MediaDir        string
+	Name            string
+	Version         string
+	BuildTime       string
 
 	storageInfoMu      sync.Mutex
 	storageInfoCache   *model.StorageInfo

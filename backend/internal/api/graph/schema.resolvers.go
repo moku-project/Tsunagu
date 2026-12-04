@@ -766,35 +766,13 @@ func (r *mutationResolver) MigrateMedia(ctx context.Context, fromMediaID string,
 	if err != nil {
 		return nil, err
 	}
-	ext, err := r.resolveExtension(ctx, toExtensionID)
+	// Detached from the request: a client that drops mid-migration mustn't cut it off halfway.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationTimeout)
+	defer cancel()
+	m, err := r.migrateOne(ctx, fromID, toExtensionID, toExternalID)
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Sc.Ensure(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	oldLinks, _ := r.Tk.LinksByMedia(ctx, fromID)
-
-	m, err := r.Sy.MigrateMedia(ctx, c, fromID, ext.PackageName, toExternalID)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, l := range oldLinks {
-		key := r.Tk.KeyForAccountID(ctx, l.TrackerAccountID)
-		if key == "" {
-			continue
-		}
-		_, _ = r.Tk.Bind(ctx, key, m.ID, l.ExternalTrackerID)
-	}
-
-	if r.Md != nil {
-		go r.Md.AutoEnrich(context.Background(), m.ID)
-	}
-	go r.Tk.SyncMediaProgress(context.Background(), m.ID)
-
 	return toMedia(m, r.MediaDir), nil
 }
 

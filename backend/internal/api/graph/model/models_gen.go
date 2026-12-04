@@ -365,6 +365,39 @@ type MigrateMangaFormatResult struct {
 	ChaptersAlreadyTarget int32 `json:"chaptersAlreadyTarget"`
 }
 
+type MigrationItem struct {
+	// The title being moved. Once MIGRATED it's gone and newMediaId replaces it.
+	MediaID    string             `json:"mediaId"`
+	Title      string             `json:"title"`
+	State      MigrationItemState `json:"state"`
+	Error      *string            `json:"error,omitempty"`
+	NewMediaID *string            `json:"newMediaId,omitempty"`
+	// The old title's source, for apps that key per-title settings by source.
+	FromExtensionID *string `json:"fromExtensionId,omitempty"`
+	FromExternalID  *string `json:"fromExternalId,omitempty"`
+	ToExtensionID   string  `json:"toExtensionId"`
+	ToExternalID    string  `json:"toExternalId"`
+}
+
+type MigrationItemInput struct {
+	MediaID       string `json:"mediaId"`
+	ToExtensionID string `json:"toExtensionId"`
+	ToExternalID  string `json:"toExternalId"`
+}
+
+// A bulk source migration running on the server. It finishes even if the app that started it closes.
+type MigrationJob struct {
+	ID         string           `json:"id"`
+	Running    bool             `json:"running"`
+	Cancelled  bool             `json:"cancelled"`
+	Total      int32            `json:"total"`
+	Done       int32            `json:"done"`
+	Failed     int32            `json:"failed"`
+	Items      []*MigrationItem `json:"items"`
+	StartedAt  time.Time        `json:"startedAt"`
+	FinishedAt *time.Time       `json:"finishedAt,omitempty"`
+}
+
 type Mutation struct {
 }
 
@@ -1132,6 +1165,68 @@ func (e *LibraryUpdateTrigger) UnmarshalJSON(b []byte) error {
 }
 
 func (e LibraryUpdateTrigger) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type MigrationItemState string
+
+const (
+	MigrationItemStatePending   MigrationItemState = "PENDING"
+	MigrationItemStateMigrating MigrationItemState = "MIGRATING"
+	MigrationItemStateMigrated  MigrationItemState = "MIGRATED"
+	MigrationItemStateFailed    MigrationItemState = "FAILED"
+	// Not migrated because the job was cancelled; the title stays on its old source.
+	MigrationItemStateSkipped MigrationItemState = "SKIPPED"
+)
+
+var AllMigrationItemState = []MigrationItemState{
+	MigrationItemStatePending,
+	MigrationItemStateMigrating,
+	MigrationItemStateMigrated,
+	MigrationItemStateFailed,
+	MigrationItemStateSkipped,
+}
+
+func (e MigrationItemState) IsValid() bool {
+	switch e {
+	case MigrationItemStatePending, MigrationItemStateMigrating, MigrationItemStateMigrated, MigrationItemStateFailed, MigrationItemStateSkipped:
+		return true
+	}
+	return false
+}
+
+func (e MigrationItemState) String() string {
+	return string(e)
+}
+
+func (e *MigrationItemState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MigrationItemState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MigrationItemState", str)
+	}
+	return nil
+}
+
+func (e MigrationItemState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MigrationItemState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MigrationItemState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
