@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/chapternum"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/image"
@@ -874,7 +875,7 @@ func (s *Syncer) SetInLibrary(ctx context.Context, c *sandbox.Client, mediaID in
 	if inLibrary {
 		added, err := s.q.AddMediaToLibrary(ctx, mediaID)
 		if err == nil {
-			go s.maybeEnrich(context.Background(), mediaID)
+			anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, mediaID) })
 		}
 		return added, err
 	}
@@ -1146,7 +1147,7 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 
 	// Backgrounded: AniList lookups can take the full 15s timeout, and this runs inside mutation resolvers.
 	id := entry.ID
-	go s.maybeEnrich(context.Background(), id)
+	anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, id) })
 	if s.recompute != nil {
 		go func() { _ = s.recompute.RecomputeMedia(context.Background(), id) }()
 	}
@@ -1157,6 +1158,9 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 }
 
 // Only library titles are matched; browsing would otherwise fire a metadata search per result.
+// enrichTimeout bounds one background metadata match.
+const enrichTimeout = 15 * time.Second
+
 func (s *Syncer) maybeEnrich(ctx context.Context, mediaID int64) {
 	if s.enricher == nil {
 		return
@@ -1164,9 +1168,7 @@ func (s *Syncer) maybeEnrich(ctx context.Context, mediaID int64) {
 	if m, err := s.q.GetMedia(ctx, mediaID); err != nil || !m.AddedAt.Valid {
 		return
 	}
-	ec, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	if err := s.enricher.AutoEnrich(ec, mediaID); err != nil {
+	if err := s.enricher.AutoEnrich(ctx, mediaID); err != nil {
 		log.Printf("sync: metadata auto-enrich for media %d: %v", mediaID, err)
 	}
 }
