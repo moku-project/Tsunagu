@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
@@ -404,13 +405,11 @@ func (s *Scanner) upsertMedia(ctx context.Context, externalID, ct, title, cover 
 // maybeEnrich runs a best-effort metadata auto-match for a newly-discovered
 // local title in the background, so scanning doesn't block on network calls.
 func (s *Scanner) maybeEnrich(mediaID int64) {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
+	anilistrl.Go(15*time.Second, func(ctx context.Context) {
 		if err := s.enricher.AutoEnrich(ctx, mediaID); err != nil {
 			log.Printf("localsource: metadata auto-enrich for media %d: %v", mediaID, err)
 		}
-	}()
+	})
 }
 
 func gone(path string) bool {
