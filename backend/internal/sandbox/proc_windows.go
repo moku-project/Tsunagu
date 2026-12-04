@@ -61,3 +61,9 @@ func processAlive(cmd *exec.Cmd) bool {
 	}
 	return code == 259
 }
+
+// isSandboxProcess can't read another process's command line cheaply on
+// Windows, so a pid left in the file is never trusted there. The job object
+// above already kills the sandbox with this process, so a stale pid file
+// almost never names a live sandbox.
+func isSandboxProcess(int) bool { return false }
