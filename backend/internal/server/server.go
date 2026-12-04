@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	gosync "sync"
 	"time"
 
 	"tsunagu/backend/internal/api/graph"
@@ -82,6 +83,13 @@ type Server struct {
 	local    *localsource.Scanner
 	cleanups []func()
 
+	// life ends when the server shuts down; every background task started by
+	// Start runs on it and is tracked by bg, so an in-process restart (the
+	// Android app) doesn't leave the old one's goroutines running.
+	life     context.Context
+	stopLife context.CancelFunc
+	bg       gosync.WaitGroup
+
 	Sync *mokusync.Engine
 }
 
@@ -99,6 +107,8 @@ func (s *Server) AttachSandbox(ctx context.Context, addr, token string) error {
 
 func Start(opts Options) (*Server, error) {
 	s := &Server{}
+	s.life, s.stopLife = context.WithCancel(context.Background())
+	life := s.life
 	ok := false
 	defer func() {
 		if !ok {
@@ -267,8 +277,8 @@ func Start(opts Options) (*Server, error) {
 	store.OnChange("novel_enabled", applySpawnOptions)
 	store.OnChange("sandbox_heap_mb", applySpawnOptions)
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	s.goBG(func() {
+		ctx, cancel := context.WithTimeout(life, 3*time.Minute)
 		defer cancel()
 		start := time.Now()
 		if err := reloadInstalledExtensions(ctx, syncer, supervised); err != nil {
@@ -276,7 +286,7 @@ func Start(opts Options) (*Server, error) {
 		} else {
 			log.Printf("reloaded installed extensions in %s", time.Since(start).Round(time.Second))
 		}
-	}()
+	})
 
 	resolveDownloadsDir := func() string {
 		d := strings.TrimSpace(store.Config().DownloadsDir)
@@ -303,7 +313,7 @@ func Start(opts Options) (*Server, error) {
 	})
 
 	automationMgr := automation.New(q, downloadMgr, syncer, supervised)
-	automationMgr.Start(context.Background())
+	automationMgr.Start(life)
 
 	resolveLocalSourceDir := func() string {
 		d := strings.TrimSpace(store.Config().LocalSourceDir)
@@ -326,26 +336,32 @@ func Start(opts Options) (*Server, error) {
 	streamResolver := streamresolve.New(supervised)
 
 	if cfg.MetadataBackfill {
-		go metadataMgr.EnrichLibrary(context.Background())
+		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
 	}
-	go cfMgr.RecomputeAll(context.Background())
+	s.goBG(func() { cfMgr.RecomputeAll(life) })
 
 	if h := cfg.TrackerPollHours; h > 0 {
-		go func() {
+		s.goBG(func() {
 			t := time.NewTicker(time.Duration(h) * time.Hour)
 			defer t.Stop()
-			trackerMgr.PollAll(context.Background())
-			for range t.C {
-				trackerMgr.PollAll(context.Background())
+			for {
+				trackerMgr.PollAll(life)
+				select {
+				case <-life.Done():
+					return
+				case <-t.C:
+				}
 			}
-		}()
+		})
 	}
 
 	if h := cfg.BackupIntervalHours; h > 0 {
 		// Due by the age of the newest snapshot, checked at startup and hourly:
 		// desktop and phone servers rarely stay up for a whole interval.
-		go backup.RunScheduled(context.Background(), conn, filepath.Join(cfg.DataDir, "backups"),
-			time.Duration(h)*time.Hour, time.Hour, cfg.BackupRetentionCount)
+		s.goBG(func() {
+			backup.RunScheduled(life, conn, filepath.Join(cfg.DataDir, "backups"),
+				time.Duration(h)*time.Hour, time.Hour, cfg.BackupRetentionCount)
+		})
 	}
 
 	mux := http.NewServeMux()
@@ -377,7 +393,7 @@ func Start(opts Options) (*Server, error) {
 	}
 	mux.Handle("/api/sync/v1/", &mokusync.Handler{E: syncEngine})
 	syncEngine.SetResolver(syncResolver{sy: syncer, sc: supervised})
-	syncCtx, stopSync := context.WithCancel(context.Background())
+	syncCtx, stopSync := context.WithCancel(life)
 	s.cleanups = append(s.cleanups, stopSync)
 	s.Sync = syncEngine
 	syncEngine.SetDiscovery(mokusync.BrowseLAN)
@@ -392,7 +408,7 @@ func Start(opts Options) (*Server, error) {
 	go syncEngine.Run(syncCtx, nil, 2*time.Second, time.Minute)
 	registerRoutes(mux, authMgr)
 	webUI := newWebUI(store, opts.Version)
-	webCtx, stopWebUI := context.WithCancel(context.Background())
+	webCtx, stopWebUI := context.WithCancel(life)
 	s.cleanups = append(s.cleanups, stopWebUI)
 	go webUI.Run(webCtx)
 	mux.Handle("/", webUI)
@@ -416,9 +432,11 @@ func Start(opts Options) (*Server, error) {
 	}
 
 	if cfg.PprofAddr != "" {
+		pprofSrv := &http.Server{Addr: cfg.PprofAddr, ReadHeaderTimeout: 10 * time.Second}
+		s.cleanups = append(s.cleanups, func() { _ = pprofSrv.Close() })
 		go func() {
 			log.Printf("pprof on %s", cfg.PprofAddr)
-			_ = http.ListenAndServe(cfg.PprofAddr, nil)
+			_ = pprofSrv.ListenAndServe()
 		}()
 	}
 
@@ -474,7 +492,30 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return err
 }
 
+// bgGrace caps how long shutdown waits for background tasks to notice it.
+const bgGrace = 3 * time.Second
+
+// goBG runs fn in the background as part of the server's lifetime.
+func (s *Server) goBG(fn func()) {
+	s.bg.Add(1)
+	go func() {
+		defer s.bg.Done()
+		fn()
+	}()
+}
+
 func (s *Server) runCleanups() {
+	if s.stopLife != nil {
+		s.stopLife()
+		done := make(chan struct{})
+		go func() { s.bg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(bgGrace):
+			log.Printf("server: background tasks still running after %s; closing anyway", bgGrace)
+		}
+		s.stopLife = nil
+	}
 	for i := len(s.cleanups) - 1; i >= 0; i-- {
 		s.cleanups[i]()
 	}
