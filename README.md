@@ -15,7 +15,12 @@ GraphQL at `http://localhost:6007/api/graphql` (playground at `/api/graphql/play
 
 ## Packaging
 
-- **Arch** — [`packaging/tsunagu`](packaging/tsunagu/PKGBUILD) (latest tagged release) or [`packaging/tsunagu-git`](packaging/tsunagu-git/PKGBUILD) (latest commit), built with `makepkg -si` since neither is on the AUR yet. Either installs `/usr/bin/tsunagu` plus the sandbox jar it needs. [Moku](https://github.com/moku-project/Moku)'s default `moku`/`moku-git` PKGBUILDs depend on these to bundle the backend automatically.
+- **Arch** — not on the AUR yet, so build it with `makepkg -si`. [`packaging/tsunagu-git`](packaging/tsunagu-git/PKGBUILD) builds the latest commit; [`packaging/tsunagu`](packaging/tsunagu/PKGBUILD) builds the latest tagged release. Either installs `/usr/bin/tsunagu` plus the sandbox jar it needs. [Moku](https://github.com/moku-project/Moku)'s `moku-git` and `moku` PKGBUILDs depend on it to bundle the backend.
+
+  ```bash
+  git clone https://github.com/moku-project/Tsunagu
+  (cd Tsunagu/packaging/tsunagu-git && makepkg -si)
+  ```
 - **Nix** — `nix build .#tsunagu` (see `nix/packages.nix`).
 - **As an app's child process** — set `TSUNAGU_EXIT_WITH_STDIN=1` and keep a pipe to the server's stdin open. When it closes, including when the app crashes, the server shuts down gracefully, as it does on SIGTERM. This is how Moku desktop avoids leaving an orphaned server on Windows and macOS. It is off by default, because under systemd or Docker stdin is often closed from the start.
 
