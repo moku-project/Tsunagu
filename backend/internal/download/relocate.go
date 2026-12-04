@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io"
-	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/fsmove"
 	"tsunagu/backend/internal/localsource"
 )
 
@@ -32,10 +32,16 @@ func (m *Manager) Relocate(ctx context.Context, newPath string, migrate bool) (R
 		return RelocateResult{}, fmt.Errorf("resolve path: %w", err)
 	}
 	cur := filepath.Clean(m.DownloadsDir())
-	if newAbs == cur {
-		return RelocateResult{NewPath: newAbs}, nil
+	// Compared on disk: the same folder reached through a symlink or another
+	// spelling must not be copied onto itself and then deleted.
+	rel, err := fsmove.Relate(cur, newAbs)
+	if err != nil {
+		return RelocateResult{}, fmt.Errorf("compare paths: %w", err)
 	}
-	if isSubpath(cur, newAbs) || isSubpath(newAbs, cur) {
+	switch rel {
+	case fsmove.Same:
+		return RelocateResult{NewPath: newAbs}, nil
+	case fsmove.Nested:
 		return RelocateResult{}, fmt.Errorf("new downloads path must not be nested inside the current one")
 	}
 	if err := os.MkdirAll(newAbs, 0o755); err != nil {
@@ -52,14 +58,16 @@ func (m *Manager) Relocate(ctx context.Context, newPath string, migrate bool) (R
 		return res, nil
 	}
 
+	copied := map[string][]string{}
 	for _, sub := range downloadSubdirs {
 		src := filepath.Join(cur, sub)
 		if info, statErr := os.Stat(src); statErr != nil || !info.IsDir() {
 			continue
 		}
-		files, bytes, cpErr := copyTree(src, filepath.Join(newAbs, sub))
-		res.MovedFiles += files
-		res.MovedBytes += bytes
+		c, cpErr := fsmove.CopyTree(ctx, src, filepath.Join(newAbs, sub), nil)
+		copied[sub] = c.Files
+		res.MovedFiles += int64(len(c.Files))
+		res.MovedBytes += c.Bytes
 		if cpErr != nil {
 			return res, fmt.Errorf("copy %s: %w", sub, cpErr)
 		}
@@ -69,8 +77,11 @@ func (m *Manager) Relocate(ctx context.Context, newPath string, migrate bool) (R
 		return res, fmt.Errorf("rewrite database paths: %w", err)
 	}
 
+	// Only files whose copy was checked are deleted.
 	for _, sub := range downloadSubdirs {
-		_ = os.RemoveAll(filepath.Join(cur, sub))
+		if err := fsmove.RemoveCopied(filepath.Join(cur, sub), copied[sub]); err != nil {
+			log.Printf("download: relocate: removing old files under %s: %v", sub, err)
+		}
 	}
 	return res, nil
 }
@@ -81,64 +92,6 @@ func isSubpath(parent, child string) bool {
 		return false
 	}
 	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-func copyTree(src, dst string) (files int64, bytes int64, err error) {
-	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, relErr := filepath.Rel(src, p)
-		if relErr != nil {
-			return relErr
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		info, infoErr := d.Info()
-		if infoErr != nil {
-			return infoErr
-		}
-		if st, statErr := os.Stat(target); statErr == nil && st.Size() == info.Size() {
-			files++
-			bytes += info.Size()
-			return nil
-		}
-		if mkErr := os.MkdirAll(filepath.Dir(target), 0o755); mkErr != nil {
-			return mkErr
-		}
-		if cpErr := copyFile(p, target); cpErr != nil {
-			return cpErr
-		}
-		files++
-		bytes += info.Size()
-		return nil
-	})
-	return files, bytes, err
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	tmp := dst + ".part"
-	out, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, dst)
 }
 
 func (m *Manager) rewritePaths(ctx context.Context, oldRoot, newRoot string) error {

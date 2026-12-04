@@ -1,12 +1,13 @@
 package localsource
 
 import (
+	"context"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"tsunagu/backend/internal/fsmove"
 )
 
 type RelocateResult struct {
@@ -20,6 +21,11 @@ type RelocateResult struct {
 // DB-path rewrite step needed — a rescan (left to the caller) regenerates
 // every manga_pages/novel_chapter_content/anime_episode_streams row from the
 // new location, and prune() cleans up whatever's left pointing at the old one.
+//
+// The old and new folders are compared on disk, not by string, so the same
+// folder reached through a symlink or another spelling is a no-op instead of
+// a copy onto itself followed by a delete. Only files whose copy was checked
+// are removed from the old folder.
 func (s *Scanner) Relocate(newPath string, migrate bool) (RelocateResult, error) {
 	trimmed := strings.TrimSpace(newPath)
 	if trimmed == "" {
@@ -30,10 +36,14 @@ func (s *Scanner) Relocate(newPath string, migrate bool) (RelocateResult, error)
 		return RelocateResult{}, fmt.Errorf("resolve path: %w", err)
 	}
 	cur := filepath.Clean(s.LocalDir())
-	if newAbs == cur {
-		return RelocateResult{NewPath: newAbs}, nil
+	rel, err := fsmove.Relate(cur, newAbs)
+	if err != nil {
+		return RelocateResult{}, fmt.Errorf("compare paths: %w", err)
 	}
-	if isSubpath(cur, newAbs) || isSubpath(newAbs, cur) {
+	switch rel {
+	case fsmove.Same:
+		return RelocateResult{NewPath: newAbs}, nil
+	case fsmove.Nested:
 		return RelocateResult{}, fmt.Errorf("new local source path must not be nested inside the current one")
 	}
 	if err := os.MkdirAll(newAbs, 0o755); err != nil {
@@ -48,82 +58,19 @@ func (s *Scanner) Relocate(newPath string, migrate bool) (RelocateResult, error)
 	res := RelocateResult{NewPath: newAbs}
 	if migrate {
 		if info, statErr := os.Stat(cur); statErr == nil && info.IsDir() {
-			files, bytes, cpErr := copyTree(cur, newAbs)
-			res.MovedFiles = files
-			res.MovedBytes = bytes
+			copied, cpErr := fsmove.CopyTree(context.Background(), cur, newAbs, nil)
+			res.MovedFiles = int64(len(copied.Files))
+			res.MovedBytes = copied.Bytes
 			if cpErr != nil {
+				// Nothing is deleted: the old folder stays the library.
 				return res, fmt.Errorf("copy local source files: %w", cpErr)
 			}
-			_ = os.RemoveAll(cur)
+			if err := fsmove.RemoveCopied(cur, copied.Files); err != nil {
+				return res, fmt.Errorf("remove old local source files: %w", err)
+			}
 		}
 	}
 
 	s.SetLocalDir(newAbs)
 	return res, nil
-}
-
-func isSubpath(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
-	if err != nil {
-		return false
-	}
-	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-func copyTree(src, dst string) (files int64, bytes int64, err error) {
-	err = filepath.WalkDir(src, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, relErr := filepath.Rel(src, p)
-		if relErr != nil {
-			return relErr
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		info, infoErr := d.Info()
-		if infoErr != nil {
-			return infoErr
-		}
-		if st, statErr := os.Stat(target); statErr == nil && st.Size() == info.Size() {
-			files++
-			bytes += info.Size()
-			return nil
-		}
-		if mkErr := os.MkdirAll(filepath.Dir(target), 0o755); mkErr != nil {
-			return mkErr
-		}
-		if cpErr := copyFile(p, target); cpErr != nil {
-			return cpErr
-		}
-		files++
-		bytes += info.Size()
-		return nil
-	})
-	return files, bytes, err
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	tmp := dst + ".part"
-	out, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		_ = os.Remove(tmp)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return os.Rename(tmp, dst)
 }
