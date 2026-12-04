@@ -106,6 +106,8 @@ func Stop() error {
 	defer cancel()
 	err := running.Shutdown(ctx)
 	running, apiToken = nil, ""
+	log.SetOutput(os.Stderr)
+	closeLog()
 	return err
 }
 
@@ -149,6 +151,20 @@ func setupLog(dataDir string) {
 		return
 	}
 	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	// Each Start used to open the log again without closing the last one, so
+	// an app restarting the server in-process leaked a file per restart.
+	closeLog()
+	logFile = f
+}
+
+// logFile is the open log, closed on Stop or the next Start. Called with mu held.
+var logFile io.Closer
+
+func closeLog() {
+	if logFile != nil {
+		_ = logFile.Close()
+		logFile = nil
+	}
 }
 
 // engineOption returns a nil interface when unset, since a wrapped nil engine would disable ffmpeg.

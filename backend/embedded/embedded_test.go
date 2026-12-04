@@ -5,9 +5,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc"
 
@@ -140,4 +142,32 @@ func TestMemorySettings(t *testing.T) {
 		}
 	}
 	TrimMemory() // must not panic while stopped
+}
+
+// The Android app stops and starts the server in-process. Background tasks
+// started with context.Background() outlived each Stop and piled up.
+func TestRestartDoesNotLeakGoroutines(t *testing.T) {
+	dir := t.TempDir()
+	cycle := func() {
+		if err := Start(dir, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := Stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cycle() // warm up process-wide workers and pools
+	time.Sleep(200 * time.Millisecond)
+	before := runtime.NumGoroutine()
+	for i := 0; i < 3; i++ {
+		cycle()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for runtime.NumGoroutine() > before+3 && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if after := runtime.NumGoroutine(); after > before+3 {
+		buf := make([]byte, 1<<20)
+		t.Fatalf("goroutines grew from %d to %d over 3 restarts:\n%s", before, after, buf[:runtime.Stack(buf, true)])
+	}
 }
