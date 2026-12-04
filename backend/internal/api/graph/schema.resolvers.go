@@ -1174,7 +1174,11 @@ func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (
 	if err != nil {
 		return nil, err
 	}
-	res, err := backup.Import(ctx, r.Q, b)
+	// Detached from the request so a client that stops waiting doesn't cut the
+	// import off part way.
+	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
+	defer cancel()
+	res, err := backup.ImportDB(ictx, r.DB, b)
 	if err != nil {
 		return nil, err
 	}
