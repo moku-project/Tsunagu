@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/localsource"
@@ -28,7 +29,7 @@ func (m *Manager) MigrateMangaFormat(ctx context.Context, target string) (Migrat
 		return MigrateFormatResult{}, fmt.Errorf("unknown manga download format %q", target)
 	}
 
-	rows, err := m.q.ListAllMangaPagePaths(ctx)
+	rows, err := m.q.ListSourceMangaPagePaths(ctx)
 	if err != nil {
 		return MigrateFormatResult{}, fmt.Errorf("listing manga pages: %w", err)
 	}
@@ -38,6 +39,7 @@ func (m *Manager) MigrateMangaFormat(ctx context.Context, target string) (Migrat
 		byChapter[r.ChapterID] = append(byChapter[r.ChapterID], r)
 	}
 
+	downloads := filepath.Join(m.DownloadsDir(), contentTypeDir("manga"))
 	var res MigrateFormatResult
 	for chapterID, pages := range byChapter {
 		if ctx.Err() != nil {
@@ -47,6 +49,13 @@ func (m *Manager) MigrateMangaFormat(ctx context.Context, target string) (Migrat
 			continue
 		}
 		sort.Slice(pages, func(i, j int) bool { return pages[i].PageNumber < pages[j].PageNumber })
+
+		// Only chapters this manager downloaded are repacked. A row pointing
+		// anywhere else (a library folder, an older downloads folder) is the
+		// user's own file, which must never be unpacked or deleted.
+		if !allPagesUnder(downloads, pages) {
+			continue
+		}
 
 		_, _, isArchive := localsource.ParseZipPagePath(pages[0].LocalPath.String)
 		if (target == "cbz") == isArchive {
@@ -147,6 +156,13 @@ func (m *Manager) unpackChapterFromCBZ(ctx context.Context, chapterID int64, pag
 	if !ok {
 		return fmt.Errorf("chapter %d page 1 is not archived", chapterID)
 	}
+	// Entry names come from the archive. One that isn't a plain file name
+	// (absolute, "..", a subfolder) could write outside the chapter folder.
+	for _, p := range pages {
+		if _, entryName, ok := localsource.ParseZipPagePath(p.LocalPath.String); ok && !safeEntryName(entryName) {
+			return fmt.Errorf("page %d has an unsafe archive entry name %q", p.PageNumber, entryName)
+		}
+	}
 	chapterDir := archivePath[:len(archivePath)-len(filepath.Ext(archivePath))]
 	if err := os.MkdirAll(chapterDir, 0o755); err != nil {
 		return fmt.Errorf("creating chapter dir: %w", err)
@@ -206,4 +222,55 @@ func (m *Manager) unpackChapterFromCBZ(ctx context.Context, chapterID int64, pag
 	}
 	_ = os.Remove(archivePath)
 	return nil
+}
+
+// pageFile is the file a page row lives in: the archive for a CBZ page, the
+// image itself otherwise.
+func pageFile(localPath string) string {
+	if archivePath, _, ok := localsource.ParseZipPagePath(localPath); ok {
+		return archivePath
+	}
+	return localPath
+}
+
+func allPagesUnder(root string, pages []sqlcgen.MangaPage) bool {
+	for _, p := range pages {
+		if !p.LocalPath.Valid || !withinDir(root, pageFile(p.LocalPath.String)) {
+			return false
+		}
+	}
+	return true
+}
+
+// withinDir reports whether p lies strictly inside root, comparing cleaned
+// absolute paths.
+func withinDir(root, p string) bool {
+	if root == "" || p == "" {
+		return false
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	absP, err := filepath.Abs(p)
+	if err != nil {
+		return false
+	}
+	return isSubpath(absRoot, absP)
+}
+
+// safeEntryName accepts an archive entry name only when it names a plain file
+// in the archive's root, so extracting it can't write outside the chapter
+// folder.
+func safeEntryName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if strings.ContainsAny(name, `/\`) || strings.Contains(name, "..") {
+		return false
+	}
+	if filepath.IsAbs(name) || filepath.VolumeName(name) != "" {
+		return false
+	}
+	return true
 }
