@@ -1,5 +1,8 @@
 .PHONY: dist dist-clean dist-full dist-slim zip-full zip-slim zip-all
 
+# No Gradle wrapper is checked in; run inside `nix develop` (or with Gradle 9 and JDK 21 on PATH).
+GRADLE ?= gradle --no-daemon
+
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DIST_DIR := dist
 FULL_DIR := $(DIST_DIR)/tsunagu-$(VERSION)-full
@@ -10,14 +13,14 @@ dist: dist-clean
 	cd backend && go build -o ../$(DIST_DIR)/tsunagu-server ./cmd/server
 
 	@echo "==> building sandbox shadow jar"
-	./gradlew -p sandbox shadowJar
+	cd sandbox && $(GRADLE) shadowJar -x test
 
 	@echo "==> building jlink runtime"
-	./gradlew -p sandbox jlinkRuntime
+	cd sandbox && $(GRADLE) jlinkRuntime
 
 	@echo "==> assembling dist/ tree"
 	mkdir -p $(DIST_DIR)/sandbox/extensions
-	cp sandbox/build/libs/sandbox-0.1.0-all.jar $(DIST_DIR)/sandbox/sandbox.jar
+	cp sandbox/build/libs/sandbox-*-all.jar $(DIST_DIR)/sandbox/sandbox.jar
 	cp -r sandbox/build/runtime $(DIST_DIR)/sandbox/runtime
 
 	@echo "==> dist/ ready:"
