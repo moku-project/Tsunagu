@@ -100,6 +100,8 @@ type Chapter struct {
 	PDFSource       bool             `json:"pdfSource"`
 	VideoURL        *string          `json:"videoUrl,omitempty"`
 	VideoStream     *VideoStream     `json:"videoStream,omitempty"`
+	// The source this chapter comes from.
+	SourceID string `json:"sourceId"`
 }
 
 type CheckBoxFilter struct {
@@ -318,6 +320,8 @@ type Media struct {
 	Source             *Extension         `json:"source,omitempty"`
 	DownloadFolderPath *string            `json:"downloadFolderPath,omitempty"`
 	ResumePoint        *ResumePoint       `json:"resumePoint,omitempty"`
+	// Every source the title is read from, active first.
+	Sources []*MediaSource `json:"sources"`
 }
 
 type MediaAutomation struct {
@@ -347,6 +351,39 @@ type MediaPage struct {
 	Items   []*Media `json:"items"`
 	Total   int32    `json:"total"`
 	HasMore bool     `json:"hasMore"`
+}
+
+// One place a title is read from: an entry in an extension's source, or the local library. A title has
+// one or more; the active one supplies its chapters and details. The others are kept with what they say
+// about the entry (their own title, cover and description), and are tried in order when the active
+// source can't open a chapter. Folders, trackers and history belong to the title, so adding, switching
+// or removing sources leaves them in place.
+type MediaSource struct {
+	ID string `json:"id"`
+	// extension, or local for the local library.
+	Kind string `json:"kind"`
+	// Null once the extension's repository is removed; the source comes back if it is re-added.
+	ExtensionID   *string `json:"extensionId,omitempty"`
+	ExtensionName string  `json:"extensionName"`
+	PackageName   string  `json:"packageName"`
+	ExternalID    string  `json:"externalId"`
+	// What the source says about the entry.
+	Title       string  `json:"title"`
+	CoverURL    *string `json:"coverUrl,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Status      *string `json:"status,omitempty"`
+	Author      *string `json:"author,omitempty"`
+	Artist      *string `json:"artist,omitempty"`
+	Active      bool    `json:"active"`
+	// 0 for the active source; fallbacks are tried in ascending order.
+	Priority int32 `json:"priority"`
+	// Chapters this source lists. Only the active source's make up the title's chapter list.
+	ChapterCount int32 `json:"chapterCount"`
+	// The source's extension is installed, so it can be read from.
+	Available          bool       `json:"available"`
+	ExtensionRemovedAt *time.Time `json:"extensionRemovedAt,omitempty"`
+	ChaptersSyncedAt   *time.Time `json:"chaptersSyncedAt,omitempty"`
+	AddedAt            time.Time  `json:"addedAt"`
 }
 
 type MetadataCandidate struct {

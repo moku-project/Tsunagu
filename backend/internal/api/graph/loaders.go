@@ -37,6 +37,7 @@ type Loaders struct {
 	PdfByChapter        *dataloadgen.Loader[int64, bool]
 
 	DownloadFolderPathByMedia *dataloadgen.Loader[int64, *string]
+	SourcesByMedia            *dataloadgen.Loader[int64, []sqlcgen.ListSourcesOfTitlesRow]
 }
 
 type loadersCtxKey struct{}
@@ -50,6 +51,7 @@ func NewLoaders(q *sqlcgen.Queries) *Loaders {
 		TagsByMedia:              dataloadgen.NewLoader(tagsByMediaFn(q)),
 		GenresByMedia:            dataloadgen.NewLoader(genresByMediaFn(q)),
 		ProgressByMedia:          dataloadgen.NewLoader(progressByMediaFn(q)),
+		SourcesByMedia:           dataloadgen.NewLoader(sourcesByMediaFn(q)),
 		FoldersByMedia:           dataloadgen.NewLoader(foldersByMediaFn(q)),
 		NextUnreadByMedia:        dataloadgen.NewLoader(nextUnreadByMediaFn(q)),
 		LatestChapterByMedia:     dataloadgen.NewLoader(latestChapterByMediaFn(q)),
@@ -566,5 +568,15 @@ func pdfByChapterFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]bool, 
 			out[i] = m[k]
 		}
 		return out, nil
+	}
+}
+
+func sourcesByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.ListSourcesOfTitlesRow, []error) {
+	return func(ctx context.Context, keys []int64) ([][]sqlcgen.ListSourcesOfTitlesRow, []error) {
+		rows, err := q.ListSourcesOfTitles(ctx, keys)
+		if err != nil {
+			return make([][]sqlcgen.ListSourcesOfTitlesRow, len(keys)), repeatErr(err, len(keys))
+		}
+		return groupByKey(keys, rows, func(r sqlcgen.ListSourcesOfTitlesRow) int64 { return r.MediaSource.MediaID }), nil
 	}
 }

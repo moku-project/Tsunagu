@@ -22,11 +22,13 @@ import (
 	"tsunagu/backend/internal/repository"
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
+	"tsunagu/backend/internal/titles"
 )
 
 type Syncer struct {
 	db       *sql.DB
 	q        *sqlcgen.Queries
+	titles   *titles.Store
 	cacheDir string
 	mediaDir string
 
@@ -70,7 +72,7 @@ func (s *Syncer) SetLibraryUpdateHooks(
 }
 
 func New(db *sql.DB, q *sqlcgen.Queries, cacheDir, mediaDir string) *Syncer {
-	return &Syncer{db: db, q: q, cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex)}
+	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex)}
 }
 
 type LibraryUpdateProgress struct {
@@ -501,7 +503,7 @@ func (s *Syncer) DeleteRepository(ctx context.Context, id int64) error {
 	}
 
 	for _, ext := range exts {
-		if err := s.q.MarkMediaExtensionRemoved(ctx, sql.NullInt64{Int64: ext.ID, Valid: true}); err != nil {
+		if err := s.q.MarkSourcesExtensionRemoved(ctx, sql.NullInt64{Int64: ext.ID, Valid: true}); err != nil {
 			return fmt.Errorf("mark media for extension %s: %w", ext.PackageName, err)
 		}
 	}
@@ -821,8 +823,9 @@ func (s *Syncer) ResolveMedia(ctx context.Context, c *sandbox.Client, packageNam
 		return sqlcgen.Medium{}, fmt.Errorf("lookup extension %s: %w", packageName, err)
 	}
 
-	existing, err := s.q.GetMediaByExtensionAndExternalID(ctx, sqlcgen.GetMediaByExtensionAndExternalIDParams{
-		ExtensionID: sql.NullInt64{Int64: ext.ID, Valid: true},
+	// The entry may be any of a title's sources, not just its active one: opening it opens the title.
+	existing, err := s.q.GetMediaBySource(ctx, sqlcgen.GetMediaBySourceParams{
+		PackageName: packageName,
 		ExternalID:  sourceEntryID,
 	})
 	if err == nil && existing.DetailsFetchedAt.Valid {
@@ -893,127 +896,6 @@ func (s *Syncer) AddMediaToFolder(ctx context.Context, c *sandbox.Client, mediaI
 	return s.q.AddMediaToFolder(ctx, sqlcgen.AddMediaToFolderParams{MediaID: mediaID, FolderID: folderID})
 }
 
-func (s *Syncer) MigrateMedia(ctx context.Context, c *sandbox.Client, fromMediaID int64, toPackageName, toExternalID string) (sqlcgen.Medium, error) {
-	if _, err := s.q.GetMedia(ctx, fromMediaID); err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("get source media %d: %w", fromMediaID, err)
-	}
-
-	newMedia, err := s.ResolveMedia(ctx, c, toPackageName, toExternalID, true)
-	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("adopt target %s/%s: %w", toPackageName, toExternalID, err)
-	}
-	if newMedia.ID == fromMediaID {
-		return sqlcgen.Medium{}, fmt.Errorf("migration target resolves to the source entry")
-	}
-
-	oldChapters, err := s.q.ListChaptersByMedia(ctx, fromMediaID)
-	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("list source chapters: %w", err)
-	}
-	newChapters, err := s.q.ListChaptersByMedia(ctx, newMedia.ID)
-	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("list target chapters: %w", err)
-	}
-	progress, err := s.q.ListReadingProgressByMedia(ctx, fromMediaID)
-	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("list source progress: %w", err)
-	}
-	folders, err := s.q.ListFoldersByMediaIDs(ctx, []int64{fromMediaID})
-	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("list source folders: %w", err)
-	}
-
-	oldByID := make(map[int64]sqlcgen.Chapter, len(oldChapters))
-	for _, ch := range oldChapters {
-		oldByID[ch.ID] = ch
-	}
-	match := chapterMatcher(newChapters)
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return sqlcgen.Medium{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	qtx := s.q.WithTx(tx)
-
-	for _, p := range progress {
-		oldCh, ok := oldByID[p.ChapterID]
-		if !ok {
-			continue
-		}
-		newCh, ok := match(oldCh)
-		if !ok {
-			continue
-		}
-		if _, err := qtx.UpsertReadingProgress(ctx, sqlcgen.UpsertReadingProgressParams{
-			MediaID:         newMedia.ID,
-			ChapterID:       newCh.ID,
-			Progress:        p.Progress,
-			Completed:       p.Completed,
-			PositionSeconds: p.PositionSeconds,
-			DurationSeconds: p.DurationSeconds,
-		}); err != nil {
-			return sqlcgen.Medium{}, fmt.Errorf("carry progress for chapter %d: %w", p.ChapterID, err)
-		}
-	}
-
-	for _, oldCh := range oldChapters {
-		if !oldCh.Bookmarked {
-			continue
-		}
-		if newCh, ok := match(oldCh); ok {
-			if _, err := qtx.SetChapterBookmarked(ctx, sqlcgen.SetChapterBookmarkedParams{
-				Bookmarked: true, ID: newCh.ID, MediaID: newMedia.ID,
-			}); err != nil {
-				return sqlcgen.Medium{}, fmt.Errorf("carry bookmark for chapter %d: %w", oldCh.ID, err)
-			}
-		}
-	}
-
-	for _, f := range folders {
-		if err := qtx.AddMediaToFolder(ctx, sqlcgen.AddMediaToFolderParams{
-			MediaID:  newMedia.ID,
-			FolderID: f.ID,
-		}); err != nil {
-			return sqlcgen.Medium{}, fmt.Errorf("re-add to folder %d: %w", f.ID, err)
-		}
-	}
-
-	// Per-series automation rules belong to the series, not the source.
-	if rules, err := qtx.GetMediaAutomation(ctx, fromMediaID); err == nil {
-		if _, err := qtx.UpsertMediaAutomation(ctx, sqlcgen.UpsertMediaAutomationParams{
-			MediaID:          newMedia.ID,
-			AutoDownload:     rules.AutoDownload,
-			DownloadAhead:    rules.DownloadAhead,
-			DeleteOnRead:     rules.DeleteOnRead,
-			DeleteDelayHours: rules.DeleteDelayHours,
-			MaxKeepChapters:  rules.MaxKeepChapters,
-			PauseUpdates:     rules.PauseUpdates,
-			RefreshInterval:  rules.RefreshInterval,
-		}); err != nil {
-			return sqlcgen.Medium{}, fmt.Errorf("carry automation rules: %w", err)
-		}
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return sqlcgen.Medium{}, fmt.Errorf("read source automation rules: %w", err)
-	}
-
-	if _, err := qtx.AddMediaToLibrary(ctx, newMedia.ID); err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("add target to library: %w", err)
-	}
-	if err := qtx.RemoveMediaFromAllFolders(ctx, fromMediaID); err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("clear source folders: %w", err)
-	}
-	if _, err := qtx.RemoveMediaFromLibrary(ctx, fromMediaID); err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("remove source from library: %w", err)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return sqlcgen.Medium{}, err
-	}
-
-	return s.q.GetMedia(ctx, newMedia.ID)
-}
-
 func chapterMatcher(newChapters []sqlcgen.Chapter) func(sqlcgen.Chapter) (sqlcgen.Chapter, bool) {
 	type numScan struct {
 		num  float64
@@ -1057,24 +939,31 @@ func chapterNumber(ch sqlcgen.Chapter) float64 {
 }
 
 func (s *Syncer) RefreshMetadata(ctx context.Context, c *sandbox.Client, libraryEntryID int64, syncChapters bool) (sqlcgen.Medium, error) {
-	entry, err := s.q.GetMedia(ctx, libraryEntryID)
-	if err != nil {
+	if _, err := s.q.GetMedia(ctx, libraryEntryID); err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("get media %d: %w", libraryEntryID, err)
 	}
-	if !entry.ExtensionID.Valid {
+	sources, err := s.q.ListMediaSources(ctx, libraryEntryID)
+	if err != nil {
+		return sqlcgen.Medium{}, fmt.Errorf("list sources of media %d: %w", libraryEntryID, err)
+	}
+
+	// Details come from the active source.
+	if len(sources) == 0 || sources[0].Kind != "extension" || !sources[0].ExtensionID.Valid {
 		return sqlcgen.Medium{}, fmt.Errorf("library entry %d has no extension (extension was removed)", libraryEntryID)
 	}
-	ext, err := s.q.GetExtension(ctx, entry.ExtensionID.Int64)
+	active := sources[0]
+	ext, err := s.q.GetExtension(ctx, active.ExtensionID.Int64)
 	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("get extension %d: %w", entry.ExtensionID.Int64, err)
+		return sqlcgen.Medium{}, fmt.Errorf("get extension %d: %w", active.ExtensionID.Int64, err)
 	}
-
-	details, err := c.GetDetails(ctx, ext.PackageName, entry.ExternalID)
+	details, err := c.GetDetails(ctx, ext.PackageName, active.ExternalID)
 	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("get details for %s/%s: %w", ext.PackageName, entry.ExternalID, err)
+		return sqlcgen.Medium{}, fmt.Errorf("get details for %s/%s: %w", ext.PackageName, active.ExternalID, err)
 	}
-
-	medium, err := s.upsertEntryFromDetails(ctx, c, ext, details)
+	if _, err := s.upsertEntryFromDetails(ctx, c, ext, details); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	medium, err := s.q.GetMedia(ctx, libraryEntryID)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
@@ -1089,21 +978,14 @@ func (s *Syncer) RefreshMetadata(ctx context.Context, c *sandbox.Client, library
 }
 
 func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, ext sqlcgen.Extension, details *sandboxv1.EntryDetails) (sqlcgen.Medium, error) {
-	author := strings.Join(details.GetAuthors(), ", ")
-
-	entry, err := s.q.UpsertMediaDetails(ctx, sqlcgen.UpsertMediaDetailsParams{
-		ExtensionID:   sql.NullInt64{Int64: ext.ID, Valid: true},
-		ExtensionName: ext.Name,
-		ExternalID:    details.SourceEntryId,
-		ContentType:   ext.ContentType,
-		Title:         details.Title,
-		CoverPath:     sql.NullString{String: details.CoverUrl, Valid: details.CoverUrl != ""},
-		Description:   sql.NullString{String: details.Description, Valid: details.Description != ""},
-		Status:        sql.NullString{String: details.Status, Valid: details.Status != ""},
-		Author:        sql.NullString{String: author, Valid: author != ""},
-	})
+	entry, src, err := s.titles.ForSource(ctx, listingFromDetails(ext, details))
 	if err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("upsert media details: %w", err)
+	}
+	// A fallback source's details describe it, not the title: the title takes its cover and genres
+	// from its active source.
+	if !isActiveSource(entry, src) {
+		return entry, nil
 	}
 
 	coverURL := details.CoverUrl
@@ -1366,7 +1248,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		where = append(where, `EXISTS (
 			SELECT 1 FROM chapters c
 			LEFT JOIN reading_progress rp ON rp.chapter_id = c.id AND rp.media_id = c.media_id
-			WHERE c.media_id = m.id AND (rp.completed IS NULL OR rp.completed = 0))`)
+			WHERE c.media_id = m.id AND c.source_id IN (SELECT source_id FROM active_sources) AND (rp.completed IS NULL OR rp.completed = 0))`)
 	}
 	if q.BookmarkedOnly {
 		where = append(where, `EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)`)
@@ -1394,13 +1276,13 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		orderJoin = "LEFT JOIN (SELECT media_id, MAX(updated_at) v FROM reading_progress GROUP BY media_id) rp ON rp.media_id = m.id"
 		orderSQL = "ORDER BY rp.v " + dir
 	case "latest_chapter_at":
-		orderJoin = "LEFT JOIN (SELECT media_id, MAX(uploaded_at) v FROM chapters GROUP BY media_id) ch ON ch.media_id = m.id"
+		orderJoin = "LEFT JOIN (SELECT media_id, MAX(uploaded_at) v FROM chapters WHERE source_id IN (SELECT source_id FROM active_sources) GROUP BY media_id) ch ON ch.media_id = m.id"
 		orderSQL = "ORDER BY ch.v " + dir
 	case "unread_count":
 		orderJoin = `LEFT JOIN (
 			SELECT c.media_id, COUNT(*) v FROM chapters c
 			LEFT JOIN reading_progress rp2 ON rp2.chapter_id = c.id AND rp2.media_id = c.media_id
-			WHERE rp2.completed IS NULL OR rp2.completed = 0
+			WHERE c.source_id IN (SELECT source_id FROM active_sources) AND (rp2.completed IS NULL OR rp2.completed = 0)
 			GROUP BY c.media_id) uc ON uc.media_id = m.id`
 		orderSQL = "ORDER BY uc.v " + dir
 	default:
@@ -1584,42 +1466,51 @@ func chapterGroupKey(s chapterSummary) string {
 	return "t:" + base
 }
 
+// SyncChapters fetches the chapter list of a title's active source and returns the title's chapters.
+// The title's other sources aren't asked: their chapters are only fetched when they're added.
 func (s *Syncer) SyncChapters(ctx context.Context, c *sandbox.Client, libraryEntryID int64) ([]sqlcgen.Chapter, error) {
-	entry, err := s.q.GetMedia(ctx, libraryEntryID)
+	sources, err := s.q.ListMediaSources(ctx, libraryEntryID)
 	if err != nil {
-		return nil, fmt.Errorf("get media %d: %w", libraryEntryID, err)
+		return nil, fmt.Errorf("list sources of media %d: %w", libraryEntryID, err)
 	}
-	if !entry.ExtensionID.Valid {
+	if len(sources) == 0 || sources[0].Kind != "extension" || !sources[0].ExtensionID.Valid {
 		return nil, fmt.Errorf("media %d has no extension (extension was removed)", libraryEntryID)
 	}
-	ext, err := s.q.GetExtension(ctx, entry.ExtensionID.Int64)
-	if err != nil {
-		return nil, fmt.Errorf("get extension %d: %w", entry.ExtensionID.Int64, err)
-	}
-
-	summaries, err := s.fetchChapterSummaries(ctx, c, ext.PackageName, ext.ContentType, entry.ExternalID)
-	if err != nil {
+	if err := s.syncSourceChapters(ctx, c, sources[0]); err != nil {
 		return nil, err
 	}
+	if err := s.q.MarkChaptersSynced(ctx, libraryEntryID); err != nil {
+		log.Printf("sync: marking chapters synced for media %d failed: %v", libraryEntryID, err)
+	}
+	return s.q.ListChaptersByMedia(ctx, libraryEntryID)
+}
 
+func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src sqlcgen.MediaSource) error {
+	ext, err := s.q.GetExtension(ctx, src.ExtensionID.Int64)
+	if err != nil {
+		return fmt.Errorf("get extension %d: %w", src.ExtensionID.Int64, err)
+	}
+	summaries, err := s.fetchChapterSummaries(ctx, c, ext.PackageName, ext.ContentType, src.ExternalID)
+	if err != nil {
+		return err
+	}
 	for i := range summaries {
 		summaries[i].Number = chapternum.Resolve(summaries[i].Number, summaries[i].Name)
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin chapter sync tx: %w", err)
+		return fmt.Errorf("begin chapter sync tx: %w", err)
 	}
 	defer tx.Rollback()
 	qtx := s.q.WithTx(tx)
 
-	existing, err := qtx.ListChaptersByMedia(ctx, libraryEntryID)
+	existing, err := qtx.ListChaptersBySource(ctx, src.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list chapters of media %d: %w", libraryEntryID, err)
+		return fmt.Errorf("list chapters of source %d: %w", src.ID, err)
 	}
 
 	scanlators := deriveScanlators(summaries)
-
 	chapters := make([]sqlcgen.Chapter, 0, len(summaries))
 	for idx, sm := range summaries {
 		var uploadedAt sql.NullInt64
@@ -1627,7 +1518,8 @@ func (s *Syncer) SyncChapters(ctx context.Context, c *sandbox.Client, libraryEnt
 			uploadedAt = sql.NullInt64{Int64: sm.UploadTS / 1000, Valid: true}
 		}
 		chapter, err := qtx.CreateChapter(ctx, sqlcgen.CreateChapterParams{
-			MediaID:     libraryEntryID,
+			MediaID:     src.MediaID,
+			SourceID:    src.ID,
 			ExternalID:  sm.SourceID,
 			Title:       sql.NullString{String: sm.Name, Valid: sm.Name != ""},
 			Number:      sql.NullFloat64{Float64: sm.Number, Valid: true},
@@ -1636,31 +1528,26 @@ func (s *Syncer) SyncChapters(ctx context.Context, c *sandbox.Client, libraryEnt
 			Scanlator:   scanlators[idx],
 		})
 		if err != nil {
-			return nil, fmt.Errorf("upsert chapter %s: %w", sm.SourceID, err)
+			return fmt.Errorf("upsert chapter %s: %w", sm.SourceID, err)
 		}
 		chapters = append(chapters, chapter)
 	}
 
 	switch {
 	case len(existing) == 0:
-		if err := qtx.ClearChapterFirstSeen(ctx, libraryEntryID); err != nil {
-			return nil, fmt.Errorf("clear first-seen of media %d: %w", libraryEntryID, err)
+		// A source's first chapter list is its backlog, not new releases.
+		if err := qtx.ClearChapterFirstSeen(ctx, src.ID); err != nil {
+			return fmt.Errorf("clear first-seen of source %d: %w", src.ID, err)
 		}
 	case len(chapters) > 0:
 		if err := pruneStaleChapters(ctx, qtx, existing, chapters); err != nil {
-			return nil, err
+			return err
 		}
 	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("commit chapter sync tx: %w", err)
+	if err := qtx.MarkMediaSourceChaptersSynced(ctx, src.ID); err != nil {
+		return err
 	}
-
-	if err := s.q.MarkChaptersSynced(ctx, libraryEntryID); err != nil {
-		log.Printf("sync: marking chapters synced for media %d failed: %v", libraryEntryID, err)
-	}
-
-	return chapters, nil
+	return tx.Commit()
 }
 
 func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID int64, progress float64, completed bool, positionSeconds, durationSeconds *float64) (sqlcgen.ReadingProgress, error) {
@@ -1681,8 +1568,4 @@ func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID i
 
 func (s *Syncer) MarkChapterRead(ctx context.Context, libraryEntryID, chapterID int64) (sqlcgen.ReadingProgress, error) {
 	return s.RecordProgress(ctx, libraryEntryID, chapterID, 1.0, true, nil, nil)
-}
-
-func (s *Syncer) ListReadingProgress(ctx context.Context, libraryEntryID int64) ([]sqlcgen.ReadingProgress, error) {
-	return s.q.ListReadingProgressByMedia(ctx, libraryEntryID)
 }

@@ -96,9 +96,11 @@ func (q *Queries) ListReadingProgressByChapterIDs(ctx context.Context, chapterId
 }
 
 const listReadingProgressByMedia = `-- name: ListReadingProgressByMedia :many
-SELECT id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at FROM reading_progress WHERE media_id = ? ORDER BY updated_at DESC
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+WHERE rp.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources) ORDER BY rp.updated_at DESC
 `
 
+// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
 func (q *Queries) ListReadingProgressByMedia(ctx context.Context, mediaID int64) ([]ReadingProgress, error) {
 	rows, err := q.db.QueryContext(ctx, listReadingProgressByMedia, mediaID)
 	if err != nil {
@@ -133,9 +135,9 @@ func (q *Queries) ListReadingProgressByMedia(ctx context.Context, mediaID int64)
 
 const listReadingProgressByMediaIDs = `-- name: ListReadingProgressByMediaIDs :many
 
-SELECT id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at FROM reading_progress
-WHERE media_id IN (/*SLICE:media_ids*/?)
-ORDER BY media_id, updated_at DESC
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+WHERE rp.media_id IN (/*SLICE:media_ids*/?) AND c.source_id IN (SELECT source_id FROM active_sources)
+ORDER BY rp.media_id, rp.updated_at DESC
 `
 
 func (q *Queries) ListReadingProgressByMediaIDs(ctx context.Context, mediaIds []int64) ([]ReadingProgress, error) {
@@ -150,6 +152,44 @@ func (q *Queries) ListReadingProgressByMediaIDs(ctx context.Context, mediaIds []
 		query = strings.Replace(query, "/*SLICE:media_ids*/?", "NULL", 1)
 	}
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadingProgress{}
+	for rows.Next() {
+		var i ReadingProgress
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.ChapterID,
+			&i.Progress,
+			&i.Completed,
+			&i.PositionSeconds,
+			&i.DurationSeconds,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadingProgressBySource = `-- name: ListReadingProgressBySource :many
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+WHERE c.source_id = ? ORDER BY rp.updated_at DESC
+`
+
+// Progress on one source's chapters, mirrored copies included.
+func (q *Queries) ListReadingProgressBySource(ctx context.Context, sourceID int64) ([]ReadingProgress, error) {
+	rows, err := q.db.QueryContext(ctx, listReadingProgressBySource, sourceID)
 	if err != nil {
 		return nil, err
 	}

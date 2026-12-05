@@ -22,7 +22,7 @@ func setup(t *testing.T) (*sql.DB, context.Context) {
 		`INSERT INTO repositories (index_url, name) VALUES ('https://example.com/index.json', 'Example')`,
 		`INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, apk_url, installed) VALUES (1, 'example.source', 'Example', '1', 'manga', 'en', 'x.apk', 1)`,
 		`INSERT INTO media (id, extension_id, external_id, content_type, title) VALUES (1, 1, '/a', 'manga', 'A'), (2, 1, '/b', 'manga', 'B')`,
-		`INSERT INTO chapters (id, media_id, external_id, number) VALUES (10, 1, '/a/1', 1), (11, 1, '/a/2', 2), (20, 2, '/b/1', 1)`,
+		`INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, number) VALUES (10, 1, 1, '/a/1', 1), (11, 1, 1, '/a/2', 2), (20, 2, 2, '/b/1', 1)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)

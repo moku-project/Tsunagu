@@ -1,45 +1,47 @@
--- name: UpsertMediaBare :one
-
-INSERT INTO media (
-    extension_id, extension_name, external_id, content_type, title, cover_path
-) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(extension_id, external_id) DO UPDATE SET
-    title = excluded.title,
-    extension_name = excluded.extension_name,
-    cover_path = COALESCE(excluded.cover_path, media.cover_path)
-RETURNING *;
-
--- name: UpsertMediaDetails :one
-
+-- name: InsertSourceMedia :one
+-- A new title, created from its first source. sync_key is set here, not afterwards: the library
+-- trigger reads it when the row is inserted.
 INSERT INTO media (
     extension_id, extension_name, external_id, content_type, title, cover_path,
-    description, status, author, artist, details_fetched_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+    description, status, author, artist, details_fetched_at, sync_key
+) VALUES (
+    sqlc.narg('extension_id'), sqlc.arg('extension_name'), sqlc.arg('external_id'), sqlc.arg('content_type'),
+    sqlc.arg('title'), sqlc.narg('cover_path'), sqlc.narg('description'), sqlc.narg('status'),
+    sqlc.narg('author'), sqlc.narg('artist'),
+    CASE WHEN sqlc.arg('with_details') THEN CURRENT_TIMESTAMP END, sqlc.narg('sync_key')
+)
+RETURNING *;
 
-ON CONFLICT(extension_id, external_id) DO UPDATE SET
-    title       = COALESCE(NULLIF(excluded.title, ''),       media.title),
-    cover_path  = COALESCE(NULLIF(excluded.cover_path, ''),  media.cover_path),
-    description = COALESCE(NULLIF(excluded.description, ''),  media.description),
-    status      = COALESCE(NULLIF(excluded.status, ''),      media.status),
-    author      = COALESCE(NULLIF(excluded.author, ''),      media.author),
-    artist      = COALESCE(NULLIF(excluded.artist, ''),      media.artist),
+-- name: UpdateMediaBare :one
+UPDATE media SET
+    title = COALESCE(NULLIF(sqlc.arg('title'), ''), title),
+    cover_path = COALESCE(sqlc.narg('cover_path'), cover_path)
+WHERE id = sqlc.arg('id')
+RETURNING *;
+
+-- name: UpdateMediaDetails :one
+UPDATE media SET
+    title       = COALESCE(NULLIF(sqlc.arg('title'), ''),       title),
+    cover_path  = COALESCE(NULLIF(sqlc.narg('cover_path'), ''),  cover_path),
+    description = COALESCE(NULLIF(sqlc.narg('description'), ''), description),
+    status      = COALESCE(NULLIF(sqlc.narg('status'), ''),      status),
+    author      = COALESCE(NULLIF(sqlc.narg('author'), ''),      author),
+    artist      = COALESCE(NULLIF(sqlc.narg('artist'), ''),      artist),
     details_fetched_at = CURRENT_TIMESTAMP
+WHERE id = sqlc.arg('id')
 RETURNING *;
 
 -- name: GetMedia :one
 
 SELECT * FROM media WHERE id = ?;
 
--- name: GetMediaByExtensionAndExternalID :one
-SELECT * FROM media WHERE extension_id = ? AND external_id = ?;
+-- name: GetMediaBySource :one
+-- The title a source's entry belongs to, whether or not it is the title's active source.
+SELECT m.* FROM media m JOIN media_sources s ON s.media_id = m.id
+WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ?;
 
 -- name: ListMediaByIDs :many
 SELECT * FROM media WHERE id IN (sqlc.slice('ids'));
-
--- name: MarkMediaExtensionRemoved :exec
-UPDATE media
-SET extension_removed_at = CURRENT_TIMESTAMP
-WHERE extension_id = ? AND extension_removed_at IS NULL;
 
 -- name: AddMediaToLibrary :one
 
@@ -89,7 +91,7 @@ WHERE (
     JOIN folders fx ON fx.id = mfx.folder_id
     WHERE mfx.media_id = m.id AND fx.include_in_update = 0
   )
-  AND m.extension_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id AND s.kind = 'extension' AND s.extension_id IS NOT NULL)
 ORDER BY m.title;
 
 -- name: GetLocalMediaByExternalID :one

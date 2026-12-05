@@ -16,6 +16,7 @@ import (
 
 	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/titles"
 )
 
 type Enricher interface {
@@ -217,8 +218,16 @@ func (s *Scanner) upsertChapterRow(ctx context.Context, mediaID int64, mediaExte
 
 func (s *Scanner) upsertChapterRowNamed(ctx context.Context, mediaID int64, mediaExternalID, key, title string, idx int) (sqlcgen.Chapter, bool, error) {
 	chExternalID := mediaExternalID + "/" + key
-	_, getErr := s.q.GetChapterByMediaAndExternalID(ctx, sqlcgen.GetChapterByMediaAndExternalIDParams{
-		MediaID:    mediaID,
+	m, err := s.q.GetMedia(ctx, mediaID)
+	if err != nil {
+		return sqlcgen.Chapter{}, false, err
+	}
+	src, err := titles.EnsureLocalSource(ctx, s.q, m)
+	if err != nil {
+		return sqlcgen.Chapter{}, false, fmt.Errorf("local source of media %d: %w", mediaID, err)
+	}
+	_, getErr := s.q.GetChapterBySourceAndExternalID(ctx, sqlcgen.GetChapterBySourceAndExternalIDParams{
+		SourceID:   src.ID,
 		ExternalID: chExternalID,
 	})
 	created := getErr == sql.ErrNoRows
@@ -229,6 +238,7 @@ func (s *Scanner) upsertChapterRowNamed(ctx context.Context, mediaID int64, medi
 	}
 	ch, err := s.q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
 		MediaID:     mediaID,
+		SourceID:    src.ID,
 		ExternalID:  chExternalID,
 		Title:       sql.NullString{String: title, Valid: true},
 		Number:      sql.NullFloat64{Float64: num, Valid: true},
@@ -387,10 +397,16 @@ func (s *Scanner) upsertMedia(ctx context.Context, externalID, ct, title, cover 
 			Title:          title,
 			CoverLocalPath: coverArg,
 		})
-		if err == nil && s.enricher != nil {
+		if err != nil {
+			return created, err
+		}
+		if _, err := titles.EnsureLocalSource(ctx, s.q, created); err != nil {
+			return created, fmt.Errorf("local source of media %d: %w", created.ID, err)
+		}
+		if s.enricher != nil {
 			s.maybeEnrich(created.ID)
 		}
-		return created, err
+		return created, nil
 	}
 	if err != nil {
 		return sqlcgen.Medium{}, err

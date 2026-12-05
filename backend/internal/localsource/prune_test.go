@@ -21,7 +21,7 @@ func pruneFixture(t *testing.T) (*sql.DB, *localsource.Scanner, string) {
 	t.Cleanup(func() { conn.Close() })
 	if _, err := conn.Exec(`
 		INSERT INTO media (id, external_id, content_type, title) VALUES (1, 'ext:a', 'manga', 'Downloaded');
-		INSERT INTO chapters (id, media_id, external_id) VALUES (1, 1, 'c1'), (2, 1, 'c2');
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (1, 1, 1, 'c1'), (2, 1, 1, 'c2');
 	`); err != nil {
 		t.Fatal(err)
 	}

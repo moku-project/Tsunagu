@@ -1,0 +1,97 @@
+package mokusync
+
+import (
+	"testing"
+)
+
+func (n *node) scalar(q string, args ...any) int64 {
+	n.t.Helper()
+	var v int64
+	if err := n.db.QueryRowContext(n.ctx, q, args...).Scan(&v); err != nil {
+		n.t.Fatalf("%s: %v", q, err)
+	}
+	return v
+}
+
+// attachSource gives title m a second source, as adding one in the app does.
+func (n *node) attachSource(m int, pkg, externalID string) {
+	n.exec(`INSERT INTO media_sources (media_id, package_name, external_id, priority)
+		SELECT id, ?, ?, 1 FROM media WHERE external_id = ?`, pkg, externalID, mediaExt(m))
+}
+
+func TestAddedSourceReachesTheOtherDevice(t *testing.T) {
+	a := newNode(t, "a", nil)
+	b := newNode(t, "b", nil)
+	a.attachSource(0, "other.source", "/elsewhere/0")
+	a.capture()
+	a.syncWith(b)
+
+	if n := b.scalar(`SELECT COUNT(*) FROM media_sources s JOIN media m ON m.id = s.media_id
+		WHERE m.external_id = ? AND s.package_name = 'other.source' AND s.external_id = '/elsewhere/0'`, mediaExt(0)); n != 1 {
+		t.Fatal("the source added on a isn't on b's title")
+	}
+
+	// Removing it on b takes it off a too.
+	b.wall += 10
+	b.exec(`DELETE FROM media_sources WHERE package_name = 'other.source'`)
+	b.capture()
+	b.syncWith(a)
+	if n := a.scalar(`SELECT COUNT(*) FROM media_sources WHERE package_name = 'other.source'`); n != 0 {
+		t.Fatal("the source removed on b is still on a")
+	}
+}
+
+func TestAddedSourceMergesTheOtherDevicesCopy(t *testing.T) {
+	a := newNode(t, "a", nil)
+	b := newNode(t, "b", nil)
+	// b read the same work on another source, as a title of its own.
+	b.exec(`INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, apk_url, installed)
+		VALUES (1, 'other.source', 'Other', '1', 'manga', 'en', 'o.apk', 1)`)
+	b.exec(`INSERT INTO media (extension_id, external_id, content_type, title, sync_key, added_at)
+		VALUES (2, '/elsewhere/0', 'manga', 'Title 0 elsewhere', 'other.source' || char(31) || '/elsewhere/0', CURRENT_TIMESTAMP)`)
+	b.exec(`INSERT INTO media_sources (media_id, extension_id, package_name, external_id)
+		SELECT id, 2, 'other.source', external_id FROM media WHERE external_id = '/elsewhere/0'`)
+	b.exec(`INSERT INTO chapters (media_id, source_id, external_id, number)
+		SELECT media_id, id, '/elsewhere/0/c9', 9 FROM media_sources WHERE external_id = '/elsewhere/0'`)
+	before := b.scalar(`SELECT COUNT(*) FROM media`)
+
+	a.attachSource(0, "other.source", "/elsewhere/0")
+	a.capture()
+	a.syncWith(b)
+
+	if n := b.scalar(`SELECT COUNT(*) FROM media`); n != before-1 {
+		t.Fatalf("b has %d titles, want %d: its copy wasn't merged", n, before-1)
+	}
+	if n := b.scalar(`SELECT COUNT(*) FROM chapters c JOIN media m ON m.id = c.media_id
+		WHERE m.external_id = ? AND c.external_id = '/elsewhere/0/c9'`, mediaExt(0)); n != 1 {
+		t.Fatal("the merged copy's chapters aren't on the title")
+	}
+	// Changes still sent under the merged copy's key land on the title.
+	if id, ok, err := resolveMedia(b.ctx, b.db, "other.source"+KeySep+"/elsewhere/0"); err != nil || !ok ||
+		id != b.scalar(`SELECT id FROM media WHERE external_id = ?`, mediaExt(0)) {
+		t.Fatalf("merged key resolves to %d %v %v", id, ok, err)
+	}
+}
+
+func TestSourceOrderReachesTheOtherDevice(t *testing.T) {
+	a := newNode(t, "a", nil)
+	b := newNode(t, "b", nil)
+	a.attachSource(1, "other.source", "/elsewhere/1")
+	a.capture()
+	a.syncWith(b)
+	// a makes the new source the active one.
+	a.wall += 10
+	a.exec(`UPDATE media_sources SET priority = 5 WHERE package_name = 'example.source' AND external_id = ?`, mediaExt(1))
+	a.exec(`UPDATE media_sources SET priority = 0 WHERE package_name = 'other.source'`)
+	a.exec(`UPDATE media_sources SET priority = 1 WHERE package_name = 'example.source' AND external_id = ?`, mediaExt(1))
+	a.capture()
+	a.syncWith(b)
+	var pkg string
+	if err := b.db.QueryRowContext(b.ctx, `SELECT s.package_name FROM media_sources s JOIN media m ON m.id = s.media_id
+		WHERE m.sync_key = ? ORDER BY s.priority LIMIT 1`, mediaKey(1)).Scan(&pkg); err != nil {
+		t.Fatal(err)
+	}
+	if pkg != "other.source" {
+		t.Fatalf("b's active source is %s, want other.source", pkg)
+	}
+}

@@ -24,7 +24,7 @@ func stageFixture(t *testing.T) (*Manager, *sql.DB, string) {
 		INSERT INTO repositories (id, index_url) VALUES (1, 'https://repo.example/index.min.json');
 		INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url) VALUES (1, 1, 'ext', 'Ext', '1', 'manga', 'en', '');
 		INSERT INTO media (id, extension_id, external_id, content_type, title) VALUES (1, 1, 'm', 'manga', 'Title');
-		INSERT INTO chapters (id, media_id, external_id, title, number) VALUES (1, 1, 'c1', 'One', 1);
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, title, number) VALUES (1, 1, 1, 'c1', 'One', 1);
 	`)
 	root := filepath.Join(tmp, "dl")
 	return &Manager{q: sqlcgen.New(conn), mediaDir: root, downloadsDir: root}, conn, root

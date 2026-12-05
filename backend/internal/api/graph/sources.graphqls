@@ -1,0 +1,66 @@
+"""
+One place a title is read from: an entry in an extension's source, or the local library. A title has
+one or more; the active one supplies its chapters and details. The others are kept with what they say
+about the entry (their own title, cover and description), and are tried in order when the active
+source can't open a chapter. Folders, trackers and history belong to the title, so adding, switching
+or removing sources leaves them in place.
+"""
+type MediaSource {
+  id: ID!
+  "extension, or local for the local library."
+  kind: String!
+  "Null once the extension's repository is removed; the source comes back if it is re-added."
+  extensionId: ID
+  extensionName: String!
+  packageName: String!
+  externalId: String!
+  "What the source says about the entry."
+  title: String!
+  coverUrl: String
+  description: String
+  status: String
+  author: String
+  artist: String
+  active: Boolean!
+  "0 for the active source; fallbacks are tried in ascending order."
+  priority: Int!
+  "Chapters this source lists. Only the active source's make up the title's chapter list."
+  chapterCount: Int!
+  "The source's extension is installed, so it can be read from."
+  available: Boolean!
+  extensionRemovedAt: Time
+  chaptersSyncedAt: Time
+  addedAt: Time!
+}
+
+extend type Media {
+  "Every source the title is read from, active first."
+  sources: [MediaSource!]! @goField(forceResolver: true)
+}
+
+extend type Chapter {
+  "The source this chapter comes from."
+  sourceId: ID!
+}
+
+extend type Mutation {
+  """
+  Add an entry from a source to a title and fetch its chapters. An entry that already belongs to
+  another title brings that title along: the two are merged. With makeActive the entry becomes the
+  source the title's chapters and details come from.
+  """
+  addMediaSource(mediaId: ID!, extensionId: ID!, externalId: String!, makeActive: Boolean = false): Media!
+  "Make a source the one its title's chapters and details come from. Read state carries over to its matching chapters, as in a migration."
+  setActiveMediaSource(sourceId: ID!): Media!
+  "Set the order a title's sources are tried in; the first becomes active. List each source once."
+  reorderMediaSources(mediaId: ID!, sourceIds: [ID!]!): Media!
+  """
+  Detach a source from its title, with its chapters, their downloads and reading state. A title's last
+  source can't be removed.
+  """
+  removeMediaSource(sourceId: ID!): Media!
+  "Move a source out into a title of its own, for an entry that is a different work. Returns the new title."
+  splitMediaSource(sourceId: ID!): Media!
+  "Fold one title into another: its sources are added after into's and its folders, trackers and history join. Returns the title that remains."
+  mergeMedia(intoMediaId: ID!, fromMediaId: ID!): Media!
+}

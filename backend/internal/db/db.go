@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"fmt"
@@ -85,6 +86,16 @@ var migration0024 string
 //go:embed migrations/0025_reading_history.sql
 var migration0025 string
 
+//go:embed migrations/0026_title_sources.sql
+var migration0026 string
+
+// rebuildsTables lists migrations that rebuild a table other tables reference. They run with foreign
+// keys off, so dropping the old table doesn't cascade into the rows that point at it, and with legacy
+// rename so renaming the new table into place doesn't trip over views it dropped and recreates.
+var rebuildsTables = map[string]bool{
+	"0026_title_sources.sql": true,
+}
+
 var migrations = []struct {
 	name string
 	sql  string
@@ -114,6 +125,7 @@ var migrations = []struct {
 	{"0023_moku_sync.sql", migration0023},
 	{"0024_sync_seen.sql", migration0024},
 	{"0025_reading_history.sql", migration0025},
+	{"0026_title_sources.sql", migration0026},
 }
 
 func Open(path string) (*sql.DB, error) {
@@ -175,6 +187,12 @@ func migrate(conn *sql.DB) error {
 		if applied[m.name] {
 			continue
 		}
+		if rebuildsTables[m.name] {
+			if err := migrateRebuild(conn, m.name, m.sql); err != nil {
+				return err
+			}
+			continue
+		}
 		tx, err := conn.Begin()
 		if err != nil {
 			return fmt.Errorf("begin migration %s: %w", m.name, err)
@@ -192,6 +210,62 @@ func migrate(conn *sql.DB) error {
 		}
 	}
 
+	return nil
+}
+
+// migrateRebuild applies a migration that rebuilds a referenced table, following SQLite's procedure for
+// schema changes ALTER TABLE can't make: foreign keys off on one connection (it can't change inside a
+// transaction), the rebuild in a transaction, and a foreign key check before committing.
+func migrateRebuild(conn *sql.DB, name, script string) (err error) {
+	ctx := context.Background()
+	c, err := conn.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("connection for migration %s: %w", name, err)
+	}
+	defer c.Close()
+	if _, err := c.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return fmt.Errorf("disable foreign keys for %s: %w", name, err)
+	}
+	defer func() {
+		if _, e := c.ExecContext(ctx, `PRAGMA foreign_keys = ON`); e != nil && err == nil {
+			err = fmt.Errorf("re-enable foreign keys after %s: %w", name, e)
+		}
+		if _, e := c.ExecContext(ctx, `PRAGMA legacy_alter_table = OFF`); e != nil && err == nil {
+			err = fmt.Errorf("restore rename mode after %s: %w", name, e)
+		}
+	}()
+	if _, err := c.ExecContext(ctx, `PRAGMA legacy_alter_table = ON`); err != nil {
+		return fmt.Errorf("legacy rename for %s: %w", name, err)
+	}
+
+	tx, err := c.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration %s: %w", name, err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, script); err != nil {
+		return fmt.Errorf("apply migration %s: %w", name, err)
+	}
+	rows, err := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return fmt.Errorf("foreign key check for %s: %w", name, err)
+	}
+	broken := 0
+	for rows.Next() {
+		broken++
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("foreign key check for %s: %w", name, err)
+	}
+	if broken > 0 {
+		return fmt.Errorf("migration %s would leave %d rows pointing at missing rows", name, broken)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (name) VALUES (?)`, name); err != nil {
+		return fmt.Errorf("record migration %s: %w", name, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration %s: %w", name, err)
+	}
 	return nil
 }
 

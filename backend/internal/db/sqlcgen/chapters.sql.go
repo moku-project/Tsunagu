@@ -23,20 +23,20 @@ func (q *Queries) ChapterHasDownload(ctx context.Context, chapterID int64) (bool
 }
 
 const clearChapterFirstSeen = `-- name: ClearChapterFirstSeen :exec
-UPDATE chapters SET first_seen_at = NULL WHERE media_id = ?
+UPDATE chapters SET first_seen_at = NULL WHERE source_id = ?
 `
 
-// A series' first sync is backlog, not new releases.
-func (q *Queries) ClearChapterFirstSeen(ctx context.Context, mediaID int64) error {
-	_, err := q.db.ExecContext(ctx, clearChapterFirstSeen, mediaID)
+// A source's first sync is backlog, not new releases.
+func (q *Queries) ClearChapterFirstSeen(ctx context.Context, sourceID int64) error {
+	_, err := q.db.ExecContext(ctx, clearChapterFirstSeen, sourceID)
 	return err
 }
 
 const countBookmarkedChaptersByMediaIDs = `-- name: CountBookmarkedChaptersByMediaIDs :many
-SELECT media_id, COUNT(*) AS bookmark_count
-FROM chapters
-WHERE media_id IN (/*SLICE:media_ids*/?) AND bookmarked
-GROUP BY media_id
+SELECT c.media_id, COUNT(*) AS bookmark_count
+FROM chapters c
+WHERE c.media_id IN (/*SLICE:media_ids*/?) AND c.bookmarked AND c.source_id IN (SELECT source_id FROM active_sources)
+GROUP BY c.media_id
 `
 
 type CountBookmarkedChaptersByMediaIDsRow struct {
@@ -78,10 +78,10 @@ func (q *Queries) CountBookmarkedChaptersByMediaIDs(ctx context.Context, mediaId
 }
 
 const countChaptersByMediaIDs = `-- name: CountChaptersByMediaIDs :many
-SELECT media_id, COUNT(*) AS chapter_count
-FROM chapters
-WHERE media_id IN (/*SLICE:media_ids*/?)
-GROUP BY media_id
+SELECT c.media_id, COUNT(*) AS chapter_count
+FROM chapters c
+WHERE c.media_id IN (/*SLICE:media_ids*/?) AND c.source_id IN (SELECT source_id FROM active_sources)
+GROUP BY c.media_id
 `
 
 type CountChaptersByMediaIDsRow struct {
@@ -182,6 +182,7 @@ LEFT JOIN reading_progress rp
     ON rp.chapter_id = c.id AND rp.media_id = c.media_id
 WHERE c.media_id IN (/*SLICE:media_ids*/?)
   AND (rp.completed IS NULL OR rp.completed = FALSE)
+  AND c.source_id IN (SELECT source_id FROM active_sources)
 GROUP BY c.media_id
 `
 
@@ -225,19 +226,20 @@ func (q *Queries) CountUnreadChaptersByMediaIDs(ctx context.Context, mediaIds []
 
 const createChapter = `-- name: CreateChapter :one
 
-INSERT INTO chapters (media_id, external_id, title, number, uploaded_at, source_order, scanlator, first_seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-ON CONFLICT(media_id, external_id) DO UPDATE SET
+INSERT INTO chapters (media_id, source_id, external_id, title, number, uploaded_at, source_order, scanlator, first_seen_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT(source_id, external_id) DO UPDATE SET
     title = excluded.title,
     number = excluded.number,
     uploaded_at = excluded.uploaded_at,
     source_order = excluded.source_order,
     scanlator = excluded.scanlator
-RETURNING id, media_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked
+RETURNING id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked
 `
 
 type CreateChapterParams struct {
 	MediaID     int64           `json:"media_id"`
+	SourceID    int64           `json:"source_id"`
 	ExternalID  string          `json:"external_id"`
 	Title       sql.NullString  `json:"title"`
 	Number      sql.NullFloat64 `json:"number"`
@@ -249,6 +251,7 @@ type CreateChapterParams struct {
 func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (Chapter, error) {
 	row := q.db.QueryRowContext(ctx, createChapter,
 		arg.MediaID,
+		arg.SourceID,
 		arg.ExternalID,
 		arg.Title,
 		arg.Number,
@@ -260,6 +263,7 @@ func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (C
 	err := row.Scan(
 		&i.ID,
 		&i.MediaID,
+		&i.SourceID,
 		&i.ExternalID,
 		&i.Title,
 		&i.Number,
@@ -334,7 +338,7 @@ func (q *Queries) GetAnimeEpisodeStream(ctx context.Context, chapterID int64) (A
 }
 
 const getChapter = `-- name: GetChapter :one
-SELECT id, media_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE id = ?
+SELECT id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE id = ?
 `
 
 func (q *Queries) GetChapter(ctx context.Context, id int64) (Chapter, error) {
@@ -343,6 +347,7 @@ func (q *Queries) GetChapter(ctx context.Context, id int64) (Chapter, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.MediaID,
+		&i.SourceID,
 		&i.ExternalID,
 		&i.Title,
 		&i.Number,
@@ -355,21 +360,22 @@ func (q *Queries) GetChapter(ctx context.Context, id int64) (Chapter, error) {
 	return i, err
 }
 
-const getChapterByMediaAndExternalID = `-- name: GetChapterByMediaAndExternalID :one
-SELECT id, media_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE media_id = ? AND external_id = ?
+const getChapterBySourceAndExternalID = `-- name: GetChapterBySourceAndExternalID :one
+SELECT id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE source_id = ? AND external_id = ?
 `
 
-type GetChapterByMediaAndExternalIDParams struct {
-	MediaID    int64  `json:"media_id"`
+type GetChapterBySourceAndExternalIDParams struct {
+	SourceID   int64  `json:"source_id"`
 	ExternalID string `json:"external_id"`
 }
 
-func (q *Queries) GetChapterByMediaAndExternalID(ctx context.Context, arg GetChapterByMediaAndExternalIDParams) (Chapter, error) {
-	row := q.db.QueryRowContext(ctx, getChapterByMediaAndExternalID, arg.MediaID, arg.ExternalID)
+func (q *Queries) GetChapterBySourceAndExternalID(ctx context.Context, arg GetChapterBySourceAndExternalIDParams) (Chapter, error) {
+	row := q.db.QueryRowContext(ctx, getChapterBySourceAndExternalID, arg.SourceID, arg.ExternalID)
 	var i Chapter
 	err := row.Scan(
 		&i.ID,
 		&i.MediaID,
+		&i.SourceID,
 		&i.ExternalID,
 		&i.Title,
 		&i.Number,
@@ -401,7 +407,7 @@ SELECT
     c.external_id AS source_chapter_id,
     c.title AS chapter_title,
     c.number AS chapter_number,
-    m.external_id AS source_entry_id,
+    s.external_id AS source_entry_id,
     m.title AS library_title,
     m.content_type AS content_type,
     e.package_name AS extension_package_name,
@@ -412,7 +418,8 @@ SELECT
     ) AS BOOLEAN) AS name_clash
 FROM chapters c
 JOIN media m ON m.id = c.media_id
-JOIN extensions e ON e.id = m.extension_id
+JOIN media_sources s ON s.id = c.source_id
+JOIN extensions e ON e.id = s.extension_id
 WHERE c.id = ?
 `
 
@@ -458,12 +465,12 @@ func (q *Queries) GetNovelChapterContent(ctx context.Context, chapterID int64) (
 
 const latestChapterByMediaIDs = `-- name: LatestChapterByMediaIDs :many
 
-SELECT c.id, c.media_id, c.external_id, c.title, c.number, c.uploaded_at, c.source_order, c.first_seen_at, c.scanlator, c.bookmarked
+SELECT c.id, c.media_id, c.source_id, c.external_id, c.title, c.number, c.uploaded_at, c.source_order, c.first_seen_at, c.scanlator, c.bookmarked
 FROM chapters c
 WHERE c.media_id IN (/*SLICE:media_ids*/?)
   AND c.id = (
     SELECT c2.id FROM chapters c2
-    WHERE c2.media_id = c.media_id
+    WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
     ORDER BY c2.number DESC, c2.source_order DESC
     LIMIT 1
   )
@@ -491,6 +498,7 @@ func (q *Queries) LatestChapterByMediaIDs(ctx context.Context, mediaIds []int64)
 		if err := rows.Scan(
 			&i.ID,
 			&i.MediaID,
+			&i.SourceID,
 			&i.ExternalID,
 			&i.Title,
 			&i.Number,
@@ -746,23 +754,42 @@ func (q *Queries) ListAnyDownloadedNovelPathsForMediaIDs(ctx context.Context, me
 	return items, nil
 }
 
-const listChapterExternalIDsByMedia = `-- name: ListChapterExternalIDsByMedia :many
-SELECT external_id FROM chapters WHERE media_id = ?
+const listChapterAlternates = `-- name: ListChapterAlternates :many
+SELECT o.id, o.media_id, o.source_id, o.external_id, o.title, o.number, o.uploaded_at, o.source_order, o.first_seen_at, o.scanlator, o.bookmarked FROM chapters c
+JOIN chapters o ON o.media_id = c.media_id AND o.number = c.number AND o.source_id != c.source_id
+JOIN media_sources s ON s.id = o.source_id
+WHERE c.id = ? AND c.number > 0 AND s.kind = 'extension' AND s.extension_id IS NOT NULL
+ORDER BY EXISTS (SELECT 1 FROM downloads d WHERE d.chapter_id = o.id AND d.status = 'done') DESC,
+    s.priority, s.id, o.source_order
 `
 
-func (q *Queries) ListChapterExternalIDsByMedia(ctx context.Context, mediaID int64) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listChapterExternalIDsByMedia, mediaID)
+// The same numbered chapter on the title's other sources, best first, for when its own source can't
+// serve it.
+func (q *Queries) ListChapterAlternates(ctx context.Context, id int64) ([]Chapter, error) {
+	rows, err := q.db.QueryContext(ctx, listChapterAlternates, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []Chapter{}
 	for rows.Next() {
-		var external_id string
-		if err := rows.Scan(&external_id); err != nil {
+		var i Chapter
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.SourceID,
+			&i.ExternalID,
+			&i.Title,
+			&i.Number,
+			&i.UploadedAt,
+			&i.SourceOrder,
+			&i.FirstSeenAt,
+			&i.Scanlator,
+			&i.Bookmarked,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, external_id)
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -780,6 +807,7 @@ FROM chapters c
 JOIN media m ON m.id = c.media_id
 WHERE m.added_at IS NOT NULL
   AND c.first_seen_at IS NOT NULL
+  AND c.source_id IN (SELECT source_id FROM active_sources)
   AND (?1 IS NULL OR c.first_seen_at >= ?1)
 ORDER BY c.first_seen_at DESC, c.id DESC
 LIMIT ?2
@@ -838,7 +866,7 @@ func (q *Queries) ListChapterUpdates(ctx context.Context, arg ListChapterUpdates
 }
 
 const listChaptersByIDs = `-- name: ListChaptersByIDs :many
-SELECT id, media_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE id IN (/*SLICE:ids*/?)
+SELECT id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ListChaptersByIDs(ctx context.Context, ids []int64) ([]Chapter, error) {
@@ -863,6 +891,7 @@ func (q *Queries) ListChaptersByIDs(ctx context.Context, ids []int64) ([]Chapter
 		if err := rows.Scan(
 			&i.ID,
 			&i.MediaID,
+			&i.SourceID,
 			&i.ExternalID,
 			&i.Title,
 			&i.Number,
@@ -886,9 +915,11 @@ func (q *Queries) ListChaptersByIDs(ctx context.Context, ids []int64) ([]Chapter
 }
 
 const listChaptersByMedia = `-- name: ListChaptersByMedia :many
-SELECT id, media_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE media_id = ? ORDER BY source_order, number
+SELECT id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE chapters.source_id = (SELECT a.source_id FROM active_sources a WHERE a.media_id = ?)
+ORDER BY source_order, number
 `
 
+// The title's chapter list: its active source's chapters.
 func (q *Queries) ListChaptersByMedia(ctx context.Context, mediaID int64) ([]Chapter, error) {
 	rows, err := q.db.QueryContext(ctx, listChaptersByMedia, mediaID)
 	if err != nil {
@@ -901,6 +932,46 @@ func (q *Queries) ListChaptersByMedia(ctx context.Context, mediaID int64) ([]Cha
 		if err := rows.Scan(
 			&i.ID,
 			&i.MediaID,
+			&i.SourceID,
+			&i.ExternalID,
+			&i.Title,
+			&i.Number,
+			&i.UploadedAt,
+			&i.SourceOrder,
+			&i.FirstSeenAt,
+			&i.Scanlator,
+			&i.Bookmarked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChaptersBySource = `-- name: ListChaptersBySource :many
+SELECT id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked FROM chapters WHERE source_id = ? ORDER BY source_order, number
+`
+
+func (q *Queries) ListChaptersBySource(ctx context.Context, sourceID int64) ([]Chapter, error) {
+	rows, err := q.db.QueryContext(ctx, listChaptersBySource, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Chapter{}
+	for rows.Next() {
+		var i Chapter
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.SourceID,
 			&i.ExternalID,
 			&i.Title,
 			&i.Number,
@@ -1119,6 +1190,7 @@ FROM chapters c
 JOIN media m ON m.id = c.media_id
 WHERE c.uploaded_at IS NOT NULL
   AND m.added_at IS NOT NULL
+  AND c.source_id IN (SELECT source_id FROM active_sources)
   AND (?1 IS NULL OR c.uploaded_at >= ?1)
 ORDER BY c.uploaded_at DESC
 LIMIT ?2
@@ -1177,9 +1249,9 @@ func (q *Queries) ListRecentChapters(ctx context.Context, arg ListRecentChapters
 const listSourceMangaPagePaths = `-- name: ListSourceMangaPagePaths :many
 SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
 JOIN chapters c ON c.id = mp.chapter_id
-JOIN media m ON m.id = c.media_id
+JOIN media_sources s ON s.id = c.source_id
 WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
-  AND m.external_id NOT LIKE 'local:%'
+  AND s.kind = 'extension'
 `
 
 // Page rows of titles from a source. Local-source rows point straight at the
@@ -1295,16 +1367,17 @@ func (q *Queries) MoveChapterProgress(ctx context.Context, arg MoveChapterProgre
 
 const nextUnreadChapterByMediaIDs = `-- name: NextUnreadChapterByMediaIDs :many
 
-SELECT c.id, c.media_id, c.external_id, c.title, c.number, c.uploaded_at, c.source_order, c.first_seen_at, c.scanlator, c.bookmarked
+SELECT c.id, c.media_id, c.source_id, c.external_id, c.title, c.number, c.uploaded_at, c.source_order, c.first_seen_at, c.scanlator, c.bookmarked
 FROM chapters c
 WHERE c.media_id IN (/*SLICE:media_ids*/?)
+  AND c.source_id IN (SELECT source_id FROM active_sources)
   AND NOT EXISTS (
     SELECT 1 FROM reading_progress rp
     WHERE rp.chapter_id = c.id AND rp.completed = TRUE
   )
   AND c.id = (
     SELECT c2.id FROM chapters c2
-    WHERE c2.media_id = c.media_id
+    WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
       AND NOT EXISTS (
         SELECT 1 FROM reading_progress rp2
         WHERE rp2.chapter_id = c2.id AND rp2.completed = TRUE
@@ -1336,6 +1409,7 @@ func (q *Queries) NextUnreadChapterByMediaIDs(ctx context.Context, mediaIds []in
 		if err := rows.Scan(
 			&i.ID,
 			&i.MediaID,
+			&i.SourceID,
 			&i.ExternalID,
 			&i.Title,
 			&i.Number,
@@ -1375,7 +1449,7 @@ func (q *Queries) SetAnimeEpisodeStreamPath(ctx context.Context, arg SetAnimeEpi
 const setChapterBookmarked = `-- name: SetChapterBookmarked :one
 UPDATE chapters SET bookmarked = ?1
 WHERE id = ?2 AND media_id = ?3
-RETURNING id, media_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked
+RETURNING id, media_id, source_id, external_id, title, number, uploaded_at, source_order, first_seen_at, scanlator, bookmarked
 `
 
 type SetChapterBookmarkedParams struct {
@@ -1390,6 +1464,7 @@ func (q *Queries) SetChapterBookmarked(ctx context.Context, arg SetChapterBookma
 	err := row.Scan(
 		&i.ID,
 		&i.MediaID,
+		&i.SourceID,
 		&i.ExternalID,
 		&i.Title,
 		&i.Number,

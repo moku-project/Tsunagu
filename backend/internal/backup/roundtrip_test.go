@@ -9,6 +9,7 @@ import (
 	"tsunagu/backend/internal/backup"
 	tdb "tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/titles"
 )
 
 func openTestDB(t *testing.T) *sqlcgen.Queries {
@@ -62,14 +63,9 @@ func TestExportImportRoundTrip(t *testing.T) {
 
 	ext := mustCreateExtension(t, srcQ, "com.example.test", 123456789)
 
-	media, err := srcQ.UpsertMediaDetails(ctx, sqlcgen.UpsertMediaDetailsParams{
-		ExtensionID:   sql.NullInt64{Int64: ext.ID, Valid: true},
-		ExtensionName: ext.Name,
-		ExternalID:    "/manga/one-piece",
-		ContentType:   "manga",
-		Title:         "One Piece",
-		Status:        sql.NullString{String: "Ongoing", Valid: true},
-		Author:        sql.NullString{String: "Oda", Valid: true},
+	media, source, err := titles.ForSource(ctx, srcQ, titles.Listing{
+		Extension: ext, ExternalID: "/manga/one-piece", Title: "One Piece",
+		Status: "Ongoing", Author: "Oda", WithDetails: true,
 	})
 	if err != nil {
 		t.Fatalf("upsert media: %v", err)
@@ -88,6 +84,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 
 	chapter, err := srcQ.CreateChapter(ctx, sqlcgen.CreateChapterParams{
 		MediaID:    media.ID,
+		SourceID:   source.ID,
 		ExternalID: "/manga/one-piece/1",
 		Title:      sql.NullString{String: "Romance Dawn", Valid: true},
 		Number:     sql.NullFloat64{Float64: 1, Valid: true},
@@ -181,8 +178,8 @@ func TestExportImportRoundTrip(t *testing.T) {
 		t.Fatalf("expected 1 tracking entry imported, got %d", res.TrackingImported)
 	}
 
-	imported, err := dstQ.GetMediaByExtensionAndExternalID(ctx, sqlcgen.GetMediaByExtensionAndExternalIDParams{
-		ExtensionID: sql.NullInt64{Int64: dstExt.ID, Valid: true},
+	imported, err := dstQ.GetMediaBySource(ctx, sqlcgen.GetMediaBySourceParams{
+		PackageName: dstExt.PackageName,
 		ExternalID:  "/manga/one-piece",
 	})
 	if err != nil {
@@ -215,16 +212,13 @@ func TestChapterBookmarkSurvivesRefreshAndMove(t *testing.T) {
 	ctx := context.Background()
 	q := openTestDB(t)
 	ext := mustCreateExtension(t, q, "com.example.bookmarks", 42)
-	media, err := q.UpsertMediaDetails(ctx, sqlcgen.UpsertMediaDetailsParams{
-		ExtensionID: sql.NullInt64{Int64: ext.ID, Valid: true}, ExtensionName: ext.Name,
-		ExternalID: "/m", ContentType: "manga", Title: "M",
-	})
+	media, source, err := titles.ForSource(ctx, q, titles.Listing{Extension: ext, ExternalID: "/m", Title: "M"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	create := func(id string) sqlcgen.Chapter {
 		c, err := q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
-			MediaID: media.ID, ExternalID: id, Number: sql.NullFloat64{Float64: 1, Valid: true},
+			MediaID: media.ID, SourceID: source.ID, ExternalID: id, Number: sql.NullFloat64{Float64: 1, Valid: true},
 		})
 		if err != nil {
 			t.Fatal(err)

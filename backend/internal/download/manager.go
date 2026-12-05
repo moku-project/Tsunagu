@@ -28,10 +28,13 @@ import (
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/outbound"
 	"tsunagu/backend/internal/sandbox"
+	"tsunagu/backend/internal/titles"
 )
 
 type Manager struct {
-	q        *sqlcgen.Queries
+	q *sqlcgen.Queries
+	// sv picks which of a title's sources a chapter is downloaded from.
+	sv       *titles.Serving
 	db       *sql.DB // for transactions; see SetDB
 	sc       *sandbox.SupervisedClient
 	mediaDir string
@@ -214,10 +217,15 @@ func (m *Manager) processOne() {
 }
 
 func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
-	dctx, err := m.q.GetChapterDownloadContext(ctx, chapterID)
+	// The chapter's own source first, then the same chapter on the title's other sources.
+	candidates, err := m.serving().Candidates(ctx, chapterID)
 	if err != nil {
 		return fmt.Errorf("resolving chapter context: %w", err)
 	}
+	if len(candidates) == 0 {
+		return fmt.Errorf("resolving chapter context: %w", titles.ErrNoSource)
+	}
+	dctx := candidates[0]
 	// A chapter with files on record is never downloaded over: the new copy
 	// would replace a good one. Enqueue refuses these too; this catches a
 	// retried job whose chapter was downloaded some other way meanwhile.
@@ -235,6 +243,29 @@ func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
 	release := m.sc.Hold()
 	defer release()
 
+	var firstErr error
+	for i, f := range candidates {
+		if i > 0 {
+			// What the failed source left behind is staging only; the next source starts clean.
+			m.discardPartialAt(f)
+			log.Printf("download: chapter %d: %v; trying %s", chapterID, firstErr, f.ExtensionPackageName)
+		}
+		err := m.downloadFrom(ctx, jobID, client, f)
+		if err == nil {
+			m.serving().Worked(chapterID, f)
+			return nil
+		}
+		if ctx.Err() != nil {
+			return err
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (m *Manager) downloadFrom(ctx context.Context, jobID int64, client *sandbox.Client, dctx sqlcgen.GetChapterDownloadContextRow) error {
 	switch dctx.ContentType {
 	case "manga":
 		return m.downloadManga(ctx, jobID, client, dctx)
@@ -1161,12 +1192,16 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 // staging folder and unfinished archive. The chapter's final folder and its
 // rows are never touched, so a copy that was already there survives.
 func (m *Manager) discardPartial(chapterID int64) {
-	ctx := context.Background()
-	dctx, err := m.q.GetChapterDownloadContext(ctx, chapterID)
+	dctx, err := m.serving().Current(context.Background(), chapterID)
 	if err != nil {
 		log.Printf("download: cleanup for chapter %d: %v", chapterID, err)
 		return
 	}
+	m.discardPartialAt(dctx)
+}
+
+// discardPartialAt is discardPartial for a chapter whose fetch is already known.
+func (m *Manager) discardPartialAt(dctx sqlcgen.GetChapterDownloadContextRow) {
 	dir := m.buildChapterDir(dctx)
 	if err := os.RemoveAll(stagingDir(dir)); err != nil {
 		log.Printf("download: cleanup: removing %s: %v", stagingDir(dir), err)
@@ -1231,4 +1266,14 @@ func (m *Manager) hasLocalContent(ctx context.Context, chapterID int64, contentT
 		return err == nil && s.LocalPath.Valid && s.LocalPath.String != "", err
 	}
 	return false, nil
+}
+
+// SetServing shares the server's record of which source serves each chapter.
+func (m *Manager) SetServing(sv *titles.Serving) { m.sv = sv }
+
+func (m *Manager) serving() *titles.Serving {
+	if m.sv == nil {
+		return titles.NewServing(m.q)
+	}
+	return m.sv
 }

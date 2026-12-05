@@ -14,7 +14,7 @@ import (
 const addMediaToLibrary = `-- name: AddMediaToLibrary :one
 
 UPDATE media SET added_at = COALESCE(added_at, CURRENT_TIMESTAMP) WHERE id = ?
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 func (q *Queries) AddMediaToLibrary(ctx context.Context, id int64) (Medium, error) {
@@ -43,6 +43,7 @@ func (q *Queries) AddMediaToLibrary(ctx context.Context, id int64) (Medium, erro
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
@@ -63,7 +64,7 @@ INSERT INTO media (
 ) VALUES (
     NULL, 'Local', ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 )
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 type CreateLocalMediaParams struct {
@@ -104,6 +105,7 @@ func (q *Queries) CreateLocalMedia(ctx context.Context, arg CreateLocalMediaPara
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
@@ -115,7 +117,7 @@ INSERT INTO media (
 ) VALUES (
     NULL, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
 )
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 type CreateSourcelessMediaParams struct {
@@ -158,6 +160,7 @@ func (q *Queries) CreateSourcelessMedia(ctx context.Context, arg CreateSourceles
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
@@ -172,7 +175,7 @@ func (q *Queries) DeleteMedia(ctx context.Context, id int64) error {
 }
 
 const getLocalMediaByExternalID = `-- name: GetLocalMediaByExternalID :one
-SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at FROM media WHERE extension_id IS NULL AND external_id = ?
+SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key FROM media WHERE extension_id IS NULL AND external_id = ?
 `
 
 func (q *Queries) GetLocalMediaByExternalID(ctx context.Context, externalID string) (Medium, error) {
@@ -201,13 +204,14 @@ func (q *Queries) GetLocalMediaByExternalID(ctx context.Context, externalID stri
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
 
 const getMedia = `-- name: GetMedia :one
 
-SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at FROM media WHERE id = ?
+SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key FROM media WHERE id = ?
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id int64) (Medium, error) {
@@ -236,21 +240,24 @@ func (q *Queries) GetMedia(ctx context.Context, id int64) (Medium, error) {
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
 
-const getMediaByExtensionAndExternalID = `-- name: GetMediaByExtensionAndExternalID :one
-SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at FROM media WHERE extension_id = ? AND external_id = ?
+const getMediaBySource = `-- name: GetMediaBySource :one
+SELECT m.id, m.extension_id, m.extension_name, m.external_id, m.content_type, m.title, m.cover_path, m.cover_local_path, m.description, m.status, m.author, m.artist, m.extension_removed_at, m.added_at, m.last_viewed_at, m.details_fetched_at, m.updated_at, m.chapters_synced_at, m.cover_override, m.content_block_rank, m.metadata_search_failed_at, m.chapters_checked_at, m.sync_key FROM media m JOIN media_sources s ON s.media_id = m.id
+WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ?
 `
 
-type GetMediaByExtensionAndExternalIDParams struct {
-	ExtensionID sql.NullInt64 `json:"extension_id"`
-	ExternalID  string        `json:"external_id"`
+type GetMediaBySourceParams struct {
+	PackageName string `json:"package_name"`
+	ExternalID  string `json:"external_id"`
 }
 
-func (q *Queries) GetMediaByExtensionAndExternalID(ctx context.Context, arg GetMediaByExtensionAndExternalIDParams) (Medium, error) {
-	row := q.db.QueryRowContext(ctx, getMediaByExtensionAndExternalID, arg.ExtensionID, arg.ExternalID)
+// The title a source's entry belongs to, whether or not it is the title's active source.
+func (q *Queries) GetMediaBySource(ctx context.Context, arg GetMediaBySourceParams) (Medium, error) {
+	row := q.db.QueryRowContext(ctx, getMediaBySource, arg.PackageName, arg.ExternalID)
 	var i Medium
 	err := row.Scan(
 		&i.ID,
@@ -275,12 +282,87 @@ func (q *Queries) GetMediaByExtensionAndExternalID(ctx context.Context, arg GetM
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
+	)
+	return i, err
+}
+
+const insertSourceMedia = `-- name: InsertSourceMedia :one
+INSERT INTO media (
+    extension_id, extension_name, external_id, content_type, title, cover_path,
+    description, status, author, artist, details_fetched_at, sync_key
+) VALUES (
+    ?1, ?2, ?3, ?4,
+    ?5, ?6, ?7, ?8,
+    ?9, ?10,
+    CASE WHEN ?11 THEN CURRENT_TIMESTAMP END, ?12
+)
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
+`
+
+type InsertSourceMediaParams struct {
+	ExtensionID   sql.NullInt64  `json:"extension_id"`
+	ExtensionName string         `json:"extension_name"`
+	ExternalID    string         `json:"external_id"`
+	ContentType   string         `json:"content_type"`
+	Title         string         `json:"title"`
+	CoverPath     sql.NullString `json:"cover_path"`
+	Description   sql.NullString `json:"description"`
+	Status        sql.NullString `json:"status"`
+	Author        sql.NullString `json:"author"`
+	Artist        sql.NullString `json:"artist"`
+	WithDetails   interface{}    `json:"with_details"`
+	SyncKey       sql.NullString `json:"sync_key"`
+}
+
+// A new title, created from its first source. sync_key is set here, not afterwards: the library
+// trigger reads it when the row is inserted.
+func (q *Queries) InsertSourceMedia(ctx context.Context, arg InsertSourceMediaParams) (Medium, error) {
+	row := q.db.QueryRowContext(ctx, insertSourceMedia,
+		arg.ExtensionID,
+		arg.ExtensionName,
+		arg.ExternalID,
+		arg.ContentType,
+		arg.Title,
+		arg.CoverPath,
+		arg.Description,
+		arg.Status,
+		arg.Author,
+		arg.Artist,
+		arg.WithDetails,
+		arg.SyncKey,
+	)
+	var i Medium
+	err := row.Scan(
+		&i.ID,
+		&i.ExtensionID,
+		&i.ExtensionName,
+		&i.ExternalID,
+		&i.ContentType,
+		&i.Title,
+		&i.CoverPath,
+		&i.CoverLocalPath,
+		&i.Description,
+		&i.Status,
+		&i.Author,
+		&i.Artist,
+		&i.ExtensionRemovedAt,
+		&i.AddedAt,
+		&i.LastViewedAt,
+		&i.DetailsFetchedAt,
+		&i.UpdatedAt,
+		&i.ChaptersSyncedAt,
+		&i.CoverOverride,
+		&i.ContentBlockRank,
+		&i.MetadataSearchFailedAt,
+		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
 
 const listLibraryMediaForExport = `-- name: ListLibraryMediaForExport :many
-SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at FROM media WHERE added_at IS NOT NULL AND content_type != 'anime' ORDER BY id
+SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key FROM media WHERE added_at IS NOT NULL AND content_type != 'anime' ORDER BY id
 `
 
 func (q *Queries) ListLibraryMediaForExport(ctx context.Context) ([]Medium, error) {
@@ -315,6 +397,7 @@ func (q *Queries) ListLibraryMediaForExport(ctx context.Context) ([]Medium, erro
 			&i.ContentBlockRank,
 			&i.MetadataSearchFailedAt,
 			&i.ChaptersCheckedAt,
+			&i.SyncKey,
 		); err != nil {
 			return nil, err
 		}
@@ -330,7 +413,7 @@ func (q *Queries) ListLibraryMediaForExport(ctx context.Context) ([]Medium, erro
 }
 
 const listLocalMedia = `-- name: ListLocalMedia :many
-SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at FROM media WHERE extension_id IS NULL AND extension_name = 'Local' ORDER BY title
+SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key FROM media WHERE extension_id IS NULL AND extension_name = 'Local' ORDER BY title
 `
 
 func (q *Queries) ListLocalMedia(ctx context.Context) ([]Medium, error) {
@@ -365,6 +448,7 @@ func (q *Queries) ListLocalMedia(ctx context.Context) ([]Medium, error) {
 			&i.ContentBlockRank,
 			&i.MetadataSearchFailedAt,
 			&i.ChaptersCheckedAt,
+			&i.SyncKey,
 		); err != nil {
 			return nil, err
 		}
@@ -380,7 +464,7 @@ func (q *Queries) ListLocalMedia(ctx context.Context) ([]Medium, error) {
 }
 
 const listMediaByIDs = `-- name: ListMediaByIDs :many
-SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at FROM media WHERE id IN (/*SLICE:ids*/?)
+SELECT id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key FROM media WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error) {
@@ -425,6 +509,7 @@ func (q *Queries) ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, er
 			&i.ContentBlockRank,
 			&i.MetadataSearchFailedAt,
 			&i.ChaptersCheckedAt,
+			&i.SyncKey,
 		); err != nil {
 			return nil, err
 		}
@@ -458,7 +543,7 @@ WHERE (
     JOIN folders fx ON fx.id = mfx.folder_id
     WHERE mfx.media_id = m.id AND fx.include_in_update = 0
   )
-  AND m.extension_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id AND s.kind = 'extension' AND s.extension_id IS NOT NULL)
 ORDER BY m.title
 `
 
@@ -496,21 +581,10 @@ func (q *Queries) MarkChaptersSynced(ctx context.Context, id int64) error {
 	return err
 }
 
-const markMediaExtensionRemoved = `-- name: MarkMediaExtensionRemoved :exec
-UPDATE media
-SET extension_removed_at = CURRENT_TIMESTAMP
-WHERE extension_id = ? AND extension_removed_at IS NULL
-`
-
-func (q *Queries) MarkMediaExtensionRemoved(ctx context.Context, extensionID sql.NullInt64) error {
-	_, err := q.db.ExecContext(ctx, markMediaExtensionRemoved, extensionID)
-	return err
-}
-
 const removeMediaFromLibrary = `-- name: RemoveMediaFromLibrary :one
 
 UPDATE media SET added_at = NULL WHERE id = ?
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 func (q *Queries) RemoveMediaFromLibrary(ctx context.Context, id int64) (Medium, error) {
@@ -539,12 +613,13 @@ func (q *Queries) RemoveMediaFromLibrary(ctx context.Context, id int64) (Medium,
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
 
 const renameLocalMedia = `-- name: RenameLocalMedia :one
-UPDATE media SET title = ?, external_id = ? WHERE id = ? RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+UPDATE media SET title = ?, external_id = ? WHERE id = ? RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 type RenameLocalMediaParams struct {
@@ -579,13 +654,14 @@ func (q *Queries) RenameLocalMedia(ctx context.Context, arg RenameLocalMediaPara
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
 
 const setMediaCoverOverride = `-- name: SetMediaCoverOverride :one
 
-UPDATE media SET cover_override = ?, cover_local_path = NULL WHERE id = ? RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+UPDATE media SET cover_override = ?, cover_local_path = NULL WHERE id = ? RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 type SetMediaCoverOverrideParams struct {
@@ -619,6 +695,7 @@ func (q *Queries) SetMediaCoverOverride(ctx context.Context, arg SetMediaCoverOv
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
@@ -634,7 +711,7 @@ func (q *Queries) TouchMediaViewed(ctx context.Context, id int64) error {
 }
 
 const updateLocalMedia = `-- name: UpdateLocalMedia :one
-UPDATE media SET title = ?, cover_local_path = COALESCE(?, cover_local_path) WHERE id = ? RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+UPDATE media SET title = ?, cover_local_path = COALESCE(?, cover_local_path) WHERE id = ? RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 type UpdateLocalMediaParams struct {
@@ -669,6 +746,52 @@ func (q *Queries) UpdateLocalMedia(ctx context.Context, arg UpdateLocalMediaPara
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
+		&i.SyncKey,
+	)
+	return i, err
+}
+
+const updateMediaBare = `-- name: UpdateMediaBare :one
+UPDATE media SET
+    title = COALESCE(NULLIF(?1, ''), title),
+    cover_path = COALESCE(?2, cover_path)
+WHERE id = ?3
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
+`
+
+type UpdateMediaBareParams struct {
+	Title     interface{}    `json:"title"`
+	CoverPath sql.NullString `json:"cover_path"`
+	ID        int64          `json:"id"`
+}
+
+func (q *Queries) UpdateMediaBare(ctx context.Context, arg UpdateMediaBareParams) (Medium, error) {
+	row := q.db.QueryRowContext(ctx, updateMediaBare, arg.Title, arg.CoverPath, arg.ID)
+	var i Medium
+	err := row.Scan(
+		&i.ID,
+		&i.ExtensionID,
+		&i.ExtensionName,
+		&i.ExternalID,
+		&i.ContentType,
+		&i.Title,
+		&i.CoverPath,
+		&i.CoverLocalPath,
+		&i.Description,
+		&i.Status,
+		&i.Author,
+		&i.Artist,
+		&i.ExtensionRemovedAt,
+		&i.AddedAt,
+		&i.LastViewedAt,
+		&i.DetailsFetchedAt,
+		&i.UpdatedAt,
+		&i.ChaptersSyncedAt,
+		&i.CoverOverride,
+		&i.ContentBlockRank,
+		&i.MetadataSearchFailedAt,
+		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }
@@ -687,12 +810,74 @@ func (q *Queries) UpdateMediaCoverLocalPath(ctx context.Context, arg UpdateMedia
 	return err
 }
 
+const updateMediaDetails = `-- name: UpdateMediaDetails :one
+UPDATE media SET
+    title       = COALESCE(NULLIF(?1, ''),       title),
+    cover_path  = COALESCE(NULLIF(?2, ''),  cover_path),
+    description = COALESCE(NULLIF(?3, ''), description),
+    status      = COALESCE(NULLIF(?4, ''),      status),
+    author      = COALESCE(NULLIF(?5, ''),      author),
+    artist      = COALESCE(NULLIF(?6, ''),      artist),
+    details_fetched_at = CURRENT_TIMESTAMP
+WHERE id = ?7
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
+`
+
+type UpdateMediaDetailsParams struct {
+	Title       interface{} `json:"title"`
+	CoverPath   interface{} `json:"cover_path"`
+	Description interface{} `json:"description"`
+	Status      interface{} `json:"status"`
+	Author      interface{} `json:"author"`
+	Artist      interface{} `json:"artist"`
+	ID          int64       `json:"id"`
+}
+
+func (q *Queries) UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetailsParams) (Medium, error) {
+	row := q.db.QueryRowContext(ctx, updateMediaDetails,
+		arg.Title,
+		arg.CoverPath,
+		arg.Description,
+		arg.Status,
+		arg.Author,
+		arg.Artist,
+		arg.ID,
+	)
+	var i Medium
+	err := row.Scan(
+		&i.ID,
+		&i.ExtensionID,
+		&i.ExtensionName,
+		&i.ExternalID,
+		&i.ContentType,
+		&i.Title,
+		&i.CoverPath,
+		&i.CoverLocalPath,
+		&i.Description,
+		&i.Status,
+		&i.Author,
+		&i.Artist,
+		&i.ExtensionRemovedAt,
+		&i.AddedAt,
+		&i.LastViewedAt,
+		&i.DetailsFetchedAt,
+		&i.UpdatedAt,
+		&i.ChaptersSyncedAt,
+		&i.CoverOverride,
+		&i.ContentBlockRank,
+		&i.MetadataSearchFailedAt,
+		&i.ChaptersCheckedAt,
+		&i.SyncKey,
+	)
+	return i, err
+}
+
 const updateSourcelessMedia = `-- name: UpdateSourcelessMedia :one
 UPDATE media SET
     title = ?,
     cover_path = COALESCE(?3, cover_path)
 WHERE id = ?
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
+RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
 `
 
 type UpdateSourcelessMediaParams struct {
@@ -727,136 +912,7 @@ func (q *Queries) UpdateSourcelessMedia(ctx context.Context, arg UpdateSourceles
 		&i.ContentBlockRank,
 		&i.MetadataSearchFailedAt,
 		&i.ChaptersCheckedAt,
-	)
-	return i, err
-}
-
-const upsertMediaBare = `-- name: UpsertMediaBare :one
-
-INSERT INTO media (
-    extension_id, extension_name, external_id, content_type, title, cover_path
-) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(extension_id, external_id) DO UPDATE SET
-    title = excluded.title,
-    extension_name = excluded.extension_name,
-    cover_path = COALESCE(excluded.cover_path, media.cover_path)
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
-`
-
-type UpsertMediaBareParams struct {
-	ExtensionID   sql.NullInt64  `json:"extension_id"`
-	ExtensionName string         `json:"extension_name"`
-	ExternalID    string         `json:"external_id"`
-	ContentType   string         `json:"content_type"`
-	Title         string         `json:"title"`
-	CoverPath     sql.NullString `json:"cover_path"`
-}
-
-func (q *Queries) UpsertMediaBare(ctx context.Context, arg UpsertMediaBareParams) (Medium, error) {
-	row := q.db.QueryRowContext(ctx, upsertMediaBare,
-		arg.ExtensionID,
-		arg.ExtensionName,
-		arg.ExternalID,
-		arg.ContentType,
-		arg.Title,
-		arg.CoverPath,
-	)
-	var i Medium
-	err := row.Scan(
-		&i.ID,
-		&i.ExtensionID,
-		&i.ExtensionName,
-		&i.ExternalID,
-		&i.ContentType,
-		&i.Title,
-		&i.CoverPath,
-		&i.CoverLocalPath,
-		&i.Description,
-		&i.Status,
-		&i.Author,
-		&i.Artist,
-		&i.ExtensionRemovedAt,
-		&i.AddedAt,
-		&i.LastViewedAt,
-		&i.DetailsFetchedAt,
-		&i.UpdatedAt,
-		&i.ChaptersSyncedAt,
-		&i.CoverOverride,
-		&i.ContentBlockRank,
-		&i.MetadataSearchFailedAt,
-		&i.ChaptersCheckedAt,
-	)
-	return i, err
-}
-
-const upsertMediaDetails = `-- name: UpsertMediaDetails :one
-
-INSERT INTO media (
-    extension_id, extension_name, external_id, content_type, title, cover_path,
-    description, status, author, artist, details_fetched_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-
-ON CONFLICT(extension_id, external_id) DO UPDATE SET
-    title       = COALESCE(NULLIF(excluded.title, ''),       media.title),
-    cover_path  = COALESCE(NULLIF(excluded.cover_path, ''),  media.cover_path),
-    description = COALESCE(NULLIF(excluded.description, ''),  media.description),
-    status      = COALESCE(NULLIF(excluded.status, ''),      media.status),
-    author      = COALESCE(NULLIF(excluded.author, ''),      media.author),
-    artist      = COALESCE(NULLIF(excluded.artist, ''),      media.artist),
-    details_fetched_at = CURRENT_TIMESTAMP
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at
-`
-
-type UpsertMediaDetailsParams struct {
-	ExtensionID   sql.NullInt64  `json:"extension_id"`
-	ExtensionName string         `json:"extension_name"`
-	ExternalID    string         `json:"external_id"`
-	ContentType   string         `json:"content_type"`
-	Title         string         `json:"title"`
-	CoverPath     sql.NullString `json:"cover_path"`
-	Description   sql.NullString `json:"description"`
-	Status        sql.NullString `json:"status"`
-	Author        sql.NullString `json:"author"`
-	Artist        sql.NullString `json:"artist"`
-}
-
-func (q *Queries) UpsertMediaDetails(ctx context.Context, arg UpsertMediaDetailsParams) (Medium, error) {
-	row := q.db.QueryRowContext(ctx, upsertMediaDetails,
-		arg.ExtensionID,
-		arg.ExtensionName,
-		arg.ExternalID,
-		arg.ContentType,
-		arg.Title,
-		arg.CoverPath,
-		arg.Description,
-		arg.Status,
-		arg.Author,
-		arg.Artist,
-	)
-	var i Medium
-	err := row.Scan(
-		&i.ID,
-		&i.ExtensionID,
-		&i.ExtensionName,
-		&i.ExternalID,
-		&i.ContentType,
-		&i.Title,
-		&i.CoverPath,
-		&i.CoverLocalPath,
-		&i.Description,
-		&i.Status,
-		&i.Author,
-		&i.Artist,
-		&i.ExtensionRemovedAt,
-		&i.AddedAt,
-		&i.LastViewedAt,
-		&i.DetailsFetchedAt,
-		&i.UpdatedAt,
-		&i.ChaptersSyncedAt,
-		&i.CoverOverride,
-		&i.ContentBlockRank,
-		&i.MetadataSearchFailedAt,
-		&i.ChaptersCheckedAt,
+		&i.SyncKey,
 	)
 	return i, err
 }

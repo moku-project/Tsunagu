@@ -34,6 +34,7 @@ import (
 	"tsunagu/backend/internal/sandbox"
 	"tsunagu/backend/internal/streamresolve"
 	"tsunagu/backend/internal/sync"
+	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/tracker"
 )
 
@@ -298,7 +299,10 @@ func Start(opts Options) (*Server, error) {
 		}
 		return d
 	}
+	// One record of which source serves each chapter, shared by reading, the API and downloads.
+	serving := titles.NewServing(q)
 	downloadMgr := download.New(q, supervised, absMediaDir, resolveDownloadsDir(), store.Config().MangaDownloadFormat)
+	downloadMgr.SetServing(serving)
 	downloadMgr.SetDB(conn)
 	if opts.VideoEngine != nil {
 		downloadMgr.SetVideoEngine(opts.VideoEngine)
@@ -366,7 +370,7 @@ func Start(opts Options) (*Server, error) {
 
 	mux := http.NewServeMux()
 
-	mux.Handle("/content/", &rest.ContentHandler{Q: q, Sc: supervised, Sr: streamResolver})
+	mux.Handle("/content/", &rest.ContentHandler{Q: q, Sc: supervised, Sr: streamResolver, Serving: serving})
 	mux.Handle("/proxy/cover/", &rest.CoverProxyHandler{Q: q, CoverCacheDir: filepath.Join(absMediaDir, "covers"), Sc: supervised})
 	remoteImg := &rest.RemoteCoverProxyHandler{CoverCacheDir: filepath.Join(absMediaDir, "covers", "remote")}
 	mux.Handle("/proxy/cover/remote/", remoteImg)
@@ -414,7 +418,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/", webUI)
 	registerGraphQL(mux, &graph.Resolver{
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,
-		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI,
+		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Sv: serving,
 		MediaDir: absMediaDir, Name: Name, Version: opts.Version, BuildTime: opts.BuildTime,
 	})
 

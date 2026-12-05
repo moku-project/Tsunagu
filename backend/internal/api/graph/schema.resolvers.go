@@ -25,6 +25,7 @@ import (
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	syncpkg "tsunagu/backend/internal/sync"
+	"tsunagu/backend/internal/titles"
 )
 
 func (r *chapterResolver) ReadingProgress(ctx context.Context, obj *model.Chapter) (*model.ReadingProgress, error) {
@@ -84,18 +85,18 @@ func (r *chapterResolver) Pages(ctx context.Context, obj *model.Chapter) ([]stri
 		return contentPageURLs(obj.MediaID, obj.ID, int(n)), nil
 	}
 
-	dctx, err := r.Q.GetChapterDownloadContext(ctx, chID)
-	if err != nil {
+	if ct, err := r.Q.GetChapterContentType(ctx, chID); err != nil {
 		return nil, err
-	}
-	if dctx.ContentType != "manga" {
+	} else if ct != "manga" {
 		return nil, nil
 	}
 	client, err := r.Sc.Ensure(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox unavailable: %w", err)
 	}
-	urls, err := client.GetPageURLs(ctx, dctx.ExtensionPackageName, dctx.SourceEntryID, dctx.SourceChapterID)
+	urls, _, err := titles.Try(ctx, r.serving(), chID, func(f titles.Fetch) ([]string, error) {
+		return client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("fetching page list: %w", err)
 	}
@@ -132,15 +133,16 @@ func (r *chapterResolver) VideoStream(ctx context.Context, obj *model.Chapter) (
 	if err != nil {
 		return nil, err
 	}
-	dctx, err := r.Q.GetChapterDownloadContext(ctx, chID)
-	if err != nil || dctx.ContentType != "anime" {
+	if ct, err := r.Q.GetChapterContentType(ctx, chID); err != nil || ct != "anime" {
 		return nil, nil
 	}
 
 	if row, err := r.Q.GetAnimeEpisodeStream(ctx, chID); err == nil && row.LocalPath.Valid && row.LocalPath.String != "" {
 		return toVideoStream(&sandboxv1.StreamInfo{}, obj.MediaID, obj.ID), nil
 	}
-	info, err := r.Sr.Resolve(ctx, dctx.ExtensionPackageName, dctx.SourceEntryID, dctx.SourceChapterID)
+	info, _, err := titles.Try(ctx, r.serving(), chID, func(f titles.Fetch) (*sandboxv1.StreamInfo, error) {
+		return r.Sr.Resolve(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+	})
 	if err != nil {
 		return nil, nil
 	}
@@ -1859,12 +1861,28 @@ func (r *queryResolver) Chapter(ctx context.Context, id string) (*model.Chapter,
 	return toChapter(ch), nil
 }
 
-func (r *queryResolver) Chapters(ctx context.Context, mediaID string) ([]*model.Chapter, error) {
+func (r *queryResolver) Chapters(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.Chapter, error) {
 	mid, err := parseID(mediaID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.Q.ListChaptersByMedia(ctx, mid)
+	var rows []sqlcgen.Chapter
+	if extensionID != nil && externalID != nil {
+		ext, err := r.resolveExtension(ctx, *extensionID)
+		if err != nil {
+			return nil, err
+		}
+		src, err := r.Q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: ext.PackageName, ExternalID: *externalID})
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && src.MediaID != mid) {
+			return []*model.Chapter{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		rows, err = r.Q.ListChaptersBySource(ctx, src.ID)
+	} else {
+		rows, err = r.Q.ListChaptersByMedia(ctx, mid)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1895,13 +1913,29 @@ func (r *queryResolver) ResolveMedia(ctx context.Context, extensionID string, ex
 	return toMedia(m, r.MediaDir), nil
 }
 
-func (r *queryResolver) ReadingProgress(ctx context.Context, mediaID string) ([]*model.ReadingProgress, error) {
+func (r *queryResolver) ReadingProgress(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.ReadingProgress, error) {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return nil, err
 	}
-	list, err := r.Sy.ListReadingProgress(ctx, id)
-	if err != nil {
+	var list []sqlcgen.ReadingProgress
+	if extensionID != nil && externalID != nil {
+		ext, err := r.resolveExtension(ctx, *extensionID)
+		if err != nil {
+			return nil, err
+		}
+		src, err := r.Q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: ext.PackageName, ExternalID: *externalID})
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && src.MediaID != id) {
+			return []*model.ReadingProgress{}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		list, err = r.Q.ListReadingProgressBySource(ctx, src.ID)
+		if err != nil {
+			return nil, err
+		}
+	} else if list, err = r.Q.ListReadingProgressByMedia(ctx, id); err != nil {
 		return nil, err
 	}
 	out := make([]*model.ReadingProgress, 0, len(list))

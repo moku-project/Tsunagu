@@ -40,7 +40,7 @@ func TestRelocateMigrates(t *testing.T) {
 	defer conn.Close()
 	if _, err := conn.Exec(`
 		INSERT INTO media (id, external_id, content_type, title) VALUES (1, 'ext:a', 'manga', 'TitleA');
-		INSERT INTO chapters (id, media_id, external_id) VALUES (10, 1, 'ch1'), (11, 1, 'local-ch1');
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (10, 1, 1, 'ch1'), (11, 1, 1, 'local-ch1');
 		INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES
 			(10, 1, ?), (10, 2, ?), (11, 1, ?);
 	`, dlA, dlB, localFile); err != nil {
@@ -162,7 +162,7 @@ func TestRelocateHoldsTheQueue(t *testing.T) {
 	defer conn.Close()
 	mustExec(t, conn, `
 		INSERT INTO media (id, external_id, content_type, title) VALUES (1, 'ext:a', 'manga', 'TitleA');
-		INSERT INTO chapters (id, media_id, external_id) VALUES (10, 1, 'ch1'), (11, 1, 'ch2');
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (10, 1, 1, 'ch1'), (11, 1, 1, 'ch2');
 		INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (10, 1, ?);
 		INSERT INTO downloads (id, chapter_id, status, position) VALUES (1, 11, 'downloading', 1);
 	`, page)

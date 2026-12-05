@@ -31,7 +31,8 @@ func (r *fakeResolver) Resolve(ctx context.Context, pkg, ext string) error {
 	}
 	if exists {
 		for c := 0; c < testChapters; c++ {
-			r.n.exec(`INSERT OR IGNORE INTO chapters (media_id, external_id, number) VALUES (`+mediaID+`, ?, ?)`, ext, chapterExt(c), c+1)
+			r.n.exec(`INSERT OR IGNORE INTO chapters (media_id, source_id, external_id, number)
+				SELECT media_id, id, ?, ? FROM media_sources WHERE external_id = ?`, chapterExt(c), c+1, ext)
 		}
 		return nil
 	}
@@ -111,7 +112,8 @@ func TestProjectPendingSkipsWhenNothingNewArrived(t *testing.T) {
 func TestResolverFetchesOnlyMissingLibraryTitles(t *testing.T) {
 	a := newNode(t, "a", nil)
 	b := newNode(t, "b", []int{0, 1})
-	b.exec(`INSERT INTO media (extension_id, external_id, content_type, title) VALUES (1, ?, 'manga', 'Title 3')`, mediaExt(3))
+	b.exec(`INSERT INTO media (extension_id, external_id, content_type, title, sync_key) VALUES (1, ?, 'manga', 'Title 3', ?)`, mediaExt(3), mediaKey(3))
+	b.exec(`INSERT INTO media_sources (media_id, extension_id, package_name, external_id) SELECT id, 1, 'example.source', external_id FROM media WHERE external_id = ?`, mediaExt(3))
 	a.setInLibrary(4, true) // b lacks the title
 	a.setRead(4, 2, true)
 	a.setInLibrary(3, true) // b has the title but not its chapters

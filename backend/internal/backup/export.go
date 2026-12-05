@@ -130,13 +130,21 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 			sourceID = extByID[m.ExtensionID.Int64].SourceID
 		}
 
-		chapters, err := q.ListChaptersByMedia(ctx, m.ID)
+		// A Mihon entry has one source, so it carries the active source's chapters. Reading state on
+		// chapters other sources list is mirrored onto the active source's copies, so none is lost.
+		chapters, err := activeSourceChapters(ctx, q, m.ID)
 		if err != nil {
 			return nil, err
 		}
-		progress, err := q.ListReadingProgressByMedia(ctx, m.ID)
-		if err != nil {
-			return nil, err
+		chapterIDs := make([]int64, len(chapters))
+		for i, c := range chapters {
+			chapterIDs[i] = c.ID
+		}
+		var progress []sqlcgen.ReadingProgress
+		if len(chapterIDs) > 0 {
+			if progress, err = q.ListReadingProgressByChapterIDs(ctx, chapterIDs); err != nil {
+				return nil, err
+			}
 		}
 		progressByChapter := make(map[int64]sqlcgen.ReadingProgress, len(progress))
 		for _, p := range progress {
@@ -229,4 +237,12 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 		Categories: categories,
 		Sources:    sources,
 	}, nil
+}
+
+func activeSourceChapters(ctx context.Context, q *sqlcgen.Queries, mediaID int64) ([]sqlcgen.Chapter, error) {
+	sources, err := q.ListMediaSources(ctx, mediaID)
+	if err != nil || len(sources) == 0 {
+		return nil, err
+	}
+	return q.ListChaptersBySource(ctx, sources[0].ID)
 }
