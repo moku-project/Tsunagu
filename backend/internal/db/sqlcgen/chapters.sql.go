@@ -1174,6 +1174,39 @@ func (q *Queries) ListRecentChapters(ctx context.Context, arg ListRecentChapters
 	return items, nil
 }
 
+const listSourceMangaPagePaths = `-- name: ListSourceMangaPagePaths :many
+SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
+JOIN chapters c ON c.id = mp.chapter_id
+JOIN media m ON m.id = c.media_id
+WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
+  AND m.external_id NOT LIKE 'local:%'
+`
+
+// Page rows of titles from a source. Local-source rows point straight at the
+// user's own library files, so they're left out.
+func (q *Queries) ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error) {
+	rows, err := q.db.QueryContext(ctx, listSourceMangaPagePaths)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MangaPage{}
+	for rows.Next() {
+		var i MangaPage
+		if err := rows.Scan(&i.ChapterID, &i.PageNumber, &i.LocalPath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveChapterBookmark = `-- name: MoveChapterBookmark :exec
 UPDATE chapters SET bookmarked = TRUE
 WHERE chapters.id = ?1
@@ -1476,37 +1509,4 @@ type UpsertNovelChapterContentParams struct {
 func (q *Queries) UpsertNovelChapterContent(ctx context.Context, arg UpsertNovelChapterContentParams) error {
 	_, err := q.db.ExecContext(ctx, upsertNovelChapterContent, arg.ChapterID, arg.LocalPath)
 	return err
-}
-
-const listSourceMangaPagePaths = `-- name: ListSourceMangaPagePaths :many
-SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
-JOIN chapters c ON c.id = mp.chapter_id
-JOIN media m ON m.id = c.media_id
-WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
-  AND m.external_id NOT LIKE 'local:%'
-`
-
-// Page rows of titles from a source. Local-source rows point straight at the
-// user's own library files, so they're left out.
-func (q *Queries) ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error) {
-	rows, err := q.db.QueryContext(ctx, listSourceMangaPagePaths)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MangaPage{}
-	for rows.Next() {
-		var i MangaPage
-		if err := rows.Scan(&i.ChapterID, &i.PageNumber, &i.LocalPath); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

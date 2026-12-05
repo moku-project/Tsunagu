@@ -65,6 +65,8 @@ type Querier interface {
 	DeleteTrackerLink(ctx context.Context, id int64) error
 	DeleteUserContentFilterRules(ctx context.Context) error
 	// No row when the chapter is already queued, downloading, or downloaded.
+	// Files on record, whatever the download history says: a new download would
+	// replace (and, failing, used to delete) the copy already there.
 	EnqueueDownload(ctx context.Context, chapterID int64) (Download, error)
 	FailDownload(ctx context.Context, arg FailDownloadParams) error
 	GapFillMediaMetadata(ctx context.Context, arg GapFillMediaMetadataParams) (Medium, error)

@@ -193,8 +193,6 @@ WHERE NOT EXISTS (
     SELECT 1 FROM downloads d
     WHERE d.chapter_id = ?1 AND d.status IN ('queued', 'downloading')
 )
--- Files on record, whatever the download history says: a new download would
--- replace (and, failing, used to delete) the copy already there.
 AND NOT EXISTS (SELECT 1 FROM manga_pages mp WHERE mp.chapter_id = ?1 AND mp.local_path IS NOT NULL AND mp.local_path != '')
 AND NOT EXISTS (SELECT 1 FROM novel_chapter_content nc WHERE nc.chapter_id = ?1 AND nc.local_path IS NOT NULL AND nc.local_path != '')
 AND NOT EXISTS (SELECT 1 FROM anime_episode_streams a WHERE a.chapter_id = ?1 AND a.local_path IS NOT NULL AND a.local_path != '')
@@ -202,6 +200,8 @@ RETURNING id, chapter_id, status, progress, downloaded_bytes, bytes_per_sec, pos
 `
 
 // No row when the chapter is already queued, downloading, or downloaded.
+// Files on record, whatever the download history says: a new download would
+// replace (and, failing, used to delete) the copy already there.
 func (q *Queries) EnqueueDownload(ctx context.Context, chapterID int64) (Download, error) {
 	row := q.db.QueryRowContext(ctx, enqueueDownload, chapterID)
 	var i Download
