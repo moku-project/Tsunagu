@@ -9,6 +9,11 @@ import (
 	"time"
 )
 
+type ActiveSource struct {
+	MediaID  int64 `json:"media_id"`
+	SourceID int64 `json:"source_id"`
+}
+
 type AnimeEpisodeStream struct {
 	ChapterID int64          `json:"chapter_id"`
 	StreamUrl sql.NullString `json:"stream_url"`
@@ -39,6 +44,7 @@ type AutomationSetting struct {
 type Chapter struct {
 	ID          int64           `json:"id"`
 	MediaID     int64           `json:"media_id"`
+	SourceID    int64           `json:"source_id"`
 	ExternalID  string          `json:"external_id"`
 	Title       sql.NullString  `json:"title"`
 	Number      sql.NullFloat64 `json:"number"`
@@ -145,6 +151,31 @@ type MediaGenre struct {
 	GenreID int64 `json:"genre_id"`
 }
 
+type MediaSource struct {
+	ID                 int64          `json:"id"`
+	MediaID            int64          `json:"media_id"`
+	Kind               string         `json:"kind"`
+	ExtensionID        sql.NullInt64  `json:"extension_id"`
+	ExtensionName      string         `json:"extension_name"`
+	PackageName        string         `json:"package_name"`
+	ExternalID         string         `json:"external_id"`
+	Title              string         `json:"title"`
+	CoverUrl           sql.NullString `json:"cover_url"`
+	Description        sql.NullString `json:"description"`
+	Status             sql.NullString `json:"status"`
+	Author             sql.NullString `json:"author"`
+	Artist             sql.NullString `json:"artist"`
+	Priority           int64          `json:"priority"`
+	AddedAt            time.Time      `json:"added_at"`
+	ChaptersSyncedAt   sql.NullTime   `json:"chapters_synced_at"`
+	ExtensionRemovedAt sql.NullTime   `json:"extension_removed_at"`
+}
+
+type MediaSyncAlias struct {
+	Key     string `json:"key"`
+	MediaID int64  `json:"media_id"`
+}
+
 type MediaTag struct {
 	MediaID int64 `json:"media_id"`
 	TagID   int64 `json:"tag_id"`
@@ -174,6 +205,7 @@ type Medium struct {
 	ContentBlockRank       sql.NullInt64  `json:"content_block_rank"`
 	MetadataSearchFailedAt sql.NullTime   `json:"metadata_search_failed_at"`
 	ChaptersCheckedAt      sql.NullTime   `json:"chapters_checked_at"`
+	SyncKey                sql.NullString `json:"sync_key"`
 }
 
 type MetadataLink struct {
@@ -261,8 +293,8 @@ type SyncDirty struct {
 }
 
 type SyncMediaKey struct {
-	MediaID int64       `json:"media_id"`
-	Key     interface{} `json:"key"`
+	MediaID int64          `json:"media_id"`
+	Key     sql.NullString `json:"key"`
 }
 
 type SyncMetum struct {

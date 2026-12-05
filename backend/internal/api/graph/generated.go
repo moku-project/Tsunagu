@@ -104,6 +104,7 @@ type ComplexityRoot struct {
 		Pages           func(childComplexity int) int
 		ReadingProgress func(childComplexity int) int
 		Scanlator       func(childComplexity int) int
+		SourceID        func(childComplexity int) int
 		SourceOrder     func(childComplexity int) int
 		Title           func(childComplexity int) int
 		UploadedAt      func(childComplexity int) int
@@ -273,6 +274,7 @@ type ComplexityRoot struct {
 		ResumePoint        func(childComplexity int) int
 		Source             func(childComplexity int) int
 		SourceName         func(childComplexity int) int
+		Sources            func(childComplexity int) int
 		Status             func(childComplexity int) int
 		Tags               func(childComplexity int) int
 		ThumbnailURL       func(childComplexity int) int
@@ -297,6 +299,28 @@ type ComplexityRoot struct {
 		HasMore func(childComplexity int) int
 		Items   func(childComplexity int) int
 		Total   func(childComplexity int) int
+	}
+
+	MediaSource struct {
+		Active             func(childComplexity int) int
+		AddedAt            func(childComplexity int) int
+		Artist             func(childComplexity int) int
+		Author             func(childComplexity int) int
+		Available          func(childComplexity int) int
+		ChapterCount       func(childComplexity int) int
+		ChaptersSyncedAt   func(childComplexity int) int
+		CoverURL           func(childComplexity int) int
+		Description        func(childComplexity int) int
+		ExtensionID        func(childComplexity int) int
+		ExtensionName      func(childComplexity int) int
+		ExtensionRemovedAt func(childComplexity int) int
+		ExternalID         func(childComplexity int) int
+		ID                 func(childComplexity int) int
+		Kind               func(childComplexity int) int
+		PackageName        func(childComplexity int) int
+		Priority           func(childComplexity int) int
+		Status             func(childComplexity int) int
+		Title              func(childComplexity int) int
 	}
 
 	MetadataCandidate struct {
@@ -357,6 +381,7 @@ type ComplexityRoot struct {
 
 	Mutation struct {
 		AddContentFilterRule       func(childComplexity int, category string, field model.FilterField, keyword string, minWeight *int32, blockLevel model.ContentBlockLevel) int
+		AddMediaSource             func(childComplexity int, mediaID string, extensionID string, externalID string, makeActive *bool) int
 		AddMediaToFolder           func(childComplexity int, mediaID string, folderID string) int
 		AddRepository              func(childComplexity int, indexURL string, name *string) int
 		ApplyMetadataMatch         func(childComplexity int, mediaID string, providerID string, provider *string) int
@@ -388,6 +413,7 @@ type ComplexityRoot struct {
 		InstallSyncExtension       func(childComplexity int, packageName string) int
 		MarkChapterRead            func(childComplexity int, mediaID string, chapterID string) int
 		MarkChaptersRead           func(childComplexity int, mediaID string, chapterIds []string, read bool) int
+		MergeMedia                 func(childComplexity int, intoMediaID string, fromMediaID string) int
 		MigrateMangaDownloadFormat func(childComplexity int, target string) int
 		MigrateMedia               func(childComplexity int, fromMediaID string, toExtensionID string, toExternalID string) int
 		PreviewSyncPeer            func(childComplexity int, address string, code string, addresses []string) int
@@ -402,12 +428,14 @@ type ComplexityRoot struct {
 		RelocateLocalSource        func(childComplexity int, newPath string, migrate bool) int
 		RemoveContentFilterRule    func(childComplexity int, id string) int
 		RemoveMediaFromFolder      func(childComplexity int, mediaID string, folderID string) int
+		RemoveMediaSource          func(childComplexity int, sourceID string) int
 		RemoveSyncPeer             func(childComplexity int, node string) int
 		RenameFolder               func(childComplexity int, folderID string, name string) int
 		RenameLocalSeries          func(childComplexity int, mediaID string, newTitle string) int
 		RenameRepository           func(childComplexity int, repositoryID string, name string) int
 		ReorderDownload            func(childComplexity int, mediaID string, chapterID string, position int32) int
 		ReorderFolder              func(childComplexity int, folderID string, sortOrder int32) int
+		ReorderMediaSources        func(childComplexity int, mediaID string, sourceIds []string) int
 		RescanLocalMedia           func(childComplexity int) int
 		ResetContentFilterRules    func(childComplexity int) int
 		ResetMediaAutomation       func(childComplexity int, mediaID *string) int
@@ -415,6 +443,7 @@ type ComplexityRoot struct {
 		RestoreDatabaseBackup      func(childComplexity int, name string) int
 		ResyncTrack                func(childComplexity int, linkID string) int
 		RetryDownload              func(childComplexity int, mediaID string, chapterID string) int
+		SetActiveMediaSource       func(childComplexity int, sourceID string) int
 		SetChaptersBookmarked      func(childComplexity int, mediaID string, chapterIds []string, bookmarked bool) int
 		SetFolderContentTypes      func(childComplexity int, folderID string, contentTypes []model.ContentType) int
 		SetInLibrary               func(childComplexity int, mediaID string, inLibrary bool) int
@@ -423,6 +452,7 @@ type ComplexityRoot struct {
 		SetPassword                func(childComplexity int, newPassword string) int
 		SetSourcePreference        func(childComplexity int, extensionID string, key string, value string) int
 		SetSyncDeviceName          func(childComplexity int, name string) int
+		SplitMediaSource           func(childComplexity int, sourceID string) int
 		StartDownloader            func(childComplexity int) int
 		StartDownloadsMove         func(childComplexity int, newPath string, migrate bool) int
 		StartLibraryUpdate         func(childComplexity int, folderID *string, trigger *model.LibraryUpdateTrigger) int
@@ -454,7 +484,7 @@ type ComplexityRoot struct {
 		AvailableExtensions      func(childComplexity int, repositoryID string) int
 		Chapter                  func(childComplexity int, id string) int
 		ChapterUpdates           func(childComplexity int, since *time.Time, limit *int32) int
-		Chapters                 func(childComplexity int, mediaID string) int
+		Chapters                 func(childComplexity int, mediaID string, extensionID *string, externalID *string) int
 		CloudflareSolver         func(childComplexity int) int
 		ContentFilterRules       func(childComplexity int) int
 		DatabaseBackups          func(childComplexity int) int
@@ -479,7 +509,7 @@ type ComplexityRoot struct {
 		MediaInFolder            func(childComplexity int, folderID string) int
 		MigrationJob             func(childComplexity int) int
 		PopularManga             func(childComplexity int, extensionID string, page *int32) int
-		ReadingProgress          func(childComplexity int, mediaID string) int
+		ReadingProgress          func(childComplexity int, mediaID string, extensionID *string, externalID *string) int
 		ReadingSessions          func(childComplexity int, limit *int32, before *time.Time, mediaID *string) int
 		ReadingStats             func(childComplexity int, timeZone *string) int
 		RecentChapters           func(childComplexity int, since *time.Time, limit *int32) int
@@ -862,6 +892,7 @@ type MediaResolver interface {
 	Source(ctx context.Context, obj *model.Media) (*model.Extension, error)
 	DownloadFolderPath(ctx context.Context, obj *model.Media) (*string, error)
 	ResumePoint(ctx context.Context, obj *model.Media) (*model.ResumePoint, error)
+	Sources(ctx context.Context, obj *model.Media) ([]*model.MediaSource, error)
 }
 type MetadataMatchResolver interface {
 	MalID(ctx context.Context, obj *model.MetadataMatch) (*int32, error)
@@ -949,6 +980,12 @@ type MutationResolver interface {
 	CancelMigration(ctx context.Context) (*model.MigrationJob, error)
 	StartDownloadsMove(ctx context.Context, newPath string, migrate bool) (*model.DownloadsMoveJob, error)
 	RestoreDatabaseBackup(ctx context.Context, name string) (bool, error)
+	AddMediaSource(ctx context.Context, mediaID string, extensionID string, externalID string, makeActive *bool) (*model.Media, error)
+	SetActiveMediaSource(ctx context.Context, sourceID string) (*model.Media, error)
+	ReorderMediaSources(ctx context.Context, mediaID string, sourceIds []string) (*model.Media, error)
+	RemoveMediaSource(ctx context.Context, sourceID string) (*model.Media, error)
+	SplitMediaSource(ctx context.Context, sourceID string) (*model.Media, error)
+	MergeMedia(ctx context.Context, intoMediaID string, fromMediaID string) (*model.Media, error)
 	CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error)
 	PreviewSyncPeer(ctx context.Context, address string, code string, addresses []string) (*model.SyncPairPreview, error)
 	ConnectSyncPeer(ctx context.Context, address string, code string, node string, addresses []string) (*model.SyncPeer, error)
@@ -979,9 +1016,9 @@ type QueryResolver interface {
 	Library(ctx context.Context, filter *model.LibraryFilter, sort *model.LibrarySortInput, limit *int32, offset *int32) (*model.MediaPage, error)
 	Media(ctx context.Context, id string) (*model.Media, error)
 	Chapter(ctx context.Context, id string) (*model.Chapter, error)
-	Chapters(ctx context.Context, mediaID string) ([]*model.Chapter, error)
+	Chapters(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.Chapter, error)
 	ResolveMedia(ctx context.Context, extensionID string, externalID string, syncChapters *bool) (*model.Media, error)
-	ReadingProgress(ctx context.Context, mediaID string) ([]*model.ReadingProgress, error)
+	ReadingProgress(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.ReadingProgress, error)
 	Search(ctx context.Context, extensionID string, query string, page *int32, filters []*model.FilterInput) (*model.SearchResponse, error)
 	FilterOptions(ctx context.Context, extensionID string) ([]model.FilterNode, error)
 	SourcePreferences(ctx context.Context, extensionID string) ([]*model.SourcePreference, error)
@@ -1292,6 +1329,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Chapter.Scanlator(childComplexity), true
+	case "Chapter.sourceId":
+		if e.ComplexityRoot.Chapter.SourceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Chapter.SourceID(childComplexity), true
 	case "Chapter.sourceOrder":
 		if e.ComplexityRoot.Chapter.SourceOrder == nil {
 			break
@@ -2068,6 +2111,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Media.SourceName(childComplexity), true
+	case "Media.sources":
+		if e.ComplexityRoot.Media.Sources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Media.Sources(childComplexity), true
 	case "Media.status":
 		if e.ComplexityRoot.Media.Status == nil {
 			break
@@ -2178,6 +2227,121 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MediaPage.Total(childComplexity), true
+
+	case "MediaSource.active":
+		if e.ComplexityRoot.MediaSource.Active == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Active(childComplexity), true
+	case "MediaSource.addedAt":
+		if e.ComplexityRoot.MediaSource.AddedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.AddedAt(childComplexity), true
+	case "MediaSource.artist":
+		if e.ComplexityRoot.MediaSource.Artist == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Artist(childComplexity), true
+	case "MediaSource.author":
+		if e.ComplexityRoot.MediaSource.Author == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Author(childComplexity), true
+	case "MediaSource.available":
+		if e.ComplexityRoot.MediaSource.Available == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Available(childComplexity), true
+	case "MediaSource.chapterCount":
+		if e.ComplexityRoot.MediaSource.ChapterCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ChapterCount(childComplexity), true
+	case "MediaSource.chaptersSyncedAt":
+		if e.ComplexityRoot.MediaSource.ChaptersSyncedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ChaptersSyncedAt(childComplexity), true
+	case "MediaSource.coverUrl":
+		if e.ComplexityRoot.MediaSource.CoverURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.CoverURL(childComplexity), true
+	case "MediaSource.description":
+		if e.ComplexityRoot.MediaSource.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Description(childComplexity), true
+	case "MediaSource.extensionId":
+		if e.ComplexityRoot.MediaSource.ExtensionID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ExtensionID(childComplexity), true
+	case "MediaSource.extensionName":
+		if e.ComplexityRoot.MediaSource.ExtensionName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ExtensionName(childComplexity), true
+	case "MediaSource.extensionRemovedAt":
+		if e.ComplexityRoot.MediaSource.ExtensionRemovedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ExtensionRemovedAt(childComplexity), true
+	case "MediaSource.externalId":
+		if e.ComplexityRoot.MediaSource.ExternalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ExternalID(childComplexity), true
+	case "MediaSource.id":
+		if e.ComplexityRoot.MediaSource.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.ID(childComplexity), true
+	case "MediaSource.kind":
+		if e.ComplexityRoot.MediaSource.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Kind(childComplexity), true
+	case "MediaSource.packageName":
+		if e.ComplexityRoot.MediaSource.PackageName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.PackageName(childComplexity), true
+	case "MediaSource.priority":
+		if e.ComplexityRoot.MediaSource.Priority == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Priority(childComplexity), true
+	case "MediaSource.status":
+		if e.ComplexityRoot.MediaSource.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Status(childComplexity), true
+	case "MediaSource.title":
+		if e.ComplexityRoot.MediaSource.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.Title(childComplexity), true
 
 	case "MetadataCandidate.coverUrl":
 		if e.ComplexityRoot.MetadataCandidate.CoverURL == nil {
@@ -2441,6 +2605,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AddContentFilterRule(childComplexity, args["category"].(string), args["field"].(model.FilterField), args["keyword"].(string), args["minWeight"].(*int32), args["blockLevel"].(model.ContentBlockLevel)), true
+	case "Mutation.addMediaSource":
+		if e.ComplexityRoot.Mutation.AddMediaSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_addMediaSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AddMediaSource(childComplexity, args["mediaId"].(string), args["extensionId"].(string), args["externalId"].(string), args["makeActive"].(*bool)), true
 	case "Mutation.addMediaToFolder":
 		if e.ComplexityRoot.Mutation.AddMediaToFolder == nil {
 			break
@@ -2747,6 +2922,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MarkChaptersRead(childComplexity, args["mediaId"].(string), args["chapterIds"].([]string), args["read"].(bool)), true
+	case "Mutation.mergeMedia":
+		if e.ComplexityRoot.Mutation.MergeMedia == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_mergeMedia_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MergeMedia(childComplexity, args["intoMediaId"].(string), args["fromMediaId"].(string)), true
 	case "Mutation.migrateMangaDownloadFormat":
 		if e.ComplexityRoot.Mutation.MigrateMangaDownloadFormat == nil {
 			break
@@ -2896,6 +3082,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RemoveMediaFromFolder(childComplexity, args["mediaId"].(string), args["folderId"].(string)), true
+	case "Mutation.removeMediaSource":
+		if e.ComplexityRoot.Mutation.RemoveMediaSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_removeMediaSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RemoveMediaSource(childComplexity, args["sourceId"].(string)), true
 	case "Mutation.removeSyncPeer":
 		if e.ComplexityRoot.Mutation.RemoveSyncPeer == nil {
 			break
@@ -2962,6 +3159,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ReorderFolder(childComplexity, args["folderId"].(string), args["sortOrder"].(int32)), true
+	case "Mutation.reorderMediaSources":
+		if e.ComplexityRoot.Mutation.ReorderMediaSources == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_reorderMediaSources_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ReorderMediaSources(childComplexity, args["mediaId"].(string), args["sourceIds"].([]string)), true
 	case "Mutation.rescanLocalMedia":
 		if e.ComplexityRoot.Mutation.RescanLocalMedia == nil {
 			break
@@ -3024,6 +3232,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RetryDownload(childComplexity, args["mediaId"].(string), args["chapterId"].(string)), true
+	case "Mutation.setActiveMediaSource":
+		if e.ComplexityRoot.Mutation.SetActiveMediaSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setActiveMediaSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetActiveMediaSource(childComplexity, args["sourceId"].(string)), true
 	case "Mutation.setChaptersBookmarked":
 		if e.ComplexityRoot.Mutation.SetChaptersBookmarked == nil {
 			break
@@ -3112,6 +3331,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetSyncDeviceName(childComplexity, args["name"].(string)), true
+	case "Mutation.splitMediaSource":
+		if e.ComplexityRoot.Mutation.SplitMediaSource == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_splitMediaSource_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SplitMediaSource(childComplexity, args["sourceId"].(string)), true
 	case "Mutation.startDownloader":
 		if e.ComplexityRoot.Mutation.StartDownloader == nil {
 			break
@@ -3386,7 +3616,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.Chapters(childComplexity, args["mediaId"].(string)), true
+		return e.ComplexityRoot.Query.Chapters(childComplexity, args["mediaId"].(string), args["extensionId"].(*string), args["externalId"].(*string)), true
 	case "Query.cloudflareSolver":
 		if e.ComplexityRoot.Query.CloudflareSolver == nil {
 			break
@@ -3607,7 +3837,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.ReadingProgress(childComplexity, args["mediaId"].(string)), true
+		return e.ComplexityRoot.Query.ReadingProgress(childComplexity, args["mediaId"].(string), args["extensionId"].(*string), args["externalId"].(*string)), true
 	case "Query.readingSessions":
 		if e.ComplexityRoot.Query.ReadingSessions == nil {
 			break
@@ -5173,7 +5403,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "history.graphqls" "migration.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sync.graphqls" "webui.graphqls"
+//go:embed "history.graphqls" "migration.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sources.graphqls" "sync.graphqls" "webui.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -5190,6 +5420,7 @@ var sources = []*ast.Source{
 	{Name: "relocate.graphqls", Input: sourceData("relocate.graphqls"), BuiltIn: false},
 	{Name: "restore.graphqls", Input: sourceData("restore.graphqls"), BuiltIn: false},
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
+	{Name: "sources.graphqls", Input: sourceData("sources.graphqls"), BuiltIn: false},
 	{Name: "sync.graphqls", Input: sourceData("sync.graphqls"), BuiltIn: false},
 	{Name: "webui.graphqls", Input: sourceData("webui.graphqls"), BuiltIn: false},
 }
@@ -5333,6 +5564,8 @@ func (ec *executionContext) childFields_Chapter(ctx context.Context, field graph
 		return ec.fieldContext_Chapter_videoUrl(ctx, field)
 	case "videoStream":
 		return ec.fieldContext_Chapter_videoStream(ctx, field)
+	case "sourceId":
+		return ec.fieldContext_Chapter_sourceId(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Chapter", field.Name)
 }
@@ -5645,6 +5878,8 @@ func (ec *executionContext) childFields_Media(ctx context.Context, field graphql
 		return ec.fieldContext_Media_downloadFolderPath(ctx, field)
 	case "resumePoint":
 		return ec.fieldContext_Media_resumePoint(ctx, field)
+	case "sources":
+		return ec.fieldContext_Media_sources(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Media", field.Name)
 }
@@ -5683,6 +5918,50 @@ func (ec *executionContext) childFields_MediaPage(ctx context.Context, field gra
 		return ec.fieldContext_MediaPage_hasMore(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MediaPage", field.Name)
+}
+
+func (ec *executionContext) childFields_MediaSource(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_MediaSource_id(ctx, field)
+	case "kind":
+		return ec.fieldContext_MediaSource_kind(ctx, field)
+	case "extensionId":
+		return ec.fieldContext_MediaSource_extensionId(ctx, field)
+	case "extensionName":
+		return ec.fieldContext_MediaSource_extensionName(ctx, field)
+	case "packageName":
+		return ec.fieldContext_MediaSource_packageName(ctx, field)
+	case "externalId":
+		return ec.fieldContext_MediaSource_externalId(ctx, field)
+	case "title":
+		return ec.fieldContext_MediaSource_title(ctx, field)
+	case "coverUrl":
+		return ec.fieldContext_MediaSource_coverUrl(ctx, field)
+	case "description":
+		return ec.fieldContext_MediaSource_description(ctx, field)
+	case "status":
+		return ec.fieldContext_MediaSource_status(ctx, field)
+	case "author":
+		return ec.fieldContext_MediaSource_author(ctx, field)
+	case "artist":
+		return ec.fieldContext_MediaSource_artist(ctx, field)
+	case "active":
+		return ec.fieldContext_MediaSource_active(ctx, field)
+	case "priority":
+		return ec.fieldContext_MediaSource_priority(ctx, field)
+	case "chapterCount":
+		return ec.fieldContext_MediaSource_chapterCount(ctx, field)
+	case "available":
+		return ec.fieldContext_MediaSource_available(ctx, field)
+	case "extensionRemovedAt":
+		return ec.fieldContext_MediaSource_extensionRemovedAt(ctx, field)
+	case "chaptersSyncedAt":
+		return ec.fieldContext_MediaSource_chaptersSyncedAt(ctx, field)
+	case "addedAt":
+		return ec.fieldContext_MediaSource_addedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MediaSource", field.Name)
 }
 
 func (ec *executionContext) childFields_MetadataCandidate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -6557,6 +6836,44 @@ func (ec *executionContext) field_Mutation_addContentFilterRule_args(ctx context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_addMediaSource_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["mediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "extensionId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["extensionId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "externalId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["externalId"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "makeActive",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["makeActive"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_addMediaToFolder_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7069,6 +7386,28 @@ func (ec *executionContext) field_Mutation_markChaptersRead_args(ctx context.Con
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_mergeMedia_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "intoMediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["intoMediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "fromMediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["fromMediaId"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_migrateMangaDownloadFormat_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7315,6 +7654,20 @@ func (ec *executionContext) field_Mutation_removeMediaFromFolder_args(ctx contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_removeMediaSource_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sourceId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sourceId"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_removeSyncPeer_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7447,6 +7800,28 @@ func (ec *executionContext) field_Mutation_reorderFolder_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_reorderMediaSources_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["mediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sourceIds",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sourceIds"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_resetMediaAutomation_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7508,6 +7883,20 @@ func (ec *executionContext) field_Mutation_retryDownload_args(ctx context.Contex
 		return nil, err
 	}
 	args["chapterId"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setActiveMediaSource_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sourceId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sourceId"] = arg0
 	return args, nil
 }
 
@@ -7684,6 +8073,20 @@ func (ec *executionContext) field_Mutation_setSyncDeviceName_args(ctx context.Co
 		return nil, err
 	}
 	args["name"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_splitMediaSource_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "sourceId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["sourceId"] = arg0
 	return args, nil
 }
 
@@ -8106,6 +8509,22 @@ func (ec *executionContext) field_Query_chapters_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["mediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "extensionId",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["extensionId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "externalId",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["externalId"] = arg2
 	return args, nil
 }
 
@@ -8406,6 +8825,22 @@ func (ec *executionContext) field_Query_readingProgress_args(ctx context.Context
 		return nil, err
 	}
 	args["mediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "extensionId",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["extensionId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "externalId",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["externalId"] = arg2
 	return args, nil
 }
 
@@ -9858,6 +10293,29 @@ func (ec *executionContext) fieldContext_Chapter_videoStream(_ context.Context, 
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Chapter_sourceId(ctx context.Context, field graphql.CollectedField, obj *model.Chapter) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Chapter_sourceId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SourceID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Chapter_sourceId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Chapter", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
 func (ec *executionContext) _CheckBoxFilter_name(ctx context.Context, field graphql.CollectedField, obj *model.CheckBoxFilter) (ret graphql.Marshaler) {
@@ -12903,6 +13361,38 @@ func (ec *executionContext) fieldContext_Media_resumePoint(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _Media_sources(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Media_sources(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Media().Sources(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MediaSource) graphql.Marshaler {
+			return ec.marshalNMediaSource2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaSourceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Media_sources(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Media",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MediaSource(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MediaAutomation_mediaId(ctx context.Context, field graphql.CollectedField, obj *model.MediaAutomation) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13195,6 +13685,443 @@ func (ec *executionContext) _MediaPage_hasMore(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_MediaPage_hasMore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MediaPage", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_id(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_kind(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_extensionId(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_extensionId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExtensionID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_extensionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_extensionName(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_extensionName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExtensionName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_extensionName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_packageName(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_packageName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PackageName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_packageName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_externalId(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_externalId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExternalID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_externalId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_title(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_coverUrl(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_coverUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CoverURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_coverUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_description(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_status(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_author(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_author(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Author, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_author(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_artist(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_artist(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Artist, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_artist(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_active(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_active(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Active, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_priority(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_priority(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Priority, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_priority(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_chapterCount(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_chapterCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChapterCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_chapterCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_available(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_available(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Available, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_available(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_extensionRemovedAt(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_extensionRemovedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExtensionRemovedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_extensionRemovedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_chaptersSyncedAt(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_chaptersSyncedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChaptersSyncedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_chaptersSyncedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_addedAt(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_addedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AddedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_addedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
 func (ec *executionContext) _MetadataCandidate_provider(ctx context.Context, field graphql.CollectedField, obj *model.MetadataCandidate) (ret graphql.Marshaler) {
@@ -17473,6 +18400,270 @@ func (ec *executionContext) fieldContext_Mutation_restoreDatabaseBackup(ctx cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_addMediaSource(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_addMediaSource(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AddMediaSource(ctx, fc.Args["mediaId"].(string), fc.Args["extensionId"].(string), fc.Args["externalId"].(string), fc.Args["makeActive"].(*bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_addMediaSource(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_addMediaSource_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setActiveMediaSource(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setActiveMediaSource(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetActiveMediaSource(ctx, fc.Args["sourceId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setActiveMediaSource(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setActiveMediaSource_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_reorderMediaSources(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_reorderMediaSources(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ReorderMediaSources(ctx, fc.Args["mediaId"].(string), fc.Args["sourceIds"].([]string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_reorderMediaSources(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_reorderMediaSources_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_removeMediaSource(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_removeMediaSource(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RemoveMediaSource(ctx, fc.Args["sourceId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_removeMediaSource(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_removeMediaSource_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_splitMediaSource(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_splitMediaSource(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SplitMediaSource(ctx, fc.Args["sourceId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_splitMediaSource(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_splitMediaSource_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_mergeMedia(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_mergeMedia(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MergeMedia(ctx, fc.Args["intoMediaId"].(string), fc.Args["fromMediaId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_mergeMedia(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_mergeMedia_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createSyncPairingCode(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18559,7 +19750,7 @@ func (ec *executionContext) _Query_chapters(ctx context.Context, field graphql.C
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().Chapters(ctx, fc.Args["mediaId"].(string))
+			return ec.Resolvers.Query().Chapters(ctx, fc.Args["mediaId"].(string), fc.Args["extensionId"].(*string), fc.Args["externalId"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.Chapter) graphql.Marshaler {
@@ -18647,7 +19838,7 @@ func (ec *executionContext) _Query_readingProgress(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().ReadingProgress(ctx, fc.Args["mediaId"].(string))
+			return ec.Resolvers.Query().ReadingProgress(ctx, fc.Args["mediaId"].(string), fc.Args["extensionId"].(*string), fc.Args["externalId"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.ReadingProgress) graphql.Marshaler {
@@ -27444,6 +28635,11 @@ func (ec *executionContext) _Chapter(ctx context.Context, sel ast.SelectionSet, 
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "sourceId":
+			out.Values[i] = ec._Chapter_sourceId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -29107,6 +30303,44 @@ func (ec *executionContext) _Media(ctx context.Context, sel ast.SelectionSet, ob
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "sources":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Media_sources(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -29230,6 +30464,134 @@ func (ec *executionContext) _MediaPage(ctx context.Context, sel ast.SelectionSet
 			}
 		case "hasMore":
 			out.Values[i] = ec._MediaPage_hasMore(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var mediaSourceImplementors = []string{"MediaSource"}
+
+func (ec *executionContext) _MediaSource(ctx context.Context, sel ast.SelectionSet, obj *model.MediaSource) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mediaSourceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MediaSource")
+		case "id":
+			out.Values[i] = ec._MediaSource_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._MediaSource_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "extensionId":
+			out.Values[i] = ec._MediaSource_extensionId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "extensionName":
+			out.Values[i] = ec._MediaSource_extensionName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "packageName":
+			out.Values[i] = ec._MediaSource_packageName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "externalId":
+			out.Values[i] = ec._MediaSource_externalId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "title":
+			out.Values[i] = ec._MediaSource_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "coverUrl":
+			out.Values[i] = ec._MediaSource_coverUrl(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._MediaSource_description(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._MediaSource_status(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "author":
+			out.Values[i] = ec._MediaSource_author(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "artist":
+			out.Values[i] = ec._MediaSource_artist(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "active":
+			out.Values[i] = ec._MediaSource_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "priority":
+			out.Values[i] = ec._MediaSource_priority(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "chapterCount":
+			out.Values[i] = ec._MediaSource_chapterCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "available":
+			out.Values[i] = ec._MediaSource_available(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "extensionRemovedAt":
+			out.Values[i] = ec._MediaSource_extensionRemovedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "chaptersSyncedAt":
+			out.Values[i] = ec._MediaSource_chaptersSyncedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "addedAt":
+			out.Values[i] = ec._MediaSource_addedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -30273,6 +31635,48 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "restoreDatabaseBackup":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_restoreDatabaseBackup(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "addMediaSource":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_addMediaSource(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setActiveMediaSource":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setActiveMediaSource(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reorderMediaSources":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_reorderMediaSources(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removeMediaSource":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_removeMediaSource(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "splitMediaSource":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_splitMediaSource(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mergeMedia":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_mergeMedia(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -34778,6 +36182,32 @@ func (ec *executionContext) marshalNMediaPage2ᚖtsunaguᚋbackendᚋinternalᚋ
 		return graphql.Null
 	}
 	return ec._MediaPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMediaSource2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaSourceᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MediaSource) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMediaSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaSource(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMediaSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaSource(ctx context.Context, sel ast.SelectionSet, v *model.MediaSource) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MediaSource(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMetadataCandidate2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataCandidateᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MetadataCandidate) graphql.Marshaler {

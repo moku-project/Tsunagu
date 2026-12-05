@@ -1,5 +1,7 @@
 -- name: ListReadingProgressByMedia :many
-SELECT * FROM reading_progress WHERE media_id = ? ORDER BY updated_at DESC;
+-- Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
+SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+WHERE rp.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources) ORDER BY rp.updated_at DESC;
 
 -- name: UpsertReadingProgress :one
 INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
@@ -31,9 +33,9 @@ WHERE chapter_id IN (sqlc.slice('chapter_ids'));
 
 -- name: ListReadingProgressByMediaIDs :many
 
-SELECT * FROM reading_progress
-WHERE media_id IN (sqlc.slice('media_ids'))
-ORDER BY media_id, updated_at DESC;
+SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+WHERE rp.media_id IN (sqlc.slice('media_ids')) AND c.source_id IN (SELECT source_id FROM active_sources)
+ORDER BY rp.media_id, rp.updated_at DESC;
 
 -- name: MaxReadChapterNumber :one
 
@@ -59,3 +61,8 @@ WHERE c.media_id = sqlc.arg(media_id)
 ON CONFLICT(media_id, chapter_id) DO UPDATE SET
     completed = TRUE, progress = 1.0, updated_at = CURRENT_TIMESTAMP
 WHERE reading_progress.completed = 0;
+
+-- name: ListReadingProgressBySource :many
+-- Progress on one source's chapters, mirrored copies included.
+SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+WHERE c.source_id = ? ORDER BY rp.updated_at DESC;

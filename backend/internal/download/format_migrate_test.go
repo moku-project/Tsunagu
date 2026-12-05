@@ -31,9 +31,12 @@ func TestMigrateMangaFormatConvertsAllChapters(t *testing.T) {
 	if _, err := conn.Exec(`INSERT INTO media (id, external_id, content_type, title) VALUES (1, 'ext:a', 'manga', 'TitleA')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := conn.Exec(`INSERT INTO media_sources (id, media_id, external_id) VALUES (1, 1, 'ext:a')`); err != nil {
+		t.Fatal(err)
+	}
 
 	for c := 1; c <= numChapters; c++ {
-		if _, err := conn.Exec(`INSERT INTO chapters (id, media_id, external_id) VALUES (?, 1, ?)`, c, "ch"+string(rune('0'+c))); err != nil {
+		if _, err := conn.Exec(`INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (?, 1, 1, ?)`, c, "ch"+string(rune('0'+c))); err != nil {
 			t.Fatal(err)
 		}
 		for p := 1; p <= pagesPerChapter; p++ {
@@ -116,7 +119,7 @@ func TestMigrateMangaFormatLeavesLocalSourceAlone(t *testing.T) {
 	m, conn := newFormatTestManager(t, root)
 
 	mustExec(t, conn, `INSERT INTO media (id, external_id, content_type, title, extension_name) VALUES (1, 'local:manga/Mine', 'manga', 'Mine', 'Local')`)
-	mustExec(t, conn, `INSERT INTO chapters (id, media_id, external_id) VALUES (1, 1, 'local:manga/Mine/Ch1')`)
+	mustExec(t, conn, `INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (1, 1, 1, 'local:manga/Mine/Ch1')`)
 	var libPages []string
 	for p := 1; p <= 3; p++ {
 		path := filepath.Join(root, "local", "manga", "Mine", "Ch1", fmt.Sprintf("%d.jpg", p))
@@ -128,7 +131,7 @@ func TestMigrateMangaFormatLeavesLocalSourceAlone(t *testing.T) {
 	// A source title whose rows point outside the downloads folder (the user
 	// pointed them at their own files) must not be touched either.
 	mustExec(t, conn, `INSERT INTO media (id, external_id, content_type, title) VALUES (2, 'ext:b', 'manga', 'B')`)
-	mustExec(t, conn, `INSERT INTO chapters (id, media_id, external_id) VALUES (2, 2, 'b1')`)
+	mustExec(t, conn, `INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (2, 2, 2, 'b1')`)
 	outside := filepath.Join(t.TempDir(), "elsewhere", "1.jpg")
 	writeFile(t, outside, "elsewhere")
 	mustExec(t, conn, `INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (2, 1, ?)`, outside)
@@ -182,7 +185,7 @@ func TestMigrateMangaFormatRejectsUnsafeEntryNames(t *testing.T) {
 			f.Close()
 
 			mustExec(t, conn, `INSERT INTO media (id, external_id, content_type, title) VALUES (1, 'ext:a', 'manga', 'TitleA')`)
-			mustExec(t, conn, `INSERT INTO chapters (id, media_id, external_id) VALUES (1, 1, 'c1')`)
+			mustExec(t, conn, `INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (1, 1, 1, 'c1')`)
 			mustExec(t, conn, `INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (1, 1, ?)`, localsource.ZipPagePath(archive, entry))
 
 			res, err := m.MigrateMangaFormat(context.Background(), "loose")

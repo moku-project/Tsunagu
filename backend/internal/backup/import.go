@@ -10,6 +10,7 @@ import (
 	"tsunagu/backend/internal/chapternum"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/localsource"
+	"tsunagu/backend/internal/titles"
 )
 
 // Mihon's reserved source ID for local manga (LocalSource.ID = 0L).
@@ -156,6 +157,7 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 
 func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupManga, extBySourceID map[int64]sqlcgen.Extension, accountByType map[string]sqlcgen.TrackerAccount, catFolderID map[int64]int64, res *ImportResult) error {
 	var media sqlcgen.Medium
+	var source sqlcgen.MediaSource
 
 	if bm.Source == localSourceID {
 		ct, ok := localsource.ParseLocalExternalID(bm.Url)
@@ -168,6 +170,9 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		if err != nil {
 			return err
 		}
+		if source, err = titles.EnsureLocalSource(ctx, q, m); err != nil {
+			return err
+		}
 		media = m
 	} else {
 		ext, ok := extBySourceID[bm.Source]
@@ -177,22 +182,22 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			return nil
 		}
 
-		m, err := q.UpsertMediaDetails(ctx, sqlcgen.UpsertMediaDetailsParams{
-			ExtensionID:   sql.NullInt64{Int64: ext.ID, Valid: true},
-			ExtensionName: ext.Name,
-			ExternalID:    bm.Url,
-			ContentType:   ext.ContentType,
-			Title:         bm.Title,
-			CoverPath:     nullString(derefOr(bm.ThumbnailUrl, "")),
-			Description:   nullString(derefOr(bm.Description, "")),
-			Status:        nullString(mangaStatusFromInt[bm.Status]),
-			Author:        nullString(derefOr(bm.Author, "")),
-			Artist:        nullString(derefOr(bm.Artist, "")),
+		// An entry that is already a source of a title (even a fallback one) lands on that title.
+		m, src, err := titles.ForSource(ctx, q, titles.Listing{
+			Extension:   ext,
+			ExternalID:  bm.Url,
+			Title:       bm.Title,
+			CoverURL:    derefOr(bm.ThumbnailUrl, ""),
+			Description: derefOr(bm.Description, ""),
+			Status:      mangaStatusFromInt[bm.Status],
+			Author:      derefOr(bm.Author, ""),
+			Artist:      derefOr(bm.Artist, ""),
+			WithDetails: true,
 		})
 		if err != nil {
 			return err
 		}
-		media = m
+		media, source = m, src
 	}
 	if _, err := q.AddMediaToLibrary(ctx, media.ID); err != nil {
 		return err
@@ -211,6 +216,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 	for _, bc := range bm.Chapters {
 		ch, err := q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
 			MediaID:     media.ID,
+			SourceID:    source.ID,
 			ExternalID:  bc.Url,
 			Title:       nullString(bc.Name),
 			Number:      sql.NullFloat64{Float64: chapternum.Round(float64(bc.ChapterNumber)), Valid: true},

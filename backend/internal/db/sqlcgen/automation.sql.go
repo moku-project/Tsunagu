@@ -110,7 +110,7 @@ SELECT
         SELECT 1 FROM downloads d WHERE d.chapter_id = c.id AND d.status IN ('queued', 'downloading')
     ) AS INTEGER) AS is_pending
 FROM chapters c
-WHERE c.media_id = ?
+WHERE c.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources)
 ORDER BY c.source_order, c.number
 `
 

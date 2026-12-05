@@ -38,8 +38,8 @@ func newFixture(t *testing.T, downloaded ...int64) *fixture {
 		INSERT INTO repositories (id, index_url) VALUES (1, 'https://repo.example/index.min.json');
 		INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url) VALUES (1, 1, 'ext', 'Ext', '1', 'manga', 'en', '');
 		INSERT INTO media (id, extension_id, external_id, content_type, title, added_at) VALUES (1, 1, 'm', 'manga', 'Title', CURRENT_TIMESTAMP);
-		INSERT INTO chapters (id, media_id, external_id, source_order) VALUES
-			(1, 1, 'c1', 1), (2, 1, 'c2', 2), (3, 1, 'c3', 3), (4, 1, 'c4', 4), (5, 1, 'c5', 5);
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, source_order) VALUES
+			(1, 1, 1, 'c1', 1), (2, 1, 1, 'c2', 2), (3, 1, 1, 'c3', 3), (4, 1, 1, 'c4', 4), (5, 1, 1, 'c5', 5);
 	`); err != nil {
 		t.Fatal(err)
 	}

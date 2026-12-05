@@ -59,10 +59,11 @@ func newNode(t testing.TB, name string, order []int) *node {
 }
 
 func (n *node) addTitle(m int) {
-	n.exec(`INSERT INTO media (extension_id, external_id, content_type, title) VALUES (1, ?, 'manga', ?)`, mediaExt(m), fmt.Sprintf("Title %d", m))
+	n.exec(`INSERT INTO media (extension_id, external_id, content_type, title, sync_key) VALUES (1, ?, 'manga', ?, ?)`, mediaExt(m), fmt.Sprintf("Title %d", m), mediaKey(m))
+	n.exec(`INSERT INTO media_sources (media_id, extension_id, package_name, external_id) SELECT id, 1, 'example.source', external_id FROM media WHERE external_id = ?`, mediaExt(m))
 	for c := testChapters - 1; c >= 0; c-- {
-		n.exec(`INSERT INTO chapters (media_id, external_id, number) VALUES ((SELECT id FROM media WHERE external_id = ?), ?, ?)`,
-			mediaExt(m), chapterExt(c), c+1)
+		n.exec(`INSERT INTO chapters (media_id, source_id, external_id, number)
+			SELECT s.media_id, s.id, ?, ? FROM media_sources s WHERE s.external_id = ?`, chapterExt(c), c+1, mediaExt(m))
 	}
 }
 

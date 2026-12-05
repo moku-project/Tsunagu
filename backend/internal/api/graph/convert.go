@@ -24,6 +24,7 @@ import (
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/metadata"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
+	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/tracker"
 	"tsunagu/backend/internal/webui"
 )
@@ -591,6 +592,7 @@ func toChapter(c sqlcgen.Chapter) *model.Chapter {
 		Scanlator:   scanlator,
 		UploadedAt:  epochToTimePtr(c.UploadedAt),
 		Bookmarked:  c.Bookmarked,
+		SourceID:    strconv.FormatInt(c.SourceID, 10),
 	}
 }
 
@@ -837,23 +839,35 @@ func toProtoFilterNodes(ins []*model.FilterInput) []*sandboxv1.FilterNode {
 }
 
 func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, resp *sandboxv1.SearchResponse) (*model.SearchResponse, error) {
-	results := make([]*model.Media, 0, len(resp.Results))
+	var kept []*sandboxv1.EntrySummary
+	listings := make([]titles.Listing, 0, len(resp.Results))
 	for _, res := range resp.Results {
 		if r.Cf != nil && !r.Cf.BrowseAllowed(res.Title, res.GetGenres()) {
 			continue
 		}
-		row, err := r.Q.UpsertMediaBare(ctx, sqlcgen.UpsertMediaBareParams{
-			ExtensionID:   sql.NullInt64{Int64: ext.ID, Valid: true},
-			ExtensionName: ext.Name,
-			ExternalID:    res.SourceEntryId,
-			ContentType:   ext.ContentType,
-			Title:         res.Title,
-			CoverPath:     sql.NullString{String: res.CoverUrl, Valid: res.CoverUrl != ""},
-		})
-		if err != nil {
-			return nil, fmt.Errorf("record search result %s: %w", res.SourceEntryId, err)
+		kept = append(kept, res)
+		listings = append(listings, titles.Listing{Extension: ext, ExternalID: res.SourceEntryId, Title: res.Title, CoverURL: res.CoverUrl})
+	}
+	// One transaction for the page.
+	found, err := r.Sy.Titles().ForSources(ctx, listings)
+	if err != nil {
+		return nil, fmt.Errorf("record search results: %w", err)
+	}
+	results := make([]*model.Media, 0, len(found))
+	for i, f := range found {
+		res, row, src := kept[i], f.Title, f.Source
+		// A result that is already a source of a title, active or not, belongs to that title: its id is the
+		// title's, so it shows as in the library. The rest describes the entry that was found, so opening
+		// or migrating to it uses this source and this entry rather than the title's active source.
+		m := toMedia(row, r.MediaDir)
+		if src.Priority != 0 {
+			extID := strconv.FormatInt(ext.ID, 10)
+			m.ExtensionID, m.ExtensionName, m.ExternalID = &extID, ext.Name, src.ExternalID
+			if res.Title != "" {
+				m.Title = res.Title
+			}
 		}
-		results = append(results, toMedia(row, r.MediaDir))
+		results = append(results, m)
 	}
 	return &model.SearchResponse{Results: results, HasNextPage: resp.HasNextPage}, nil
 }
@@ -910,4 +924,34 @@ func webUIStatus(st webui.Status) *model.WebUIStatus {
 		out.LastCheckedAt = &t
 	}
 	return out
+}
+
+func toMediaSource(row sqlcgen.ListSourcesOfTitlesRow) *model.MediaSource {
+	s := row.MediaSource
+	var extID *string
+	if s.ExtensionID.Valid {
+		v := strconv.FormatInt(s.ExtensionID.Int64, 10)
+		extID = &v
+	}
+	return &model.MediaSource{
+		ID:                 strconv.FormatInt(s.ID, 10),
+		Kind:               s.Kind,
+		ExtensionID:        extID,
+		ExtensionName:      s.ExtensionName,
+		PackageName:        s.PackageName,
+		ExternalID:         s.ExternalID,
+		Title:              s.Title,
+		CoverURL:           nullStringPtr(s.CoverUrl),
+		Description:        nullStringPtr(s.Description),
+		Status:             nullStringPtr(s.Status),
+		Author:             nullStringPtr(s.Author),
+		Artist:             nullStringPtr(s.Artist),
+		Active:             s.Priority == 0,
+		Priority:           int32(s.Priority),
+		ChapterCount:       int32(row.ChapterCount),
+		Available:          row.Available,
+		ExtensionRemovedAt: nullTimePtr(s.ExtensionRemovedAt),
+		ChaptersSyncedAt:   nullTimePtr(s.ChaptersSyncedAt),
+		AddedAt:            s.AddedAt,
+	}
 }

@@ -141,9 +141,20 @@ func (e *Engine) ResolveMissing(ctx context.Context, r Resolver) (int, error) {
 		if failed && now.Sub(last) < resolveBackoff {
 			continue
 		}
-		p, ok := splitKey(k, 2)
-		// Without its extension the fetch can only fail; ExtensionsChanged retries once it's installed.
-		if !ok || !installed[p[0]] {
+		// The title's key names the source it was first added from; any of its sources will do. Without
+		// an installed extension the fetch can only fail; ExtensionsChanged retries once one is installed.
+		candidates, err := titleSourceKeys(ctx, e.db, k)
+		if err != nil {
+			return resolved, err
+		}
+		var p []string
+		for _, c := range append([]string{k}, candidates...) {
+			if cp, ok := splitKey(c, 2); ok && installed[cp[0]] {
+				p = cp
+				break
+			}
+		}
+		if p == nil {
 			continue
 		}
 		if err := r.Resolve(ctx, p[0], p[1]); err != nil {

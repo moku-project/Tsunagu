@@ -17,9 +17,9 @@ func TestPruneStaleChapters(t *testing.T) {
 	t.Cleanup(func() { conn.Close() })
 	if _, err := conn.Exec(`
 		INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (1, 'm', 'manga', 'Title', CURRENT_TIMESTAMP);
-		INSERT INTO chapters (id, media_id, external_id, number, source_order) VALUES
-			(1, 1, 'old/1', 1, 0), (2, 1, 'old/2', 2, 1), (3, 1, 'gone', 3, 2), (4, 1, 'kept', 4, 3),
-			(5, 1, 'new/1', 1, 4), (6, 1, 'new/2', 2, 5);
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, number, source_order) VALUES
+			(1, 1, 1, 'old/1', 1, 0), (2, 1, 1, 'old/2', 2, 1), (3, 1, 1, 'gone', 3, 2), (4, 1, 1, 'kept', 4, 3),
+			(5, 1, 1, 'new/1', 1, 4), (6, 1, 1, 'new/2', 2, 5);
 		INSERT INTO reading_progress (media_id, chapter_id, progress, completed) VALUES (1, 1, 1, TRUE);
 		INSERT INTO downloads (chapter_id, status, progress) VALUES (2, 'done', 1), (4, 'done', 1);
 	`); err != nil {

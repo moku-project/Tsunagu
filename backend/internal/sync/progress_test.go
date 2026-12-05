@@ -18,7 +18,7 @@ func TestRecordProgressKeepsCompleted(t *testing.T) {
 	t.Cleanup(func() { conn.Close() })
 	if _, err := conn.Exec(`
 		INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (1, 'm', 'manga', 'Title', CURRENT_TIMESTAMP);
-		INSERT INTO chapters (id, media_id, external_id, source_order) VALUES (1, 1, 'c1', 1);
+		INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, source_order) VALUES (1, 1, 1, 'c1', 1);
 	`); err != nil {
 		t.Fatal(err)
 	}

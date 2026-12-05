@@ -498,12 +498,20 @@ type Query {
   media(id: ID!): Media
 
   chapter(id: ID!): Chapter
-  "The chapters already stored for a title, without asking its source or counting as a view the way media(id) does."
-  chapters(mediaId: ID!): [Chapter!]!
+  """
+  The chapters already stored for a title, without asking its source or counting as a view the way
+  media(id) does: its active source's. With extensionId and externalId, the chapters of that one source
+  of the title instead, for a client that reads through that source itself.
+  """
+  chapters(mediaId: ID!, extensionId: ID, externalId: String): [Chapter!]!
 
   resolveMedia(extensionId: ID!, externalId: String!, syncChapters: Boolean = true): Media!
 
-  readingProgress(mediaId: ID!): [ReadingProgress!]!
+  """
+  Reading progress on a title's chapter list. With extensionId and externalId, progress on that one
+  source's chapters instead.
+  """
+  readingProgress(mediaId: ID!, extensionId: ID, externalId: String): [ReadingProgress!]!
   search(extensionId: ID!, query: String!, page: Int, filters: [FilterInput!]): SearchResponse!
   filterOptions(extensionId: ID!): [FilterNode!]!
   sourcePreferences(extensionId: ID!): [SourcePreference!]!

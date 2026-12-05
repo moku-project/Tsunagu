@@ -1,8 +1,8 @@
 -- name: CreateChapter :one
 
-INSERT INTO chapters (media_id, external_id, title, number, uploaded_at, source_order, scanlator, first_seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-ON CONFLICT(media_id, external_id) DO UPDATE SET
+INSERT INTO chapters (media_id, source_id, external_id, title, number, uploaded_at, source_order, scanlator, first_seen_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT(source_id, external_id) DO UPDATE SET
     title = excluded.title,
     number = excluded.number,
     uploaded_at = excluded.uploaded_at,
@@ -17,27 +17,40 @@ FROM chapters c
 JOIN media m ON m.id = c.media_id
 WHERE m.added_at IS NOT NULL
   AND c.first_seen_at IS NOT NULL
+  AND c.source_id IN (SELECT source_id FROM active_sources)
   AND (?1 IS NULL OR c.first_seen_at >= ?1)
 ORDER BY c.first_seen_at DESC, c.id DESC
 LIMIT ?2;
-
--- name: ListChapterExternalIDsByMedia :many
-SELECT external_id FROM chapters WHERE media_id = ?;
 
 -- name: GetChapter :one
 SELECT * FROM chapters WHERE id = ?;
 
 -- name: ListChaptersByMedia :many
-SELECT * FROM chapters WHERE media_id = ? ORDER BY source_order, number;
+-- The title's chapter list: its active source's chapters.
+SELECT * FROM chapters WHERE chapters.source_id = (SELECT a.source_id FROM active_sources a WHERE a.media_id = ?)
+ORDER BY source_order, number;
+
+-- name: ListChaptersBySource :many
+SELECT * FROM chapters WHERE source_id = ? ORDER BY source_order, number;
 
 -- name: CountChaptersByMediaIDs :many
-SELECT media_id, COUNT(*) AS chapter_count
-FROM chapters
-WHERE media_id IN (sqlc.slice('media_ids'))
-GROUP BY media_id;
+SELECT c.media_id, COUNT(*) AS chapter_count
+FROM chapters c
+WHERE c.media_id IN (sqlc.slice('media_ids')) AND c.source_id IN (SELECT source_id FROM active_sources)
+GROUP BY c.media_id;
 
--- name: GetChapterByMediaAndExternalID :one
-SELECT * FROM chapters WHERE media_id = ? AND external_id = ?;
+-- name: GetChapterBySourceAndExternalID :one
+SELECT * FROM chapters WHERE source_id = ? AND external_id = ?;
+
+-- name: ListChapterAlternates :many
+-- The same numbered chapter on the title's other sources, best first, for when its own source can't
+-- serve it.
+SELECT o.* FROM chapters c
+JOIN chapters o ON o.media_id = c.media_id AND o.number = c.number AND o.source_id != c.source_id
+JOIN media_sources s ON s.id = o.source_id
+WHERE c.id = ? AND c.number > 0 AND s.kind = 'extension' AND s.extension_id IS NOT NULL
+ORDER BY EXISTS (SELECT 1 FROM downloads d WHERE d.chapter_id = o.id AND d.status = 'done') DESC,
+    s.priority, s.id, o.source_order;
 
 -- name: UpdateChapterExternalID :exec
 UPDATE chapters SET external_id = ? WHERE id = ?;
@@ -47,13 +60,14 @@ UPDATE chapters SET external_id = ? WHERE id = ?;
 SELECT c.*
 FROM chapters c
 WHERE c.media_id IN (sqlc.slice('media_ids'))
+  AND c.source_id IN (SELECT source_id FROM active_sources)
   AND NOT EXISTS (
     SELECT 1 FROM reading_progress rp
     WHERE rp.chapter_id = c.id AND rp.completed = TRUE
   )
   AND c.id = (
     SELECT c2.id FROM chapters c2
-    WHERE c2.media_id = c.media_id
+    WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
       AND NOT EXISTS (
         SELECT 1 FROM reading_progress rp2
         WHERE rp2.chapter_id = c2.id AND rp2.completed = TRUE
@@ -69,7 +83,7 @@ FROM chapters c
 WHERE c.media_id IN (sqlc.slice('media_ids'))
   AND c.id = (
     SELECT c2.id FROM chapters c2
-    WHERE c2.media_id = c.media_id
+    WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
     ORDER BY c2.number DESC, c2.source_order DESC
     LIMIT 1
   );
@@ -182,7 +196,7 @@ SELECT
     c.external_id AS source_chapter_id,
     c.title AS chapter_title,
     c.number AS chapter_number,
-    m.external_id AS source_entry_id,
+    s.external_id AS source_entry_id,
     m.title AS library_title,
     m.content_type AS content_type,
     e.package_name AS extension_package_name,
@@ -193,7 +207,8 @@ SELECT
     ) AS BOOLEAN) AS name_clash
 FROM chapters c
 JOIN media m ON m.id = c.media_id
-JOIN extensions e ON e.id = m.extension_id
+JOIN media_sources s ON s.id = c.source_id
+JOIN extensions e ON e.id = s.extension_id
 WHERE c.id = ?;
 
 -- name: DeleteMangaPages :exec
@@ -212,6 +227,7 @@ FROM chapters c
 JOIN media m ON m.id = c.media_id
 WHERE c.uploaded_at IS NOT NULL
   AND m.added_at IS NOT NULL
+  AND c.source_id IN (SELECT source_id FROM active_sources)
   AND (?1 IS NULL OR c.uploaded_at >= ?1)
 ORDER BY c.uploaded_at DESC
 LIMIT ?2;
@@ -224,6 +240,7 @@ LEFT JOIN reading_progress rp
     ON rp.chapter_id = c.id AND rp.media_id = c.media_id
 WHERE c.media_id IN (sqlc.slice('media_ids'))
   AND (rp.completed IS NULL OR rp.completed = FALSE)
+  AND c.source_id IN (SELECT source_id FROM active_sources)
 GROUP BY c.media_id;
 
 -- name: ListChaptersMissingNumber :many
@@ -239,8 +256,8 @@ UPDATE chapters SET number = ? WHERE id = ?;
 SELECT m.content_type FROM chapters c JOIN media m ON m.id = c.media_id WHERE c.id = ?;
 
 -- name: ClearChapterFirstSeen :exec
--- A series' first sync is backlog, not new releases.
-UPDATE chapters SET first_seen_at = NULL WHERE media_id = ?;
+-- A source's first sync is backlog, not new releases.
+UPDATE chapters SET first_seen_at = NULL WHERE source_id = ?;
 
 -- name: ChapterHasDownload :one
 SELECT EXISTS (SELECT 1 FROM downloads WHERE chapter_id = ?) AS has_download;
@@ -282,16 +299,16 @@ WHERE chapters.id = sqlc.arg(to_id)
   AND (SELECT f.bookmarked FROM chapters AS f WHERE f.id = sqlc.arg(from_id));
 
 -- name: CountBookmarkedChaptersByMediaIDs :many
-SELECT media_id, COUNT(*) AS bookmark_count
-FROM chapters
-WHERE media_id IN (sqlc.slice('media_ids')) AND bookmarked
-GROUP BY media_id;
+SELECT c.media_id, COUNT(*) AS bookmark_count
+FROM chapters c
+WHERE c.media_id IN (sqlc.slice('media_ids')) AND c.bookmarked AND c.source_id IN (SELECT source_id FROM active_sources)
+GROUP BY c.media_id;
 
 -- name: ListSourceMangaPagePaths :many
 -- Page rows of titles from a source. Local-source rows point straight at the
 -- user's own library files, so they're left out.
 SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
 JOIN chapters c ON c.id = mp.chapter_id
-JOIN media m ON m.id = c.media_id
+JOIN media_sources s ON s.id = c.source_id
 WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
-  AND m.external_id NOT LIKE 'local:%';
+  AND s.kind = 'extension';

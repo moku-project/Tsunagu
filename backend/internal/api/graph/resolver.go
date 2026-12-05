@@ -22,6 +22,7 @@ import (
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/streamresolve"
 	syncpkg "tsunagu/backend/internal/sync"
+	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/tracker"
 	"tsunagu/backend/internal/webui"
 )
@@ -43,6 +44,8 @@ type Resolver struct {
 	Am  *auth.Manager
 	Ms  *mokusync.Engine
 	Wu  *webui.Manager
+	// Sv picks which of a title's sources serves a chapter, falling back when one can't.
+	Sv *titles.Serving
 
 	migrationsOnce      sync.Once
 	migrationsState     *migrations
@@ -89,4 +92,11 @@ func (r *mutationResolver) refreshMediaFull(ctx context.Context, c *sandbox.Clie
 		entry = m
 	}
 	return entry, nil
+}
+
+func (r *Resolver) serving() *titles.Serving {
+	if r.Sv == nil {
+		return titles.NewServing(r.Q)
+	}
+	return r.Sv
 }

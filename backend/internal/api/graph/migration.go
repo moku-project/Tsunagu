@@ -11,8 +11,8 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// migrateOne moves a library title to another source: the new title takes over its progress, folders and
-// tracker links. Shared by migrateMedia and the bulk migration job.
+// migrateOne switches a library title to another source, keeping the old one as a fallback; the title keeps
+// its progress, folders and tracker links. Shared by migrateMedia and the bulk migration job.
 func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, toExternalID string) (sqlcgen.Medium, error) {
 	ext, err := r.resolveExtension(ctx, toExtensionID)
 	if err != nil {
@@ -23,19 +23,9 @@ func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, 
 		return sqlcgen.Medium{}, err
 	}
 
-	oldLinks, _ := r.Tk.LinksByMedia(ctx, fromID)
-
 	m, err := r.Sy.MigrateMedia(ctx, c, fromID, ext.PackageName, toExternalID)
 	if err != nil {
 		return sqlcgen.Medium{}, err
-	}
-
-	for _, l := range oldLinks {
-		key := r.Tk.KeyForAccountID(ctx, l.TrackerAccountID)
-		if key == "" {
-			continue
-		}
-		_, _ = r.Tk.Bind(ctx, key, m.ID, l.ExternalTrackerID)
 	}
 
 	if r.Md != nil {

@@ -28,34 +28,6 @@ func mustJSON(v any) json.RawMessage {
 	return b
 }
 
-func resolveMedia(ctx context.Context, q querier, key string) (int64, bool, error) {
-	p, ok := splitKey(key, 2)
-	if !ok {
-		return 0, false, nil
-	}
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT m.id FROM extensions e JOIN media m ON m.extension_id = e.id
-		WHERE e.package_name = ? AND m.external_id = ?`, p[0], p[1]).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
-	return id, err == nil, err
-}
-
-func resolveChapter(ctx context.Context, q querier, key string) (chapterID, mediaID int64, ok bool, err error) {
-	p, ok := splitKey(key, 3)
-	if !ok {
-		return 0, 0, false, nil
-	}
-	err = q.QueryRowContext(ctx, `SELECT c.id, c.media_id FROM extensions e JOIN media m ON m.extension_id = e.id
-		JOIN chapters c ON c.media_id = m.id WHERE e.package_name = ? AND m.external_id = ? AND c.external_id = ?`,
-		p[0], p[1], p[2]).Scan(&chapterID, &mediaID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, false, nil
-	}
-	return chapterID, mediaID, err == nil, err
-}
-
 // readChapter returns the chapter's synced fields as register values.
 func readChapter(ctx context.Context, q querier, key string) (map[string]json.RawMessage, bool, error) {
 	chapterID, mediaID, ok, err := resolveChapter(ctx, q, key)
@@ -393,6 +365,10 @@ func projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 		return projectSession(ctx, tx, t.key)
 	case KindReadingDay:
 		return projectReadingDay(ctx, tx, t.key)
+	case KindTitleSource:
+		return projectTitleSource(ctx, tx, t)
+	case KindTitleOrder:
+		return projectTitleOrder(ctx, tx, t)
 	}
 	return true, nil
 }

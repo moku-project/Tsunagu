@@ -257,6 +257,15 @@ func enqueueExisting(ctx context.Context, db querier) error {
 		`INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
 			SELECT 'chapter', ck.key, 'bookmarked', 'set', ` + now + ` FROM chapters c
 			JOIN sync_chapter_keys ck ON ck.chapter_id = c.id WHERE c.bookmarked ORDER BY c.id`,
+		// Titles read from more than one source share them all, and their order.
+		`INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
+			SELECT 'title_source', m.sync_key, s.package_name || char(31) || s.external_id, 'add', ` + now + `
+			FROM media_sources s JOIN media m ON m.id = s.media_id
+			WHERE m.sync_key IS NOT NULL AND s.kind = 'extension' AND s.package_name != ''
+				AND (SELECT COUNT(*) FROM media_sources o WHERE o.media_id = s.media_id) > 1 ORDER BY s.id`,
+		`INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
+			SELECT 'title_order', m.sync_key, 'order', 'set', ` + now + ` FROM media m
+			WHERE m.sync_key IS NOT NULL AND (SELECT COUNT(*) FROM media_sources o WHERE o.media_id = m.id) > 1 ORDER BY m.id`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("record existing library: %w", err)
@@ -318,7 +327,7 @@ func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
 	seen := map[target]bool{}
 	for i := len(dirty) - 1; i >= 0; i-- {
 		d := dirty[i]
-		if d.kind != KindChapter && d.kind != KindFolder && d.kind != KindSession && d.kind != KindReadingDay {
+		if d.kind != KindChapter && d.kind != KindFolder && d.kind != KindSession && d.kind != KindReadingDay && d.kind != KindTitleOrder {
 			continue
 		}
 		t := target{d.kind, d.key, d.field}
@@ -345,6 +354,10 @@ func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
 			made, err = e.captureSession(ctx, tx, d.key, wall)
 		case d.kind == KindReadingDay:
 			made, err = e.captureReadingDay(ctx, tx, d.key, wall)
+		case d.kind == KindTitleSource:
+			made, err = e.captureMember(ctx, tx, d, wall)
+		case d.kind == KindTitleOrder:
+			made, err = e.captureTitleOrder(ctx, tx, d, wall)
 		case d.kind == KindLibrary || d.kind == KindFolderMember:
 			made, err = e.captureMember(ctx, tx, d, wall)
 			if err == nil && d.kind == KindLibrary {

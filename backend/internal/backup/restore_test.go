@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tdb "tsunagu/backend/internal/db"
+	"tsunagu/backend/internal/db/dbtest"
 	"tsunagu/backend/internal/mokusync"
 )
 
@@ -45,7 +46,10 @@ func pcDatabase(t *testing.T, dir string) string {
 	mustExec(t, db, `INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title, cover_local_path, added_at)
 		VALUES (10, 1, 'Alpha', '/m/1', 'manga', 'Only On PC Source', 'C:\covers\10.jpg', CURRENT_TIMESTAMP),
 		       (11, 2, 'Beta', '/m/2', 'manga', 'Shared Source', 'C:\covers\11.jpg', CURRENT_TIMESTAMP)`)
-	mustExec(t, db, `INSERT INTO chapters (id, media_id, external_id, number) VALUES (100, 11, '/c/1', 1)`)
+	mustExec(t, db, `INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, number) VALUES (100, 11, 11, '/c/1', 1)`)
+	if err := dbtest.AttachMissingSources(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
 	mustExec(t, db, `INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (100, 1, 'C:\dl\p1.jpg')`)
 	mustExec(t, db, `INSERT INTO downloads (chapter_id, status) VALUES (100, 'done')`)
 	mustExec(t, db, `INSERT INTO app_settings (key, value) VALUES ('downloads_dir', 'C:\Users\rin\Downloads'), ('auth_password_hash', 'pc-hash')`)
@@ -68,6 +72,9 @@ func phoneDatabase(t *testing.T, path string) (node string) {
 	mustExec(t, db, `INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
 		VALUES (7, 5, 'eu.kanade.beta', 'Beta', '2', 'manga', 'en', 'b.apk', TRUE)`)
 	mustExec(t, db, `INSERT INTO media (id, extension_id, external_id, content_type, title, added_at) VALUES (1, 7, '/old', 'manga', 'Old Phone Title', CURRENT_TIMESTAMP)`)
+	if err := dbtest.AttachMissingSources(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
 	mustExec(t, db, `INSERT INTO app_settings (key, value) VALUES ('downloads_dir', '/storage/emulated/0/Moku'), ('server_name', 'Phone')`)
 	e, err := mokusync.Open(context.Background(), db)
 	if err != nil {
