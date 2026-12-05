@@ -32,6 +32,7 @@ for client setup and UI checks.
 
 ## Topic guides
 
+- [Library and source system redesign (product-review draft)](../design/library-system/README.md)
 - [Setup by platform and development mode](setup.md)
 - [Architecture and code map](architecture.md)
 - [Go backend](backend-go.md)
