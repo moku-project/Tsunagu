@@ -116,11 +116,11 @@ BEGIN
 END;
 
 CREATE VIEW sync_media_keys AS
-SELECT m.id AS media_id, e.package_name || char(31) || m.external_id AS key
+SELECT m.id AS media_id, e.package_name || char(31) || m.external_id AS "key"
 FROM media m JOIN extensions e ON e.id = m.extension_id;
 
 CREATE VIEW sync_chapter_keys AS
-SELECT c.id AS chapter_id, c.media_id, mk.key || char(31) || c.external_id AS key
+SELECT c.id AS chapter_id, c.media_id, mk.key || char(31) || c.external_id AS "key"
 FROM chapters c JOIN sync_media_keys mk ON mk.media_id = c.media_id;
 
 CREATE TRIGGER sync_progress_insert AFTER INSERT ON reading_progress

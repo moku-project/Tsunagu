@@ -109,6 +109,7 @@ type Folder struct {
 	IncludeInUpdate   int64          `json:"include_in_update"`
 	IncludeInDownload int64          `json:"include_in_download"`
 	ContentTypes      string         `json:"content_types"`
+	SyncID            sql.NullString `json:"sync_id"`
 }
 
 type Genre struct {
@@ -192,6 +193,18 @@ type NovelChapterContent struct {
 	LocalPath sql.NullString `json:"local_path"`
 }
 
+type ReadingDaysImported struct {
+	Source   string `json:"source"`
+	Day      string `json:"day"`
+	Seconds  int64  `json:"seconds"`
+	Chapters int64  `json:"chapters"`
+}
+
+type ReadingPage struct {
+	ChapterID int64 `json:"chapter_id"`
+	Page      int64 `json:"page"`
+}
+
 type ReadingProgress struct {
 	ID              int64           `json:"id"`
 	MediaID         int64           `json:"media_id"`
@@ -201,6 +214,21 @@ type ReadingProgress struct {
 	PositionSeconds sql.NullFloat64 `json:"position_seconds"`
 	DurationSeconds sql.NullFloat64 `json:"duration_seconds"`
 	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+type ReadingSession struct {
+	ID             string        `json:"id"`
+	MediaID        int64         `json:"media_id"`
+	StartChapterID sql.NullInt64 `json:"start_chapter_id"`
+	EndChapterID   sql.NullInt64 `json:"end_chapter_id"`
+	StartPage      int64         `json:"start_page"`
+	EndPage        int64         `json:"end_page"`
+	StartedAt      int64         `json:"started_at"`
+	EndedAt        int64         `json:"ended_at"`
+	DurationMs     int64         `json:"duration_ms"`
+	Chapters       int64         `json:"chapters"`
+	Hidden         int64         `json:"hidden"`
+	Counted        int64         `json:"counted"`
 }
 
 type Repository struct {
@@ -215,6 +243,97 @@ type Repository struct {
 type ScheduledDeletion struct {
 	ChapterID int64     `json:"chapter_id"`
 	DeleteAt  time.Time `json:"delete_at"`
+}
+
+type SyncChapterKey struct {
+	ChapterID int64       `json:"chapter_id"`
+	MediaID   int64       `json:"media_id"`
+	Key       interface{} `json:"key"`
+}
+
+type SyncDirty struct {
+	ID         int64  `json:"id"`
+	Kind       string `json:"kind"`
+	Key        string `json:"key"`
+	Field      string `json:"field"`
+	Op         string `json:"op"`
+	RecordedAt int64  `json:"recorded_at"`
+}
+
+type SyncMediaKey struct {
+	MediaID int64       `json:"media_id"`
+	Key     interface{} `json:"key"`
+}
+
+type SyncMetum struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+type SyncOp struct {
+	Origin string         `json:"origin"`
+	Seq    int64          `json:"seq"`
+	Clock  string         `json:"clock"`
+	Kind   string         `json:"kind"`
+	Key    string         `json:"key"`
+	Field  string         `json:"field"`
+	Type   string         `json:"type"`
+	Value  sql.NullString `json:"value"`
+	Tags   sql.NullString `json:"tags"`
+}
+
+type SyncPairingCode struct {
+	CodeHash  string `json:"code_hash"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+type SyncPeer struct {
+	Node       string        `json:"node"`
+	Name       string        `json:"name"`
+	Address    string        `json:"address"`
+	TokenHash  string        `json:"token_hash"`
+	DialToken  string        `json:"dial_token"`
+	Vv         string        `json:"vv"`
+	LastSeenAt sql.NullInt64 `json:"last_seen_at"`
+}
+
+type SyncPending struct {
+	Kind  string `json:"kind"`
+	Key   string `json:"key"`
+	Field string `json:"field"`
+}
+
+type SyncRegister struct {
+	Kind   string `json:"kind"`
+	Key    string `json:"key"`
+	Field  string `json:"field"`
+	Value  string `json:"value"`
+	Clock  string `json:"clock"`
+	Origin string `json:"origin"`
+	Seq    int64  `json:"seq"`
+}
+
+type SyncSeen struct {
+	Node       string `json:"node"`
+	Vv         string `json:"vv"`
+	ReportedAt int64  `json:"reported_at"`
+}
+
+type SyncSetAdd struct {
+	Kind    string `json:"kind"`
+	Key     string `json:"key"`
+	Element string `json:"element"`
+	Tag     string `json:"tag"`
+	Clock   string `json:"clock"`
+}
+
+type SyncSetRemoved struct {
+	Tag string `json:"tag"`
+}
+
+type SyncVv struct {
+	Origin string `json:"origin"`
+	Seq    int64  `json:"seq"`
 }
 
 type Tag struct {
