@@ -50,7 +50,8 @@ class ExtensionServiceImpl(
 
     private val verboseErrors = System.getenv("SANDBOX_VERBOSE_ERRORS")?.toBoolean() == true
 
-    private val imageFetches = Semaphore(MAX_IMAGE_FETCHES)
+    // Fair, so a page waits its turn in arrival order rather than behind whichever fetch grabs a slot first.
+    private val imageFetches = Semaphore(MAX_IMAGE_FETCHES, true)
 
     private fun compactCause(e: Throwable): String =
         generateSequence(e) { it.cause }

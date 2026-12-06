@@ -12,7 +12,9 @@ import (
 var (
 	mangaImages     = newSegCache(DefaultMangaImageCacheBytes, mangaImageIdle)
 	mangaImageGroup singleflight.Group
-	prefetchSem     = make(chan struct{}, 6)
+	// Background prefetches take at most 4 of the extension host's 8 image slots (MAX_IMAGE_FETCHES), so a
+	// page someone is looking at always finds one free.
+	prefetchSem = make(chan struct{}, 4)
 )
 
 func mangaImageKey(extensionID, url string) string {
