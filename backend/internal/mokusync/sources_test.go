@@ -1,7 +1,10 @@
 package mokusync
 
 import (
+	"strings"
 	"testing"
+
+	"tsunagu/backend/internal/titles"
 )
 
 func (n *node) scalar(q string, args ...any) int64 {
@@ -93,5 +96,77 @@ func TestSourceOrderReachesTheOtherDevice(t *testing.T) {
 	}
 	if pkg != "other.source" {
 		t.Fatalf("b's active source is %s, want other.source", pkg)
+	}
+}
+
+// A source another device switched to arrives without chapters; the resolver fetches them so the title's
+// chapter list isn't left empty here.
+func TestSwitchedToSourceGetsItsChaptersFetched(t *testing.T) {
+	a := newNode(t, "a", []int{0})
+	b := newNode(t, "b", []int{0})
+	a.setInLibrary(0, true)
+	a.syncWith(b)
+
+	// On a, title 0 gains a second source and switches to it.
+	a.exec(`INSERT INTO media_sources (media_id, extension_id, package_name, external_id, priority)
+		SELECT media_id, 1, 'example.source', ?, 1 FROM media_sources WHERE external_id = ?`, mediaExt(7), mediaExt(0))
+	if err := titles.OrderTx(a.ctx, a.db, a.mediaID(0), []string{"example.source" + KeySep + mediaExt(7)}); err != nil {
+		t.Fatal(err)
+	}
+	a.syncWith(b)
+	var active string
+	if err := b.db.QueryRowContext(b.ctx, `SELECT external_id FROM media_sources WHERE priority = 0 AND media_id = ?`, b.mediaID(0)).Scan(&active); err != nil || active != mediaExt(7) {
+		t.Fatalf("b's active source %q (%v), want %s", active, err, mediaExt(7))
+	}
+
+	r := &fakeResolver{n: b}
+	if _, err := b.e.ResolveMissing(b.ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(r.calls, ",") != "example.source "+mediaExt(7) {
+		t.Fatalf("resolver calls %v, want the switched-to source", r.calls)
+	}
+}
+
+// A merge and then a split on one device: the other device ends with both titles again, and the split
+// title keeps its chapters and their progress rather than losing them with a removal.
+func TestASplitOnOneDeviceSplitsOnTheOther(t *testing.T) {
+	a := newNode(t, "a", []int{0, 1})
+	b := newNode(t, "b", []int{0, 1})
+	a.setInLibrary(0, true)
+	a.setInLibrary(1, true)
+	a.setRead(1, 2, true)
+	a.syncWith(b)
+
+	if err := titles.MergeTx(a.ctx, a.db, a.mediaID(0), a.mediaID(1)); err != nil {
+		t.Fatal(err)
+	}
+	a.syncWith(b)
+	if n := b.scalar(`SELECT COUNT(*) FROM media WHERE added_at IS NOT NULL`); n != 1 {
+		t.Fatalf("b has %d library titles after the merge, want 1", n)
+	}
+
+	var src int64
+	if err := a.db.QueryRowContext(a.ctx, `SELECT id FROM media_sources WHERE external_id = ?`, mediaExt(1)).Scan(&src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := titles.SplitTx(a.ctx, a.db, src); err != nil {
+		t.Fatal(err)
+	}
+	a.syncWith(b)
+
+	if n := b.scalar(`SELECT COUNT(*) FROM media WHERE added_at IS NOT NULL`); n != 2 {
+		t.Fatalf("b has %d library titles after the split, want 2", n)
+	}
+	var owner, mergedInto int64
+	if err := b.db.QueryRowContext(b.ctx, `SELECT media_id FROM media_sources WHERE external_id = ?`, mediaExt(1)).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	mergedInto = b.mediaID(0)
+	if owner == mergedInto {
+		t.Fatal("b left the split source on the merged title")
+	}
+	if read, _, _ := b.chapterRow(1, 2); !read {
+		t.Fatal("the split title's read chapter was lost on b")
 	}
 }
