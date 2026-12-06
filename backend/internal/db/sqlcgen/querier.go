@@ -105,6 +105,8 @@ type Querier interface {
 	GetMediaSource(ctx context.Context, id int64) (MediaSource, error)
 	GetMediaSourceByIdentity(ctx context.Context, arg GetMediaSourceByIdentityParams) (MediaSource, error)
 	GetMetadataLink(ctx context.Context, arg GetMetadataLinkParams) (MetadataLink, error)
+	// The chapter a reader opens after the given one: the next number on the same source.
+	GetNextChapterID(ctx context.Context, id int64) (int64, error)
 	GetNovelChapterContent(ctx context.Context, chapterID int64) (NovelChapterContent, error)
 	GetQueuedDownloadByChapter(ctx context.Context, chapterID int64) (Download, error)
 	GetRepository(ctx context.Context, id int64) (Repository, error)

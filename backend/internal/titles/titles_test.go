@@ -400,3 +400,29 @@ func TestForSourcesRecordsAPageInOneGo(t *testing.T) {
 		t.Fatalf("%d titles, want 3", n)
 	}
 }
+
+// The page server reads into the next chapter by number, on the same source.
+func TestNextChapterIsTheNextNumberOnTheSameSource(t *testing.T) {
+	f := newFixture(t)
+	_, a := f.title("src.a", "/a", "T", 1, 2, 2.5, 3)
+	m := a.MediaID
+	b, err := f.store.Attach(f.ctx, m, f.listing("src.b", "/b", "T"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.chapters(b, 2.1)
+	next := func(n float64) (float64, error) {
+		id, err := f.q.GetNextChapterID(f.ctx, f.chapterID("src.a", "/a", n))
+		if err != nil {
+			return 0, err
+		}
+		c, err := f.q.GetChapter(f.ctx, id)
+		return c.Number.Float64, err
+	}
+	if n, err := next(2); err != nil || n != 2.5 {
+		t.Errorf("after 2: %v %v, want 2.5 (not the other source's 2.1)", n, err)
+	}
+	if _, err := next(3); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("after the last chapter: %v", err)
+	}
+}

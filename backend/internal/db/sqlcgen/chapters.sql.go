@@ -452,6 +452,22 @@ func (q *Queries) GetChapterDownloadContext(ctx context.Context, id int64) (GetC
 	return i, err
 }
 
+const getNextChapterID = `-- name: GetNextChapterID :one
+SELECT n.id FROM chapters c
+JOIN chapters n ON n.source_id = c.source_id AND n.number > c.number
+WHERE c.id = ?
+ORDER BY n.number, n.source_order DESC
+LIMIT 1
+`
+
+// The chapter a reader opens after the given one: the next number on the same source.
+func (q *Queries) GetNextChapterID(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getNextChapterID, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const getNovelChapterContent = `-- name: GetNovelChapterContent :one
 SELECT chapter_id, local_path FROM novel_chapter_content WHERE chapter_id = ?
 `

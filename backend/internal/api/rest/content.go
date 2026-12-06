@@ -170,6 +170,10 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 
 	rows, err := h.Q.ListMangaPages(ctx, chapterID)
 	if err == nil {
+		// A downloaded chapter is read from disk, but the next one may not be downloaded.
+		if len(rows) > 0 && pageNumber+readAhead > len(rows) {
+			go h.warmNextChapter(chapterID, pageNumber+readAhead-len(rows))
+		}
 		for _, row := range rows {
 			if int(row.PageNumber) != pageNumber || !row.LocalPath.Valid || row.LocalPath.String == "" {
 				continue
@@ -224,11 +228,12 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 		return
 	}
 
-	if end := pageNumber + 3; pageNumber < len(urls) {
-		if end > len(urls) {
-			end = len(urls)
-		}
-		prefetchMangaImages(client, dctx.ExtensionPackageName, urls[pageNumber:end])
+	// Read ahead: the next pages, and past the last one the next chapter's first pages, so turning
+	// into the next chapter doesn't wait on the source for its page list and first image.
+	end := pageNumber + readAhead
+	prefetchMangaImages(client, dctx.ExtensionPackageName, urls[pageNumber:min(end, len(urls))])
+	if end > len(urls) {
+		go h.warmNextChapter(chapterID, end-len(urls))
 	}
 
 	if ct == "" {
@@ -240,42 +245,54 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 	_, _ = w.Write(data)
 }
 
-func (h *ContentHandler) prefetchChapter(w http.ResponseWriter, r *http.Request, chapterID int64) {
-	if rows, err := h.Q.ListMangaPages(r.Context(), chapterID); err == nil {
+// prefetchChapter warms a chapter's page list and first pages in the background, for a client that
+// knows which chapter comes next.
+func (h *ContentHandler) prefetchChapter(w http.ResponseWriter, _ *http.Request, chapterID int64) {
+	go h.warmChapter(chapterID, chapterPrefetchPages)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// readAhead is how many pages past the one being read are fetched ahead of the reader.
+const readAhead = 3
+
+// chapterPrefetchPages is how many of a chapter's first pages the prefetch endpoint warms.
+const chapterPrefetchPages = 6
+
+// warmNextChapter warms the first pages of the chapter after chapterID, as the reader nears its end.
+func (h *ContentHandler) warmNextChapter(chapterID int64, pages int) {
+	next, err := h.Q.GetNextChapterID(context.Background(), chapterID)
+	if err != nil {
+		return
+	}
+	h.warmChapter(next, pages)
+}
+
+// warmChapter fetches a manga chapter's page list and its first pages into the page cache, so opening it
+// doesn't wait on the source. Downloaded chapters are read from disk and need nothing.
+func (h *ContentHandler) warmChapter(chapterID int64, pages int) {
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	if rows, err := h.Q.ListMangaPages(ctx, chapterID); err == nil {
 		for _, row := range rows {
 			if row.LocalPath.Valid && row.LocalPath.String != "" {
-				w.WriteHeader(http.StatusNoContent)
 				return
 			}
 		}
 	}
-
-	if ct, err := h.Q.GetChapterContentType(r.Context(), chapterID); err != nil || ct != "manga" {
-		w.WriteHeader(http.StatusNoContent)
+	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil || ct != "manga" {
 		return
 	}
-	client, err := h.Sc.Ensure(r.Context())
+	client, err := h.Sc.Ensure(ctx)
 	if err != nil {
-		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-		defer cancel()
-		urls, dctx, err := titles.Try(ctx, h.serving(), chapterID, func(f titles.Fetch) ([]string, error) {
-			return client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
-		})
-		if err != nil {
-			return
-		}
-		k := 6
-		if k > len(urls) {
-			k = len(urls)
-		}
-		prefetchMangaImages(client, dctx.ExtensionPackageName, urls[:k])
-	}()
-	w.WriteHeader(http.StatusNoContent)
+	urls, dctx, err := titles.Try(ctx, h.serving(), chapterID, func(f titles.Fetch) ([]string, error) {
+		return client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+	})
+	if err != nil {
+		return
+	}
+	prefetchMangaImages(client, dctx.ExtensionPackageName, urls[:min(pages, len(urls))])
 }
 
 func (h *ContentHandler) serveVideo(w http.ResponseWriter, r *http.Request, chapterID int64) {
