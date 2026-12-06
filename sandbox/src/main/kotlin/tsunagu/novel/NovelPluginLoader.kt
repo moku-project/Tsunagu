@@ -1,6 +1,8 @@
 package tsunagu.novel
 
 import org.graalvm.polyglot.Context
+import org.graalvm.polyglot.Engine
+import org.graalvm.polyglot.Source
 import org.graalvm.polyglot.HostAccess
 import org.graalvm.polyglot.PolyglotException
 import org.graalvm.polyglot.Value
@@ -13,6 +15,24 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 object NovelPluginLoader {
+
+    /**
+     * One JavaScript engine for every novel plugin. Each plugin still gets a context of its own (its own
+     * globals, run on its own thread), but contexts on a shared engine share the engine's runtime and the
+     * parsed code they have in common, such as the glue below, instead of each plugin starting a whole
+     * engine of its own.
+     */
+    private val engine: Engine by lazy { Engine.newBuilder("js", "regex").build() }
+
+    // Built once, so every context evaluates the same source and the engine parses it once.
+    private val glue: List<Source> by lazy {
+        listOf(
+            "promise-wrap.js" to PROMISE_WRAP_GLUE,
+            "require.js" to NovelJsBridge.REQUIRE_GLUE,
+            "form-data.js" to FORM_DATA_GLUE,
+            "web.js" to NovelJsBridge.WEB_GLUE,
+        ).map { (name, code) -> Source.newBuilder("js", code, name).buildLiteral() }
+    }
 
     private const val PROMISE_WRAP_GLUE = """
         function __wrapPromise(v) { return Promise.resolve(v); }
@@ -58,18 +78,20 @@ object NovelPluginLoader {
         exec: java.util.concurrent.ExecutorService,
     ): NovelPlugin {
         val context = Context.newBuilder("js", "regex")
+            .engine(engine)
             .allowHostAccess(HostAccess.ALL)
             .allowHostClassLookup { false }
             .build()
 
-        context.eval("js", PROMISE_WRAP_GLUE)
+        val (promiseWrap, require, formData, web) = glue
+        context.eval(promiseWrap)
         val wrapPromise: Value = context.getBindings("js").getMember("__wrapPromise")
 
         context.getBindings("js").putMember("__hostRequire", NovelJsBridge.requireFn(storageNamespace, wrapPromise))
-        context.eval("js", NovelJsBridge.REQUIRE_GLUE)
-        context.eval("js", FORM_DATA_GLUE)
+        context.eval(require)
+        context.eval(formData)
         context.getBindings("js").putMember("__hostSleep", NovelJsBridge.hostSleep)
-        context.eval("js", NovelJsBridge.WEB_GLUE)
+        context.eval(web)
 
         val wrapped = """
             (function() {

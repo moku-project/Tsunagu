@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -57,6 +59,7 @@ type SupervisedClient struct {
 	mu         sync.Mutex
 	cmd        *exec.Cmd
 	exited     chan struct{} // closed once cmd has been reaped
+	stopping   *atomic.Bool  // set when the server itself stops cmd, so its exit isn't reported as a failure
 	client     *Client
 	adopted    bool // client talks to a sandbox this process did not spawn
 	lastAccess time.Time
@@ -383,6 +386,8 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		"-XX:+ExitOnOutOfMemoryError",
 		"-XX:+HeapDumpOnOutOfMemoryError",
 		"-XX:HeapDumpPath="+filepath.Join(sc.storageDir, "sandbox-oom.hprof"),
+		// A crash report goes beside the heap dump rather than into whatever directory the server runs in.
+		"-XX:ErrorFile="+filepath.Join(sc.storageDir, "sandbox-crash-%p.log"),
 		// Java's regex recurses per repetition (unlike Android's ICU), so large-page scrapers overflow small stacks.
 		// Stacks are reserved, not committed, so this costs memory only when deep calls touch it.
 		"-Xss64m",
@@ -405,6 +410,35 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		log.Printf("sandbox: redirecting child TMP/TEMP to %s (default temp dir rejects AF_UNIX sockets)", tmp)
 	}
 	return cmd, nil
+}
+
+// outOfMemoryExitCode is the status the JVM exits with under -XX:+ExitOnOutOfMemoryError.
+const outOfMemoryExitCode = 3
+
+// describeExit says why a sandbox the server didn't stop exited, in terms a user can act on. Until it
+// did, the log only said the process "exited unexpectedly", which left a kill by the system's
+// out-of-memory killer, a crash and an extension stuck in a loop looking the same.
+func describeExit(state *os.ProcessState, heapMB int, storageDir string) string {
+	if heapMB <= 0 {
+		heapMB = 1024
+	}
+	ws, _ := state.Sys().(syscall.WaitStatus)
+	switch {
+	case state.ExitCode() == runawayExitCode:
+		return "stopped itself because an extension kept using CPU after its request was abandoned " +
+			"(the [sandbox] lines above name it); a fresh sandbox starts on the next request"
+	case state.ExitCode() == outOfMemoryExitCode:
+		return fmt.Sprintf("ran out of memory with its %d MB heap; raise sandbox_heap_mb if this happens often "+
+			"(a heap dump is in %s)", heapMB, filepath.Join(storageDir, "sandbox-oom.hprof"))
+	case ws.Signaled() && ws.Signal() == syscall.SIGKILL:
+		return "was killed by the system (SIGKILL) while running; on Linux that is usually the kernel's " +
+			"out-of-memory killer, which `journalctl -k | grep -i oom` (or `dmesg`) confirms"
+	case ws.Signaled():
+		return fmt.Sprintf("crashed (%v); the JVM's crash report is in %s", ws.Signal(),
+			filepath.Join(storageDir, "sandbox-crash-<pid>.log"))
+	default:
+		return fmt.Sprintf("exited unexpectedly (%v)", state)
+	}
 }
 
 // runawayExitCode is the status the sandbox exits with when an extension won't stop using CPU (RUNAWAY_EXIT_CODE in
@@ -431,16 +465,18 @@ func (sc *SupervisedClient) spawnLocked() error {
 	// Reap immediately: an unreaped child stays a zombie, which still answers
 	// signal 0 and would make processAlive report a crashed sandbox as healthy.
 	exited := make(chan struct{})
+	stopping := new(atomic.Bool)
+	heap := sc.heapMB
 	go func() {
 		_ = cmd.Wait()
-		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == runawayExitCode {
-			log.Printf("sandbox: stopped itself because an extension kept using CPU after its request was abandoned " +
-				"(the [sandbox] lines above name it); a fresh sandbox starts on the next request")
+		if !stopping.Load() && cmd.ProcessState != nil {
+			log.Printf("sandbox: %s", describeExit(cmd.ProcessState, heap, sc.storageDir))
 		}
 		close(exited)
 	}()
 	sc.cmd = cmd
 	sc.exited = exited
+	sc.stopping = stopping
 	return nil
 }
 
@@ -486,6 +522,7 @@ func (sc *SupervisedClient) killLocked() {
 		sc.client = nil
 	}
 	if sc.cmd != nil && sc.cmd.Process != nil {
+		sc.stopping.Store(true)
 		_ = sc.cmd.Process.Kill()
 		<-sc.exited
 	}

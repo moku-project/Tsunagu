@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -169,5 +170,26 @@ func TestKillStalePidSparesUnrelatedProcess(t *testing.T) {
 	}
 	if _, err := os.Stat(sc.pidFile()); !os.IsNotExist(err) {
 		t.Fatalf("stale pid file kept (stat err %v)", err)
+	}
+}
+
+// A sandbox killed by the system (the kernel's out-of-memory killer sends SIGKILL) is reported as such,
+// not as a bare "exited unexpectedly".
+func TestDescribeExit(t *testing.T) {
+	run := func(script string) *os.ProcessState {
+		cmd := exec.Command("sh", "-c", script)
+		_ = cmd.Run()
+		return cmd.ProcessState
+	}
+	for script, want := range map[string]string{
+		"kill -9 $$":  "killed by the system",
+		"exit 3":      "ran out of memory with its 512 MB heap",
+		"exit 75":     "kept using CPU",
+		"kill -11 $$": "crashed (segmentation fault)",
+		"exit 1":      "exited unexpectedly (exit status 1)",
+	} {
+		if got := describeExit(run(script), 512, "/data"); !strings.Contains(got, want) {
+			t.Errorf("%s: %q, want it to mention %q", script, got, want)
+		}
 	}
 }
