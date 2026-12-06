@@ -218,77 +218,134 @@ func (s *Store) Remove(ctx context.Context, sourceID int64, deleteDownloads Dele
 // detach deletes a source and its chapters. Download rows don't cascade (they point at chapters by
 // themselves), so they go first.
 func detach(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) error {
+	q := sqlcgen.New(tx)
+	src, err := q.GetMediaSource(ctx, sourceID)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM downloads WHERE chapter_id IN (SELECT id FROM chapters WHERE source_id = ?)`, sourceID); err != nil {
 		return err
 	}
-	return sqlcgen.New(tx).DeleteMediaSource(ctx, sourceID)
+	if err := dropAlias(ctx, tx, src); err != nil {
+		return err
+	}
+	return q.DeleteMediaSource(ctx, sourceID)
+}
+
+// dropAlias forgets that a source's key leads to its title, once the source leaves the title. A merged
+// title's key stays as an alias of the title it merged into; left behind after the source is removed or
+// split off, it went on answering for that title, and a title later made from the entry got no key of
+// its own and never synced.
+func dropAlias(ctx context.Context, tx sqlcgen.DBTX, src sqlcgen.MediaSource) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM media_sync_aliases WHERE key = ? AND media_id = ?`,
+		Key(src.PackageName, src.ExternalID), src.MediaID)
+	return err
+}
+
+// SplitSuffix marks the key of a title split off with the source its original title was first added
+// from: that source's own key stays with the original title.
+const SplitSuffix = "\x1fsplit"
+
+// SplitKey is the key a title split off from title from takes: its source's own key, or that key marked
+// with SplitSuffix when the original title keeps it. Every device derives the same key, so a split on one
+// device is the same split on the others.
+func SplitKey(from sqlcgen.Medium, src sqlcgen.MediaSource) string {
+	k := Key(src.PackageName, src.ExternalID)
+	if from.SyncKey.Valid && from.SyncKey.String == k {
+		return k + SplitSuffix
+	}
+	return k
 }
 
 // Split moves a source and its chapters out into a title of its own, for an entry that turned out to
 // be a different work. Its chapters keep their downloads, bookmarks and progress.
 func (s *Store) Split(ctx context.Context, sourceID int64) (newTitle sqlcgen.Medium, err error) {
-	err = s.tx(ctx, func(tx *sql.Tx, q *sqlcgen.Queries) error {
-		src, err := q.GetMediaSource(ctx, sourceID)
-		if err != nil {
-			return fmt.Errorf("source %d: %w", sourceID, ErrNotFound)
-		}
-		sources, err := q.ListMediaSources(ctx, src.MediaID)
-		if err != nil {
-			return err
-		}
-		if len(sources) <= 1 {
-			return ErrLastSource
-		}
-		from, err := q.GetMedia(ctx, src.MediaID)
-		if err != nil {
-			return err
-		}
-		key, err := freeKey(ctx, q, Key(src.PackageName, src.ExternalID))
-		if err != nil {
-			return err
-		}
-		newTitle, err = q.InsertSourceMedia(ctx, sqlcgen.InsertSourceMediaParams{
-			ExtensionID:   src.ExtensionID,
-			ExtensionName: src.ExtensionName,
-			ExternalID:    src.ExternalID,
-			ContentType:   from.ContentType,
-			Title:         firstNonEmpty(src.Title, from.Title),
-			CoverPath:     src.CoverUrl,
-			Description:   src.Description,
-			Status:        src.Status,
-			Author:        src.Author,
-			Artist:        src.Artist,
-			SyncKey:       nullString(key),
-		})
-		if err != nil {
-			return fmt.Errorf("create split title: %w", err)
-		}
-		// The split title is in the library if the title it came from was.
-		if _, err := tx.ExecContext(ctx, `UPDATE media SET added_at = ? WHERE id = ?`, from.AddedAt, newTitle.ID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE reading_progress SET media_id = ?
-			WHERE chapter_id IN (SELECT id FROM chapters WHERE source_id = ?)`, newTitle.ID, sourceID); err != nil {
-			return err
-		}
-		if err := q.MoveSourceChapters(ctx, sqlcgen.MoveSourceChaptersParams{ToMediaID: newTitle.ID, SourceID: sourceID}); err != nil {
-			return err
-		}
-		if err := q.MoveMediaSource(ctx, sqlcgen.MoveMediaSourceParams{ToMediaID: newTitle.ID, Priority: 0, ID: sourceID}); err != nil {
-			return err
-		}
-		if err := q.MoveSourceTitleNames(ctx, sqlcgen.MoveSourceTitleNamesParams{
-			ToMediaID: newTitle.ID, SourceID: sql.NullInt64{Int64: sourceID, Valid: true},
-		}); err != nil {
-			return err
-		}
-		if err := setOrder(ctx, q, without(sources, sourceID)); err != nil {
-			return err
-		}
-		newTitle, err = q.GetMedia(ctx, newTitle.ID)
+	err = s.tx(ctx, func(tx *sql.Tx, _ *sqlcgen.Queries) error {
+		newTitle, err = split(ctx, tx, sourceID)
 		return err
 	})
 	return newTitle, err
+}
+
+// split is Split in the caller's transaction; SplitTx runs it for a split another device made.
+func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium, error) {
+	q := sqlcgen.New(tx)
+	src, err := q.GetMediaSource(ctx, sourceID)
+	if err != nil {
+		return sqlcgen.Medium{}, fmt.Errorf("source %d: %w", sourceID, ErrNotFound)
+	}
+	sources, err := q.ListMediaSources(ctx, src.MediaID)
+	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if len(sources) <= 1 {
+		return sqlcgen.Medium{}, ErrLastSource
+	}
+	from, err := q.GetMedia(ctx, src.MediaID)
+	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if err := dropAlias(ctx, tx, src); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	key, err := freeKey(ctx, q, SplitKey(from, src))
+	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	// The title mirrors its active source's identity. If the leaving source is the active one, the next
+	// source takes over first; otherwise the split title, made from the same entry, would collide with it.
+	if _, err := tx.ExecContext(ctx, `UPDATE media_sources SET priority = 1 << 30 WHERE id = ?`, sourceID); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if err := setOrder(ctx, q, without(sources, sourceID)); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	newTitle, err := q.InsertSourceMedia(ctx, sqlcgen.InsertSourceMediaParams{
+		ExtensionID:   src.ExtensionID,
+		ExtensionName: src.ExtensionName,
+		ExternalID:    src.ExternalID,
+		ContentType:   from.ContentType,
+		Title:         firstNonEmpty(src.Title, from.Title),
+		CoverPath:     src.CoverUrl,
+		Description:   src.Description,
+		Status:        src.Status,
+		Author:        src.Author,
+		Artist:        src.Artist,
+		SyncKey:       nullString(key),
+	})
+	if err != nil {
+		return sqlcgen.Medium{}, fmt.Errorf("create split title: %w", err)
+	}
+	// The split title is in the library if the title it came from was.
+	if _, err := tx.ExecContext(ctx, `UPDATE media SET added_at = ? WHERE id = ?`, from.AddedAt, newTitle.ID); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE reading_progress SET media_id = ?
+		WHERE chapter_id IN (SELECT id FROM chapters WHERE source_id = ?)`, newTitle.ID, sourceID); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if err := q.MoveSourceChapters(ctx, sqlcgen.MoveSourceChaptersParams{ToMediaID: newTitle.ID, SourceID: sourceID}); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if err := q.MoveMediaSource(ctx, sqlcgen.MoveMediaSourceParams{ToMediaID: newTitle.ID, Priority: 0, ID: sourceID}); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if err := q.MoveSourceTitleNames(ctx, sqlcgen.MoveSourceTitleNamesParams{
+		ToMediaID: newTitle.ID, SourceID: sql.NullInt64{Int64: sourceID, Valid: true},
+	}); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	// Moving the source recorded its arrival at the new title, which is all a merge needs (the old title
+	// goes away). Here the old title stays, so other devices are told it left, which is how they know to
+	// split it off too.
+	if from.SyncKey.Valid {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
+			VALUES ('title_source', ?, ?, 'remove', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))`,
+			from.SyncKey.String, Key(src.PackageName, src.ExternalID)); err != nil {
+			return sqlcgen.Medium{}, err
+		}
+	}
+	return q.GetMedia(ctx, newTitle.ID)
 }
 
 func firstNonEmpty(vals ...string) string {

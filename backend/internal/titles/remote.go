@@ -47,6 +47,12 @@ func AttachIdentityTx(ctx context.Context, db sqlcgen.DBTX, mediaID int64, packa
 	})
 }
 
+// SplitTx splits a source off into a title of its own, as another device did. The new title takes the
+// same key it has there (SplitKey).
+func SplitTx(ctx context.Context, db sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium, error) {
+	return split(ctx, db, sourceID)
+}
+
 // DetachTx removes a source another device removed, unless it is the title's last source or has
 // downloads here, which stay until removed on this device.
 func DetachTx(ctx context.Context, db sqlcgen.DBTX, sourceID int64) (bool, error) {

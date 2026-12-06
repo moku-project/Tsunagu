@@ -139,13 +139,16 @@ func setElements(ctx context.Context, q querier, kind, key string) ([]string, er
 // projectTitleSource attaches or detaches one source of a title as another device has it. Attaching a
 // source that is a separate title here merges that title in, as on the device it came from.
 func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
-	mediaID, ok, err := resolveMedia(ctx, tx, t.key)
-	if err != nil || !ok {
-		return false, err
-	}
 	p, ok := splitKey(t.field, 2)
 	if !ok {
 		return true, nil
+	}
+	if split, err := splitIfMovedOut(ctx, tx, p[0], p[1]); err != nil || split {
+		return err == nil, err
+	}
+	mediaID, ok, err := resolveMedia(ctx, tx, t.key)
+	if err != nil || !ok {
+		return false, err
 	}
 	in, err := present(ctx, tx, KindTitleSource, t.key, t.field)
 	if err != nil {
@@ -170,6 +173,47 @@ func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error)
 		return false, err
 	}
 	return true, nil
+}
+
+// splitIfMovedOut splits a source off the title it is on here when another device split it off: it
+// arrived at the title its split key names (titles.SplitKey) and left the title it is on here. Removing it
+// instead would delete its chapters and their progress on this device. Reports whether it split.
+func splitIfMovedOut(ctx context.Context, tx *sql.Tx, pkg, ext string) (bool, error) {
+	var sourceID int64
+	var ownerKey sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT s.id, m.sync_key FROM media_sources s JOIN media m ON m.id = s.media_id
+		WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ?`, pkg, ext).Scan(&sourceID, &ownerKey)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !ownerKey.Valid) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	src := titles.Key(pkg, ext)
+	stays, err := present(ctx, tx, KindTitleSource, ownerKey.String, src)
+	if err != nil || stays {
+		return false, err
+	}
+	for _, k := range []string{src, src + titles.SplitSuffix} {
+		if k == ownerKey.String {
+			return false, nil // already the title of its own that key names
+		}
+		moved, err := present(ctx, tx, KindTitleSource, k, src)
+		if err != nil {
+			return false, err
+		}
+		if !moved {
+			continue
+		}
+		if _, err := titles.SplitTx(ctx, tx, sourceID); err != nil {
+			if errors.Is(err, titles.ErrLastSource) {
+				return false, nil // nothing to split it from here
+			}
+			return false, fmt.Errorf("split %s off: %w", src, err)
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // projectTitleOrder puts a title's sources in the order another device has them.

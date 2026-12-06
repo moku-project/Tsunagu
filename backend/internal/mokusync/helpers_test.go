@@ -245,3 +245,13 @@ func diff(a, b []string) string {
 	sort.Strings(out)
 	return strings.Join(out, "\n")
 }
+
+// mediaID is the local id of title m, found by the source it was created from.
+func (n *node) mediaID(m int) int64 {
+	n.t.Helper()
+	var id int64
+	if err := n.db.QueryRowContext(n.ctx, `SELECT id FROM media WHERE sync_key = ?`, mediaKey(m)).Scan(&id); err != nil {
+		n.t.Fatal(err)
+	}
+	return id
+}

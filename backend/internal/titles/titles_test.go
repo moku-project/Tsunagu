@@ -426,3 +426,69 @@ func TestNextChapterIsTheNextNumberOnTheSameSource(t *testing.T) {
 		t.Errorf("after the last chapter: %v", err)
 	}
 }
+
+// A merged title's key stays an alias of the title it merged into; once its source leaves (split off or
+// removed) the alias goes, so the key is free for a title of its own and that title syncs.
+func TestASourceLeavingATitleFreesItsKey(t *testing.T) {
+	f := newFixture(t)
+	into, _ := f.title("src.a", "/a", "A", 1)
+	from, _ := f.title("src.b", "/b", "B", 1)
+	f.exec(`UPDATE media SET added_at = CURRENT_TIMESTAMP WHERE id IN (?, ?)`, into.ID, from.ID)
+	if err := f.store.Merge(f.ctx, into.ID, from.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := f.q.GetMediaSourceByIdentity(f.ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: "src.b", ExternalID: "/b"})
+	f.exec(`DELETE FROM sync_dirty`)
+	split, err := f.store.Split(f.ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if split.SyncKey.String != titles.Key("src.b", "/b") {
+		t.Fatalf("split title's key %q, want the source's own key", split.SyncKey.String)
+	}
+	if n := f.int(`SELECT COUNT(*) FROM media_sync_aliases WHERE key = ?`, titles.Key("src.b", "/b")); n != 0 {
+		t.Fatal("the merged title's alias outlived the split")
+	}
+	// Other devices learn the source left the original title and arrived at the split one.
+	if n := f.int(`SELECT COUNT(*) FROM sync_dirty WHERE kind = 'title_source' AND key = ? AND field = ? AND op = 'remove'`,
+		titles.Key("src.a", "/a"), titles.Key("src.b", "/b")); n != 1 {
+		t.Fatalf("%d removals recorded for the original title, want 1", n)
+	}
+	if n := f.int(`SELECT COUNT(*) FROM sync_dirty WHERE kind = 'title_source' AND key = ? AND op = 'add'`, split.SyncKey.String); n != 1 {
+		t.Fatalf("%d arrivals recorded for the split title, want 1", n)
+	}
+
+	// Removing a merged source frees its key the same way.
+	c, _ := f.title("src.c", "/c", "C", 1)
+	if err := f.store.Merge(f.ctx, into.ID, c.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := f.q.GetMediaSourceByIdentity(f.ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: "src.c", ExternalID: "/c"})
+	if _, err := f.store.Remove(f.ctx, cs.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	again, _, err := f.store.ForSource(f.ctx, f.listing("src.c", "/c", "C"))
+	if err != nil || again.SyncKey.String != titles.Key("src.c", "/c") {
+		t.Fatalf("re-added entry's key %q (%v), want its own", again.SyncKey.String, err)
+	}
+}
+
+// Splitting off the source a title was first added from: that key stays with the original, and the split
+// title takes it marked as split, the same key every device derives.
+func TestSplittingTheFirstSourceUsesTheSplitKey(t *testing.T) {
+	f := newFixture(t)
+	m, a := f.title("src.a", "/a", "A", 1)
+	if _, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "B"), false); err != nil {
+		t.Fatal(err)
+	}
+	split, err := f.store.Split(f.ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := titles.Key("src.a", "/a") + titles.SplitSuffix; split.SyncKey.String != want {
+		t.Fatalf("split title's key %q, want %q", split.SyncKey.String, want)
+	}
+	if orig, _ := f.q.GetMedia(f.ctx, m.ID); orig.SyncKey.String != titles.Key("src.a", "/a") {
+		t.Fatalf("original title's key changed to %q", orig.SyncKey.String)
+	}
+}
