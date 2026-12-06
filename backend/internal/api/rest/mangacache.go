@@ -70,27 +70,42 @@ func sharedImageFetch(ctx context.Context, key string, fetch func(context.Contex
 	}
 }
 
-// prefetchMangaImages warms the image cache for the given upstream URLs in the
-// background, bounded by prefetchSem. Already-cached URLs are skipped cheaply.
+// prefetchMangaImages warms the image cache for the given upstream URLs in the background, in order,
+// at most cap(prefetchSem) at a time. URLs waiting their turn queue rather than being dropped (a busy
+// prefetch used to skip the rest, so warming the next chapter while pages were being read ahead mostly
+// did nothing), up to prefetchQueueWait. Already-cached URLs are skipped cheaply.
 func prefetchMangaImages(client *sandbox.Client, extensionID string, urls []string) {
+	var todo []string
 	for _, u := range urls {
 		if u == "" {
 			continue
 		}
-		if _, _, ok := mangaImages.get(mangaImageKey(extensionID, u)); ok {
-			continue
+		if _, _, ok := mangaImages.get(mangaImageKey(extensionID, u)); !ok {
+			todo = append(todo, u)
 		}
-		u := u
-		select {
-		case prefetchSem <- struct{}{}:
-		default:
-			return
-		}
-		go func() {
-			defer func() { <-prefetchSem }()
-			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-			defer cancel()
-			_, _, _ = fetchMangaImage(ctx, client, extensionID, u)
-		}()
 	}
+	if len(todo) == 0 {
+		return
+	}
+	go func() {
+		deadline := time.NewTimer(prefetchQueueWait)
+		defer deadline.Stop()
+		for _, u := range todo {
+			select {
+			case prefetchSem <- struct{}{}:
+			case <-deadline.C:
+				return
+			}
+			go func() {
+				defer func() { <-prefetchSem }()
+				ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+				defer cancel()
+				_, _, _ = fetchMangaImage(ctx, client, extensionID, u)
+			}()
+		}
+	}()
 }
+
+// prefetchQueueWait bounds how long prefetched pages wait for a turn; past it the reader has likely
+// moved on and asks for what it needs itself.
+const prefetchQueueWait = time.Minute

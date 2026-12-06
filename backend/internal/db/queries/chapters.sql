@@ -312,3 +312,11 @@ JOIN chapters c ON c.id = mp.chapter_id
 JOIN media_sources s ON s.id = c.source_id
 WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
   AND s.kind = 'extension';
+
+-- name: GetNextChapterID :one
+-- The chapter a reader opens after the given one: the next number on the same source.
+SELECT n.id FROM chapters c
+JOIN chapters n ON n.source_id = c.source_id AND n.number > c.number
+WHERE c.id = ?
+ORDER BY n.number, n.source_order DESC
+LIMIT 1;
