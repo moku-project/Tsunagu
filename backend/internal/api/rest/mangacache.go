@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	mangaImages     = newSegCache(DefaultMangaImageCacheBytes)
+	mangaImages     = newSegCache(DefaultMangaImageCacheBytes, mangaImageIdle)
 	mangaImageGroup singleflight.Group
 	prefetchSem     = make(chan struct{}, 6)
 )

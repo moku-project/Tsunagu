@@ -44,9 +44,11 @@ class ExtensionRegistry(
     }
 
     fun loadAll() {
-        extensionsDir.listFiles { file ->
+        val packaged = extensionsDir.listFiles { file ->
             file.extension == "apk" || file.extension == "jar"
-        }?.forEach { file ->
+        }.orEmpty()
+        tsunagu.loader.Dex2JarConverter.prune(packaged.filter { it.extension == "apk" })
+        packaged.forEach { file ->
             runCatching { ExtensionLoader.peekPackageName(file) }
                 .onSuccess { packageName -> pendingFiles[packageName] = file }
                 .onFailure { println("FAILED to peek $file: ${it.stackTraceToString()}") }

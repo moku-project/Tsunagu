@@ -348,6 +348,18 @@ func Start(opts Options) (*Server, error) {
 		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
 	}
 	s.goBG(func() { cfMgr.RecomputeAll(life) })
+	s.goBG(func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-life.Done():
+				return
+			case <-t.C:
+				rest.SweepCaches()
+			}
+		}
+	})
 
 	if h := cfg.TrackerPollHours; h > 0 {
 		s.goBG(func() {

@@ -11,6 +11,7 @@ import io.grpc.ServerInterceptors
 import kotlin.system.exitProcess
 import tsunagu.grpc.CallGuard
 import tsunagu.grpc.ExtensionServiceImpl
+import tsunagu.grpc.IdleHeapTrimmer
 
 /** Exit status when the sandbox stops itself because an extension wouldn't stop using CPU. */
 const val RUNAWAY_EXIT_CODE = 75
@@ -29,6 +30,7 @@ fun main() {
         System.err.println("sandbox: exiting to stop extension ${r.extensionId}, stuck in ${r.method}")
         exitProcess(RUNAWAY_EXIT_CODE)
     }).also { it.start() }
+    IdleHeapTrimmer(watchdog).start()
     val server = NettyServerBuilder
         // Loopback only: loading a jar runs its code.
         .forAddress(InetSocketAddress(InetAddress.getLoopbackAddress(), port))

@@ -372,6 +372,13 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		"-Djava.net.preferIPv4Stack=true",
 		fmt.Sprintf("-Xmx%dm", heap),
 		"-XX:+UseSerialGC",
+		// Give freed heap back to the system: a small floor (the default is 1/64 of RAM), shrinking to
+		// what is live in one go rather than in steps, after the full collection the sandbox runs when it
+		// goes idle (IdleHeapTrimmer).
+		fmt.Sprintf("-Xms%dm", min(32, heap)),
+		"-XX:MinHeapFreeRatio=10",
+		"-XX:MaxHeapFreeRatio=30",
+		"-XX:-ShrinkHeapInSteps",
 		"-XX:TieredStopAtLevel=1",
 		"-XX:+ExitOnOutOfMemoryError",
 		"-XX:+HeapDumpOnOutOfMemoryError",

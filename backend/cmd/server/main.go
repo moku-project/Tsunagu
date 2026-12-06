@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 	"tsunagu/backend/internal/logfile"
 	"tsunagu/backend/internal/server"
 )
+
+// softMemoryLimit is the in-memory page and video caches at their default caps plus room for the rest.
+const softMemoryLimit = 1152 << 20
 
 var (
 	serverVersion   = "dev"
@@ -55,6 +59,12 @@ func main() {
 	}
 
 	setupFileLog(*dataDir)
+	// Without a limit the Go heap may grow to twice what is live before collecting, which on top of the
+	// page and video caches is more than a small NAS wants to give. A soft limit makes the collector work
+	// harder near it instead; GOMEMLIMIT still overrides it.
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(softMemoryLimit)
+	}
 
 	srv, err := server.Start(server.Options{
 		DataDir:    *dataDir,

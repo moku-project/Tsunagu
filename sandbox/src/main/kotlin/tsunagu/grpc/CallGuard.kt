@@ -71,6 +71,10 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
 
         private val threads = ManagementFactory.getThreadMXBean()
         private val active = ConcurrentHashMap.newKeySet<Active>()
+
+        /** When the last call finished, by [nanoTime]; 0 before any has. */
+        @Volatile var lastFinishedAt = 0L
+            private set
         private val direct = Executor { it.run() }
 
         fun <T> guard(method: String, extensionId: String, ctx: Context, block: () -> T): T {
@@ -91,6 +95,7 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
                 ctx.removeListener(listener)
                 synchronized(a) { a.running = false }
                 active.remove(a)
+                lastFinishedAt = nanoTime()
                 if (a.reported) {
                     logger.warn { "extension ${a.extensionId} finished ${a.method} long after it was abandoned" }
                 }
