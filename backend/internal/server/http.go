@@ -28,6 +28,7 @@ import (
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/sync"
+	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/webui"
 )
 
@@ -161,8 +162,31 @@ func registerGraphQL(mux *http.ServeMux, resolver *graph.Resolver) {
 	mux.Handle("/api/graphql/playground", playground.Handler("Tsunagu GraphQL", "/api/graphql"))
 }
 
+// titleErrorCodes name the title operations' refusals, so an app can act on one (offer to merge anyway,
+// say a title needs a source) without matching the message.
+var titleErrorCodes = []struct {
+	err  error
+	code string
+}{
+	{titles.ErrDifferentWorks, "DIFFERENT_WORKS"},
+	{titles.ErrLastSource, "LAST_SOURCE"},
+	{titles.ErrSameTitle, "SAME_TITLE"},
+	{titles.ErrKindMismatch, "KIND_MISMATCH"},
+	{titles.ErrWrongSources, "WRONG_SOURCES"},
+	{titles.ErrNotFound, "NOT_FOUND"},
+}
+
 func sandboxErrorPresenter(ctx context.Context, e error) *gqlerror.Error {
 	gqlErr := graphql.DefaultErrorPresenter(ctx, e)
+	for _, c := range titleErrorCodes {
+		if errors.Is(e, c.err) {
+			if gqlErr.Extensions == nil {
+				gqlErr.Extensions = map[string]any{}
+			}
+			gqlErr.Extensions["code"] = c.code
+			return gqlErr
+		}
+	}
 
 	// The sandbox's own status, not status.FromError's, which folds every wrapping message into the text.
 	var st *status.Status

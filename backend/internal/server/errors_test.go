@@ -10,6 +10,8 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"tsunagu/backend/internal/titles"
 )
 
 func TestSandboxErrorsReachAppsWithoutWrapping(t *testing.T) {
@@ -26,6 +28,15 @@ func TestSandboxErrorsReachAppsWithoutWrapping(t *testing.T) {
 		t.Fatalf("message %q", got.Message)
 	}
 	if got.Extensions["code"] != "INTERNAL" {
+		t.Fatalf("code %v", got.Extensions["code"])
+	}
+}
+
+// An app offers to merge anyway on DIFFERENT_WORKS rather than matching the message.
+func TestTitleRefusalsCarryACode(t *testing.T) {
+	ctx := graphql.WithResponseContext(context.Background(), graphql.DefaultErrorPresenter, graphql.DefaultRecover)
+	err := &gqlerror.Error{Err: fmt.Errorf("merge: %w (anilist 1 and 2)", titles.ErrDifferentWorks), Message: "x"}
+	if got := sandboxErrorPresenter(ctx, err); got.Extensions["code"] != "DIFFERENT_WORKS" {
 		t.Fatalf("code %v", got.Extensions["code"])
 	}
 }
