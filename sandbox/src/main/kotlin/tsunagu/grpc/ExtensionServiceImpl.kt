@@ -33,7 +33,12 @@ import tsunagu.grpc.AnimeFilterSerde
 import tsunagu.grpc.FilterSerde.applyTo
 import tsunagu.grpc.FilterSerde.toProto
 import tsunagu.registry.ExtensionRegistry
+import com.google.protobuf.UnsafeByteOperations
 import java.io.File
+import java.util.concurrent.Semaphore
+
+/** Images fetched at once; more wait their turn. Covers and pages are a few MB at most, so this bounds them. */
+private const val MAX_IMAGE_FETCHES = 8
 
 private val RUNTIME_PACKAGES = listOf("java.", "javax.", "jdk.", "sun.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "io.grpc.", "com.google.", "android.", "org.jsoup.")
 
@@ -44,6 +49,8 @@ class ExtensionServiceImpl(
     private val logger = KotlinLogging.logger {}
 
     private val verboseErrors = System.getenv("SANDBOX_VERBOSE_ERRORS")?.toBoolean() == true
+
+    private val imageFetches = Semaphore(MAX_IMAGE_FETCHES)
 
     private fun compactCause(e: Throwable): String =
         generateSequence(e) { it.cause }
@@ -620,6 +627,14 @@ class ExtensionServiceImpl(
             }
         }
         try {
+            // Each image is held whole until it is sent; without a limit a library page of covers or a
+            // reader prefetching a long chapter held dozens at once.
+            imageFetches.acquire()
+        } catch (e: InterruptedException) {
+            responseObserver.onError(internal(e))
+            return
+        }
+        try {
             val response = runBlocking {
                 val pageRequest = PageRequests.get(request.extensionId, request.imageUrl)
                 client.newCall(pageRequest ?: GET(request.imageUrl, headers)).awaitSuccess()
@@ -628,7 +643,8 @@ class ExtensionServiceImpl(
                 val bytes = resp.body.bytes()
                 val contentType = resp.header("Content-Type") ?: "image/jpeg"
                 Sandbox.ImageData.newBuilder()
-                    .setData(com.google.protobuf.ByteString.copyFrom(bytes))
+                    // Wrapped, not copied: nothing else holds the array.
+                    .setData(UnsafeByteOperations.unsafeWrap(bytes))
                     .setContentType(contentType)
                     .build()
             }
@@ -637,6 +653,8 @@ class ExtensionServiceImpl(
         } catch (e: Throwable) {
             logExtensionFailure(e)
             responseObserver.onError(internal(e))
+        } finally {
+            imageFetches.release()
         }
     }
 

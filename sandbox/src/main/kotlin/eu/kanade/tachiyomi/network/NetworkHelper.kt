@@ -45,14 +45,13 @@ class NetworkHelper(cookiesFile: File? = null) {
             }.launchIn(GlobalScope)
     }
 
+    // Kept beside the cookies, so each start reuses it; a new temporary directory per start was left
+    // behind whenever the sandbox didn't shut down cleanly.
     private val networkCacheDir =
-        Files.createTempDirectory("tsunagu_network_cache").toFile().apply {
-            Runtime.getRuntime().addShutdownHook(
-                Thread {
-                    deleteRecursively()
-                },
-            )
-        }
+        cookiesFile?.parentFile?.let { File(it, "http-cache") }
+            ?: Files.createTempDirectory("tsunagu_network_cache").toFile().apply {
+                Runtime.getRuntime().addShutdownHook(Thread { deleteRecursively() })
+            }
 
     private val baseClientBuilder: OkHttpClient.Builder
         get() {

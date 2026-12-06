@@ -9,6 +9,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 import tsunagu.grpc.MemoStore
+import tsunagu.loader.Dex2JarConverter
 import tsunagu.novel.PluginStorage
 import tsunagu.registry.ExtensionRegistry
 import tsunagu.source.GetSource
@@ -21,6 +22,7 @@ internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Bool
     PluginStorage.baseDir = storageDir
     MemoStore.baseDir = File(storageDir, "memo")
     android.app.Application.prefsRoot = File(storageDir, "shared-prefs")
+    Dex2JarConverter.cacheDir = File(storageDir, "converted-extensions")
     val registry = ExtensionRegistry(extensionsDir, novelEnabled)
     GetSource.bind(registry)
     registry.loadAll()
