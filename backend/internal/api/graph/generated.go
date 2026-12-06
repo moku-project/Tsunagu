@@ -183,6 +183,18 @@ type ComplexityRoot struct {
 		TotalFiles func(childComplexity int) int
 	}
 
+	DuplicatePair struct {
+		A       func(childComplexity int) int
+		B       func(childComplexity int) int
+		Certain func(childComplexity int) int
+	}
+
+	DuplicateTitle struct {
+		Certain func(childComplexity int) int
+		Media   func(childComplexity int) int
+		Score   func(childComplexity int) int
+	}
+
 	Extension struct {
 		ApkURL           func(childComplexity int) int
 		BaseURL          func(childComplexity int) int
@@ -269,6 +281,7 @@ type ComplexityRoot struct {
 		LastViewedAt       func(childComplexity int) int
 		LatestChapter      func(childComplexity int) int
 		Metadata           func(childComplexity int) int
+		Names              func(childComplexity int) int
 		NextUnreadChapter  func(childComplexity int) int
 		ReadingProgress    func(childComplexity int) int
 		ResumePoint        func(childComplexity int) int
@@ -381,7 +394,7 @@ type ComplexityRoot struct {
 
 	Mutation struct {
 		AddContentFilterRule       func(childComplexity int, category string, field model.FilterField, keyword string, minWeight *int32, blockLevel model.ContentBlockLevel) int
-		AddMediaSource             func(childComplexity int, mediaID string, extensionID string, externalID string, makeActive *bool) int
+		AddMediaSource             func(childComplexity int, mediaID string, extensionID string, externalID string, makeActive *bool, force *bool) int
 		AddMediaToFolder           func(childComplexity int, mediaID string, folderID string) int
 		AddRepository              func(childComplexity int, indexURL string, name *string) int
 		ApplyMetadataMatch         func(childComplexity int, mediaID string, providerID string, provider *string) int
@@ -403,6 +416,7 @@ type ComplexityRoot struct {
 		DeleteRepository           func(childComplexity int, repositoryID string) int
 		DequeueDownload            func(childComplexity int, mediaID string, chapterID string) int
 		DisableServerAuth          func(childComplexity int) int
+		DismissDuplicate           func(childComplexity int, mediaID string, otherMediaID string) int
 		EnqueueDownload            func(childComplexity int, mediaID string, chapterIds []string) int
 		ExportMihonBackup          func(childComplexity int) int
 		ImportMihonBackup          func(childComplexity int, name string) int
@@ -413,7 +427,7 @@ type ComplexityRoot struct {
 		InstallSyncExtension       func(childComplexity int, packageName string) int
 		MarkChapterRead            func(childComplexity int, mediaID string, chapterID string) int
 		MarkChaptersRead           func(childComplexity int, mediaID string, chapterIds []string, read bool) int
-		MergeMedia                 func(childComplexity int, intoMediaID string, fromMediaID string) int
+		MergeMedia                 func(childComplexity int, intoMediaID string, fromMediaID string, force *bool) int
 		MigrateMangaDownloadFormat func(childComplexity int, target string) int
 		MigrateMedia               func(childComplexity int, fromMediaID string, toExtensionID string, toExternalID string) int
 		PreviewSyncPeer            func(childComplexity int, address string, code string, addresses []string) int
@@ -492,6 +506,8 @@ type ComplexityRoot struct {
 		DownloadStatus           func(childComplexity int, mediaID string, chapterID string) int
 		DownloaderStatus         func(childComplexity int) int
 		DownloadsMoveJob         func(childComplexity int) int
+		DuplicateSuggestions     func(childComplexity int, limit *int32) int
+		DuplicateTitles          func(childComplexity int, mediaID string, limit *int32) int
 		Extensions               func(childComplexity int, repositoryID *string, query *string, contentType *model.ContentType, lang *string, installed *bool, limit *int32, offset *int32) int
 		FilterOptions            func(childComplexity int, extensionID string) int
 		Folder                   func(childComplexity int, id string) int
@@ -758,6 +774,14 @@ type ComplexityRoot struct {
 		State func(childComplexity int) int
 	}
 
+	TitleName struct {
+		Kind     func(childComplexity int) int
+		Name     func(childComplexity int) int
+		Origin   func(childComplexity int) int
+		Provider func(childComplexity int) int
+		SourceID func(childComplexity int) int
+	}
+
 	TrackLink struct {
 		FinishedAt      func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -892,6 +916,7 @@ type MediaResolver interface {
 	Source(ctx context.Context, obj *model.Media) (*model.Extension, error)
 	DownloadFolderPath(ctx context.Context, obj *model.Media) (*string, error)
 	ResumePoint(ctx context.Context, obj *model.Media) (*model.ResumePoint, error)
+	Names(ctx context.Context, obj *model.Media) ([]*model.TitleName, error)
 	Sources(ctx context.Context, obj *model.Media) ([]*model.MediaSource, error)
 }
 type MetadataMatchResolver interface {
@@ -978,14 +1003,15 @@ type MutationResolver interface {
 	ResetReadingStats(ctx context.Context) (bool, error)
 	StartMigration(ctx context.Context, items []*model.MigrationItemInput) (*model.MigrationJob, error)
 	CancelMigration(ctx context.Context) (*model.MigrationJob, error)
+	DismissDuplicate(ctx context.Context, mediaID string, otherMediaID string) (bool, error)
 	StartDownloadsMove(ctx context.Context, newPath string, migrate bool) (*model.DownloadsMoveJob, error)
 	RestoreDatabaseBackup(ctx context.Context, name string) (bool, error)
-	AddMediaSource(ctx context.Context, mediaID string, extensionID string, externalID string, makeActive *bool) (*model.Media, error)
+	AddMediaSource(ctx context.Context, mediaID string, extensionID string, externalID string, makeActive *bool, force *bool) (*model.Media, error)
 	SetActiveMediaSource(ctx context.Context, sourceID string) (*model.Media, error)
 	ReorderMediaSources(ctx context.Context, mediaID string, sourceIds []string) (*model.Media, error)
 	RemoveMediaSource(ctx context.Context, sourceID string) (*model.Media, error)
 	SplitMediaSource(ctx context.Context, sourceID string) (*model.Media, error)
-	MergeMedia(ctx context.Context, intoMediaID string, fromMediaID string) (*model.Media, error)
+	MergeMedia(ctx context.Context, intoMediaID string, fromMediaID string, force *bool) (*model.Media, error)
 	CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error)
 	PreviewSyncPeer(ctx context.Context, address string, code string, addresses []string) (*model.SyncPairPreview, error)
 	ConnectSyncPeer(ctx context.Context, address string, code string, node string, addresses []string) (*model.SyncPeer, error)
@@ -1041,6 +1067,8 @@ type QueryResolver interface {
 	ReadingSessions(ctx context.Context, limit *int32, before *time.Time, mediaID *string) ([]*model.ReadingSession, error)
 	ReadingStats(ctx context.Context, timeZone *string) (*model.ReadingStats, error)
 	MigrationJob(ctx context.Context) (*model.MigrationJob, error)
+	DuplicateTitles(ctx context.Context, mediaID string, limit *int32) ([]*model.DuplicateTitle, error)
+	DuplicateSuggestions(ctx context.Context, limit *int32) ([]*model.DuplicatePair, error)
 	DownloadsMoveJob(ctx context.Context) (*model.DownloadsMoveJob, error)
 	SyncStatus(ctx context.Context) (*model.SyncStatus, error)
 	SyncNearby(ctx context.Context) ([]*model.SyncNearbyDevice, error)
@@ -1673,6 +1701,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.DownloadsMoveJob.TotalFiles(childComplexity), true
 
+	case "DuplicatePair.a":
+		if e.ComplexityRoot.DuplicatePair.A == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DuplicatePair.A(childComplexity), true
+	case "DuplicatePair.b":
+		if e.ComplexityRoot.DuplicatePair.B == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DuplicatePair.B(childComplexity), true
+	case "DuplicatePair.certain":
+		if e.ComplexityRoot.DuplicatePair.Certain == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DuplicatePair.Certain(childComplexity), true
+
+	case "DuplicateTitle.certain":
+		if e.ComplexityRoot.DuplicateTitle.Certain == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DuplicateTitle.Certain(childComplexity), true
+	case "DuplicateTitle.media":
+		if e.ComplexityRoot.DuplicateTitle.Media == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DuplicateTitle.Media(childComplexity), true
+	case "DuplicateTitle.score":
+		if e.ComplexityRoot.DuplicateTitle.Score == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DuplicateTitle.Score(childComplexity), true
+
 	case "Extension.apkUrl":
 		if e.ComplexityRoot.Extension.ApkURL == nil {
 			break
@@ -2081,6 +2147,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Media.Metadata(childComplexity), true
+	case "Media.names":
+		if e.ComplexityRoot.Media.Names == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Media.Names(childComplexity), true
 	case "Media.nextUnreadChapter":
 		if e.ComplexityRoot.Media.NextUnreadChapter == nil {
 			break
@@ -2615,7 +2687,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.AddMediaSource(childComplexity, args["mediaId"].(string), args["extensionId"].(string), args["externalId"].(string), args["makeActive"].(*bool)), true
+		return e.ComplexityRoot.Mutation.AddMediaSource(childComplexity, args["mediaId"].(string), args["extensionId"].(string), args["externalId"].(string), args["makeActive"].(*bool), args["force"].(*bool)), true
 	case "Mutation.addMediaToFolder":
 		if e.ComplexityRoot.Mutation.AddMediaToFolder == nil {
 			break
@@ -2822,6 +2894,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DisableServerAuth(childComplexity), true
+	case "Mutation.dismissDuplicate":
+		if e.ComplexityRoot.Mutation.DismissDuplicate == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_dismissDuplicate_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DismissDuplicate(childComplexity, args["mediaId"].(string), args["otherMediaId"].(string)), true
 	case "Mutation.enqueueDownload":
 		if e.ComplexityRoot.Mutation.EnqueueDownload == nil {
 			break
@@ -2932,7 +3015,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.MergeMedia(childComplexity, args["intoMediaId"].(string), args["fromMediaId"].(string)), true
+		return e.ComplexityRoot.Mutation.MergeMedia(childComplexity, args["intoMediaId"].(string), args["fromMediaId"].(string), args["force"].(*bool)), true
 	case "Mutation.migrateMangaDownloadFormat":
 		if e.ComplexityRoot.Mutation.MigrateMangaDownloadFormat == nil {
 			break
@@ -3664,6 +3747,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.DownloadsMoveJob(childComplexity), true
+	case "Query.duplicateSuggestions":
+		if e.ComplexityRoot.Query.DuplicateSuggestions == nil {
+			break
+		}
+
+		args, err := ec.field_Query_duplicateSuggestions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DuplicateSuggestions(childComplexity, args["limit"].(*int32)), true
+	case "Query.duplicateTitles":
+		if e.ComplexityRoot.Query.DuplicateTitles == nil {
+			break
+		}
+
+		args, err := ec.field_Query_duplicateTitles_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DuplicateTitles(childComplexity, args["mediaId"].(string), args["limit"].(*int32)), true
 	case "Query.extensions":
 		if e.ComplexityRoot.Query.Extensions == nil {
 			break
@@ -4889,6 +4994,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TextFilter.State(childComplexity), true
 
+	case "TitleName.kind":
+		if e.ComplexityRoot.TitleName.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TitleName.Kind(childComplexity), true
+	case "TitleName.name":
+		if e.ComplexityRoot.TitleName.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TitleName.Name(childComplexity), true
+	case "TitleName.origin":
+		if e.ComplexityRoot.TitleName.Origin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TitleName.Origin(childComplexity), true
+	case "TitleName.provider":
+		if e.ComplexityRoot.TitleName.Provider == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TitleName.Provider(childComplexity), true
+	case "TitleName.sourceId":
+		if e.ComplexityRoot.TitleName.SourceID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TitleName.SourceID(childComplexity), true
+
 	case "TrackLink.finishedAt":
 		if e.ComplexityRoot.TrackLink.FinishedAt == nil {
 			break
@@ -5403,7 +5539,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "history.graphqls" "migration.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sources.graphqls" "sync.graphqls" "webui.graphqls"
+//go:embed "history.graphqls" "migration.graphqls" "names.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sources.graphqls" "sync.graphqls" "webui.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -5417,6 +5553,7 @@ func sourceData(filename string) string {
 var sources = []*ast.Source{
 	{Name: "history.graphqls", Input: sourceData("history.graphqls"), BuiltIn: false},
 	{Name: "migration.graphqls", Input: sourceData("migration.graphqls"), BuiltIn: false},
+	{Name: "names.graphqls", Input: sourceData("names.graphqls"), BuiltIn: false},
 	{Name: "relocate.graphqls", Input: sourceData("relocate.graphqls"), BuiltIn: false},
 	{Name: "restore.graphqls", Input: sourceData("restore.graphqls"), BuiltIn: false},
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
@@ -5702,6 +5839,30 @@ func (ec *executionContext) childFields_DownloadsMoveJob(ctx context.Context, fi
 	return nil, fmt.Errorf("no field named %q was found under type DownloadsMoveJob", field.Name)
 }
 
+func (ec *executionContext) childFields_DuplicatePair(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "a":
+		return ec.fieldContext_DuplicatePair_a(ctx, field)
+	case "b":
+		return ec.fieldContext_DuplicatePair_b(ctx, field)
+	case "certain":
+		return ec.fieldContext_DuplicatePair_certain(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DuplicatePair", field.Name)
+}
+
+func (ec *executionContext) childFields_DuplicateTitle(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "media":
+		return ec.fieldContext_DuplicateTitle_media(ctx, field)
+	case "certain":
+		return ec.fieldContext_DuplicateTitle_certain(ctx, field)
+	case "score":
+		return ec.fieldContext_DuplicateTitle_score(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DuplicateTitle", field.Name)
+}
+
 func (ec *executionContext) childFields_Extension(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -5878,6 +6039,8 @@ func (ec *executionContext) childFields_Media(ctx context.Context, field graphql
 		return ec.fieldContext_Media_downloadFolderPath(ctx, field)
 	case "resumePoint":
 		return ec.fieldContext_Media_resumePoint(ctx, field)
+	case "names":
+		return ec.fieldContext_Media_names(ctx, field)
 	case "sources":
 		return ec.fieldContext_Media_sources(ctx, field)
 	}
@@ -6488,6 +6651,22 @@ func (ec *executionContext) childFields_TagFacet(ctx context.Context, field grap
 	return nil, fmt.Errorf("no field named %q was found under type TagFacet", field.Name)
 }
 
+func (ec *executionContext) childFields_TitleName(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_TitleName_name(ctx, field)
+	case "origin":
+		return ec.fieldContext_TitleName_origin(ctx, field)
+	case "sourceId":
+		return ec.fieldContext_TitleName_sourceId(ctx, field)
+	case "provider":
+		return ec.fieldContext_TitleName_provider(ctx, field)
+	case "kind":
+		return ec.fieldContext_TitleName_kind(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TitleName", field.Name)
+}
+
 func (ec *executionContext) childFields_TrackLink(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -6871,6 +7050,14 @@ func (ec *executionContext) field_Mutation_addMediaSource_args(ctx context.Conte
 		return nil, err
 	}
 	args["makeActive"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "force",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["force"] = arg4
 	return args, nil
 }
 
@@ -7226,6 +7413,28 @@ func (ec *executionContext) field_Mutation_dequeueDownload_args(ctx context.Cont
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_dismissDuplicate_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["mediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "otherMediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["otherMediaId"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_enqueueDownload_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -7405,6 +7614,14 @@ func (ec *executionContext) field_Mutation_mergeMedia_args(ctx context.Context, 
 		return nil, err
 	}
 	args["fromMediaId"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "force",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["force"] = arg2
 	return args, nil
 }
 
@@ -8547,6 +8764,42 @@ func (ec *executionContext) field_Query_downloadStatus_args(ctx context.Context,
 		return nil, err
 	}
 	args["chapterId"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_duplicateSuggestions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_duplicateTitles_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "mediaId",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["mediaId"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
 	return args, nil
 }
 
@@ -11477,6 +11730,171 @@ func (ec *executionContext) fieldContext_DownloadsMoveJob_finishedAt(_ context.C
 	return graphql.NewScalarFieldContext("DownloadsMoveJob", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
+func (ec *executionContext) _DuplicatePair_a(ctx context.Context, field graphql.CollectedField, obj *model.DuplicatePair) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DuplicatePair_a(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.A, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DuplicatePair_a(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DuplicatePair",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DuplicatePair_b(ctx context.Context, field graphql.CollectedField, obj *model.DuplicatePair) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DuplicatePair_b(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.B, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DuplicatePair_b(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DuplicatePair",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DuplicatePair_certain(ctx context.Context, field graphql.CollectedField, obj *model.DuplicatePair) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DuplicatePair_certain(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Certain, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DuplicatePair_certain(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DuplicatePair", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _DuplicateTitle_media(ctx context.Context, field graphql.CollectedField, obj *model.DuplicateTitle) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DuplicateTitle_media(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Media, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DuplicateTitle_media(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DuplicateTitle",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DuplicateTitle_certain(ctx context.Context, field graphql.CollectedField, obj *model.DuplicateTitle) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DuplicateTitle_certain(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Certain, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DuplicateTitle_certain(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DuplicateTitle", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _DuplicateTitle_score(ctx context.Context, field graphql.CollectedField, obj *model.DuplicateTitle) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DuplicateTitle_score(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Score, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DuplicateTitle_score(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DuplicateTitle", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
 func (ec *executionContext) _Extension_id(ctx context.Context, field graphql.CollectedField, obj *model.Extension) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13356,6 +13774,38 @@ func (ec *executionContext) fieldContext_Media_resumePoint(_ context.Context, fi
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ResumePoint(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Media_names(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Media_names(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Media().Names(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.TitleName) graphql.Marshaler {
+			return ec.marshalNTitleName2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTitleNameᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Media_names(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Media",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TitleName(ctx, field)
 		},
 	}
 	return fc, nil
@@ -18312,6 +18762,50 @@ func (ec *executionContext) fieldContext_Mutation_cancelMigration(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_dismissDuplicate(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_dismissDuplicate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DismissDuplicate(ctx, fc.Args["mediaId"].(string), fc.Args["otherMediaId"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_dismissDuplicate(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_dismissDuplicate_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_startDownloadsMove(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -18410,7 +18904,7 @@ func (ec *executionContext) _Mutation_addMediaSource(ctx context.Context, field 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().AddMediaSource(ctx, fc.Args["mediaId"].(string), fc.Args["extensionId"].(string), fc.Args["externalId"].(string), fc.Args["makeActive"].(*bool))
+			return ec.Resolvers.Mutation().AddMediaSource(ctx, fc.Args["mediaId"].(string), fc.Args["extensionId"].(string), fc.Args["externalId"].(string), fc.Args["makeActive"].(*bool), fc.Args["force"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
@@ -18630,7 +19124,7 @@ func (ec *executionContext) _Mutation_mergeMedia(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().MergeMedia(ctx, fc.Args["intoMediaId"].(string), fc.Args["fromMediaId"].(string))
+			return ec.Resolvers.Mutation().MergeMedia(ctx, fc.Args["intoMediaId"].(string), fc.Args["fromMediaId"].(string), fc.Args["force"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
@@ -20752,6 +21246,94 @@ func (ec *executionContext) fieldContext_Query_migrationJob(_ context.Context, f
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MigrationJob(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_duplicateTitles(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_duplicateTitles(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().DuplicateTitles(ctx, fc.Args["mediaId"].(string), fc.Args["limit"].(*int32))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.DuplicateTitle) graphql.Marshaler {
+			return ec.marshalNDuplicateTitle2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicateTitleᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_duplicateTitles(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DuplicateTitle(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_duplicateTitles_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_duplicateSuggestions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_duplicateSuggestions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().DuplicateSuggestions(ctx, fc.Args["limit"].(*int32))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.DuplicatePair) graphql.Marshaler {
+			return ec.marshalNDuplicatePair2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicatePairᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_duplicateSuggestions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DuplicatePair(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_duplicateSuggestions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -24383,6 +24965,121 @@ func (ec *executionContext) _TextFilter_state(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_TextFilter_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TextFilter", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _TitleName_name(ctx context.Context, field graphql.CollectedField, obj *model.TitleName) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TitleName_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TitleName_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TitleName", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _TitleName_origin(ctx context.Context, field graphql.CollectedField, obj *model.TitleName) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TitleName_origin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Origin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TitleName_origin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TitleName", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _TitleName_sourceId(ctx context.Context, field graphql.CollectedField, obj *model.TitleName) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TitleName_sourceId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SourceID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TitleName_sourceId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TitleName", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _TitleName_provider(ctx context.Context, field graphql.CollectedField, obj *model.TitleName) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TitleName_provider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Provider, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TitleName_provider(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TitleName", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _TitleName_kind(ctx context.Context, field graphql.CollectedField, obj *model.TitleName) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TitleName_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TitleName_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TitleName", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
 func (ec *executionContext) _TrackLink_id(ctx context.Context, field graphql.CollectedField, obj *model.TrackLink) (ret graphql.Marshaler) {
@@ -29175,6 +29872,102 @@ func (ec *executionContext) _DownloadsMoveJob(ctx context.Context, sel ast.Selec
 	return out
 }
 
+var duplicatePairImplementors = []string{"DuplicatePair"}
+
+func (ec *executionContext) _DuplicatePair(ctx context.Context, sel ast.SelectionSet, obj *model.DuplicatePair) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, duplicatePairImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DuplicatePair")
+		case "a":
+			out.Values[i] = ec._DuplicatePair_a(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "b":
+			out.Values[i] = ec._DuplicatePair_b(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "certain":
+			out.Values[i] = ec._DuplicatePair_certain(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var duplicateTitleImplementors = []string{"DuplicateTitle"}
+
+func (ec *executionContext) _DuplicateTitle(ctx context.Context, sel ast.SelectionSet, obj *model.DuplicateTitle) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, duplicateTitleImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DuplicateTitle")
+		case "media":
+			out.Values[i] = ec._DuplicateTitle_media(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "certain":
+			out.Values[i] = ec._DuplicateTitle_certain(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "score":
+			out.Values[i] = ec._DuplicateTitle_score(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var extensionImplementors = []string{"Extension"}
 
 func (ec *executionContext) _Extension(ctx context.Context, sel ast.SelectionSet, obj *model.Extension) graphql.Marshaler {
@@ -30276,6 +31069,44 @@ func (ec *executionContext) _Media(ctx context.Context, sel ast.SelectionSet, ob
 				}()
 				res = ec._Media_resumePoint(ctx, field, obj)
 				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "names":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Media_names(ctx, field, obj)
+				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
 				return res
@@ -31625,6 +32456,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "dismissDuplicate":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_dismissDuplicate(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "startDownloadsMove":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_startDownloadsMove(ctx, field)
@@ -32757,6 +33595,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				}()
 				res = ec._Query_migrationJob(ctx, field)
 				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "duplicateTitles":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_duplicateTitles(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "duplicateSuggestions":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_duplicateSuggestions(ctx, field)
+				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
 				return res
@@ -34540,6 +35422,64 @@ func (ec *executionContext) _TextFilter(ctx context.Context, sel ast.SelectionSe
 	return out
 }
 
+var titleNameImplementors = []string{"TitleName"}
+
+func (ec *executionContext) _TitleName(ctx context.Context, sel ast.SelectionSet, obj *model.TitleName) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, titleNameImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TitleName")
+		case "name":
+			out.Values[i] = ec._TitleName_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "origin":
+			out.Values[i] = ec._TitleName_origin(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sourceId":
+			out.Values[i] = ec._TitleName_sourceId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "provider":
+			out.Values[i] = ec._TitleName_provider(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._TitleName_kind(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var trackLinkImplementors = []string{"TrackLink"}
 
 func (ec *executionContext) _TrackLink(ctx context.Context, sel ast.SelectionSet, obj *model.TrackLink) graphql.Marshaler {
@@ -35903,6 +36843,58 @@ func (ec *executionContext) marshalNDownloadsMovePhase2tsunaguᚋbackendᚋinter
 	return v
 }
 
+func (ec *executionContext) marshalNDuplicatePair2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicatePairᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DuplicatePair) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDuplicatePair2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicatePair(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDuplicatePair2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicatePair(ctx context.Context, sel ast.SelectionSet, v *model.DuplicatePair) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DuplicatePair(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDuplicateTitle2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicateTitleᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.DuplicateTitle) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDuplicateTitle2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicateTitle(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDuplicateTitle2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐDuplicateTitle(ctx context.Context, sel ast.SelectionSet, v *model.DuplicateTitle) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DuplicateTitle(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNExtension2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐExtensionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Extension) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -36947,6 +37939,32 @@ func (ec *executionContext) marshalNTime2timeᚐTime(ctx context.Context, sel as
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNTitleName2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTitleNameᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TitleName) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTitleName2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTitleName(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTitleName2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTitleName(ctx context.Context, sel ast.SelectionSet, v *model.TitleName) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._TitleName(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNTrackLink2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTrackLinkᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TrackLink) graphql.Marshaler {

@@ -47,9 +47,10 @@ extend type Mutation {
   """
   Add an entry from a source to a title and fetch its chapters. An entry that already belongs to
   another title brings that title along: the two are merged. With makeActive the entry becomes the
-  source the title's chapters and details come from.
+  source the title's chapters and details come from. Merging in a title matched to a different
+  metadata entry is refused unless force is set.
   """
-  addMediaSource(mediaId: ID!, extensionId: ID!, externalId: String!, makeActive: Boolean = false): Media!
+  addMediaSource(mediaId: ID!, extensionId: ID!, externalId: String!, makeActive: Boolean = false, force: Boolean = false): Media!
   "Make a source the one its title's chapters and details come from. Read state carries over to its matching chapters, as in a migration."
   setActiveMediaSource(sourceId: ID!): Media!
   "Set the order a title's sources are tried in; the first becomes active. List each source once."
@@ -61,6 +62,10 @@ extend type Mutation {
   removeMediaSource(sourceId: ID!): Media!
   "Move a source out into a title of its own, for an entry that is a different work. Returns the new title."
   splitMediaSource(sourceId: ID!): Media!
-  "Fold one title into another: its sources are added after into's and its folders, trackers and history join. Returns the title that remains."
-  mergeMedia(intoMediaId: ID!, fromMediaId: ID!): Media!
+  """
+  Fold one title into another: its sources are added after into's and its folders, trackers, names and
+  history join. Titles matched to different metadata entries are refused unless force is set. Returns
+  the title that remains.
+  """
+  mergeMedia(intoMediaId: ID!, fromMediaId: ID!, force: Boolean = false): Media!
 }

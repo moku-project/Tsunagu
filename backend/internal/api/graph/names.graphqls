@@ -1,0 +1,53 @@
+"One name a title goes by."
+type TitleName {
+  name: String!
+  "source: what one of the title's sources calls it. metadata: a name its metadata match lists."
+  origin: String!
+  "The source that calls it this, for origin source."
+  sourceId: ID
+  "The metadata provider that lists it, for origin metadata."
+  provider: String
+  "What sort of name it is on the provider: english, romaji, native or synonym."
+  kind: String
+}
+
+"A library title that looks like the same work as another."
+type DuplicateTitle {
+  media: Media!
+  "Both titles are matched to the same metadata entry."
+  certain: Boolean!
+  "How alike their closest names are, from 0 to 1."
+  score: Float!
+}
+
+"Two library titles that look like the same work."
+type DuplicatePair {
+  a: Media!
+  b: Media!
+  "Both are matched to the same metadata entry; otherwise they share a name."
+  certain: Boolean!
+}
+
+extend type Media {
+  "Every name the title goes by: its sources' names, then its metadata match's."
+  names: [TitleName!]! @goField(forceResolver: true)
+}
+
+extend type Query {
+  """
+  Library titles that look like the same work as a title: matched to the same metadata entry, or
+  with a name alike enough. Titles matched to a different entry and dismissed pairs are left out.
+  These are suggestions; nothing is merged without mergeMedia.
+  """
+  duplicateTitles(mediaId: ID!, limit: Int = 20): [DuplicateTitle!]!
+  """
+  Pairs of library titles matched to the same metadata entry or sharing a name exactly, certain pairs
+  first.
+  """
+  duplicateSuggestions(limit: Int = 50): [DuplicatePair!]!
+}
+
+extend type Mutation {
+  "Record that two titles aren't the same work, so they aren't suggested as duplicates again."
+  dismissDuplicate(mediaId: ID!, otherMediaId: ID!): Boolean!
+}

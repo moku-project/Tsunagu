@@ -182,6 +182,23 @@ type DownloadsMoveJob struct {
 	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
 }
 
+// Two library titles that look like the same work.
+type DuplicatePair struct {
+	A *Media `json:"a"`
+	B *Media `json:"b"`
+	// Both are matched to the same metadata entry; otherwise they share a name.
+	Certain bool `json:"certain"`
+}
+
+// A library title that looks like the same work as another.
+type DuplicateTitle struct {
+	Media *Media `json:"media"`
+	// Both titles are matched to the same metadata entry.
+	Certain bool `json:"certain"`
+	// How alike their closest names are, from 0 to 1.
+	Score float64 `json:"score"`
+}
+
 type Extension struct {
 	ID               string      `json:"id"`
 	RepositoryID     string      `json:"repositoryId"`
@@ -320,6 +337,8 @@ type Media struct {
 	Source             *Extension         `json:"source,omitempty"`
 	DownloadFolderPath *string            `json:"downloadFolderPath,omitempty"`
 	ResumePoint        *ResumePoint       `json:"resumePoint,omitempty"`
+	// Every name the title goes by: its sources' names, then its metadata match's.
+	Names []*TitleName `json:"names"`
 	// Every source the title is read from, active first.
 	Sources []*MediaSource `json:"sources"`
 }
@@ -764,6 +783,19 @@ func (TextFilter) IsFilterNode() {}
 
 type TextFilterInput struct {
 	State string `json:"state"`
+}
+
+// One name a title goes by.
+type TitleName struct {
+	Name string `json:"name"`
+	// source: what one of the title's sources calls it. metadata: a name its metadata match lists.
+	Origin string `json:"origin"`
+	// The source that calls it this, for origin source.
+	SourceID *string `json:"sourceId,omitempty"`
+	// The metadata provider that lists it, for origin metadata.
+	Provider *string `json:"provider,omitempty"`
+	// What sort of name it is on the provider: english, romaji, native or synonym.
+	Kind *string `json:"kind,omitempty"`
 }
 
 type TrackLink struct {

@@ -151,6 +151,11 @@ type MediaGenre struct {
 	GenreID int64 `json:"genre_id"`
 }
 
+type MediaNotDuplicate struct {
+	MediaA int64 `json:"media_a"`
+	MediaB int64 `json:"media_b"`
+}
+
 type MediaSource struct {
 	ID                 int64          `json:"id"`
 	MediaID            int64          `json:"media_id"`
@@ -180,6 +185,17 @@ type MediaTag struct {
 	MediaID int64 `json:"media_id"`
 	TagID   int64 `json:"tag_id"`
 	Weight  int64 `json:"weight"`
+}
+
+type MediaTitle struct {
+	ID         int64         `json:"id"`
+	MediaID    int64         `json:"media_id"`
+	Name       string        `json:"name"`
+	Normalized string        `json:"normalized"`
+	Origin     string        `json:"origin"`
+	SourceID   sql.NullInt64 `json:"source_id"`
+	Provider   string        `json:"provider"`
+	Kind       string        `json:"kind"`
 }
 
 type Medium struct {

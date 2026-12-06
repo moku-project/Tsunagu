@@ -16,6 +16,7 @@ type Querier interface {
 	AddMediaToFolder(ctx context.Context, arg AddMediaToFolderParams) error
 	AddMediaToLibrary(ctx context.Context, id int64) (Medium, error)
 	AddTagToMedia(ctx context.Context, arg AddTagToMediaParams) error
+	AddTitleName(ctx context.Context, arg AddTitleNameParams) error
 	BackfillMissingCoversFromMetadata(ctx context.Context) (int64, error)
 	CancelChapterDeletions(ctx context.Context, chapterIds []int64) error
 	ChapterHasDownload(ctx context.Context, chapterID int64) (bool, error)
@@ -61,12 +62,15 @@ type Querier interface {
 	DeleteMediaAutomation(ctx context.Context, mediaID int64) error
 	DeleteMediaSource(ctx context.Context, id int64) error
 	DeleteMetadataLink(ctx context.Context, arg DeleteMetadataLinkParams) error
+	DeleteMetadataTitleNames(ctx context.Context, arg DeleteMetadataTitleNamesParams) error
 	DeleteNovelChapterContent(ctx context.Context, chapterID int64) error
 	DeleteRepository(ctx context.Context, id int64) error
+	DeleteSourceTitleNames(ctx context.Context, sourceID sql.NullInt64) error
 	DeleteTag(ctx context.Context, id int64) error
 	DeleteTrackerAccountByType(ctx context.Context, trackerType string) error
 	DeleteTrackerLink(ctx context.Context, id int64) error
 	DeleteUserContentFilterRules(ctx context.Context) error
+	DismissDuplicate(ctx context.Context, arg DismissDuplicateParams) error
 	// No row when the chapter is already queued, downloading, or downloaded.
 	// Files on record, whatever the download history says: a new download would
 	// replace (and, failing, used to delete) the copy already there.
@@ -134,6 +138,7 @@ type Querier interface {
 	ListChaptersMissingNumber(ctx context.Context) ([]ListChaptersMissingNumberRow, error)
 	ListCompletedChapterTitles(ctx context.Context, mediaID int64) ([]ListCompletedChapterTitlesRow, error)
 	ListContentFilterRules(ctx context.Context) ([]ContentFilterRule, error)
+	ListDismissedDuplicates(ctx context.Context, mediaID int64) ([]int64, error)
 	ListDownloadedChapterIDsBySource(ctx context.Context, sourceID int64) ([]int64, error)
 	ListDownloadedEpisodeStreamsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListDownloadedEpisodeStreamsByChapterIDsRow, error)
 	ListDownloadedNovelContentByChapterIDs(ctx context.Context, chapterIds []int64) ([]NovelChapterContent, error)
@@ -148,7 +153,13 @@ type Querier interface {
 	ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genre, error)
 	ListInstalledExtensions(ctx context.Context) ([]Extension, error)
 	ListInstalledExtensionsWithSourceID(ctx context.Context) ([]Extension, error)
+	// Pairs of library titles of the same content type that are linked to the same metadata entry or share a
+	// normalized name, minus pairs linked to different entries and pairs the user dismissed. Candidates come
+	// from the two indexed joins, so this doesn't compare every pair of titles.
+	ListLibraryDuplicatePairs(ctx context.Context, limit int64) ([]ListLibraryDuplicatePairsRow, error)
 	ListLibraryMediaForExport(ctx context.Context) ([]Medium, error)
+	// The names of every title in the library of one content type, for comparing against.
+	ListLibraryTitleNames(ctx context.Context, contentType string) ([]ListLibraryTitleNamesRow, error)
 	ListLocalMedia(ctx context.Context) ([]Medium, error)
 	ListMangaPages(ctx context.Context, chapterID int64) ([]MangaPage, error)
 	ListMediaAutomation(ctx context.Context) ([]MediaAutomation, error)
@@ -162,6 +173,8 @@ type Querier interface {
 	ListMediaSources(ctx context.Context, mediaID int64) ([]MediaSource, error)
 	ListMetadataLinksByMedia(ctx context.Context, mediaID int64) ([]MetadataLink, error)
 	ListMetadataLinksByMediaIDs(ctx context.Context, mediaIds []int64) ([]MetadataLink, error)
+	// Metadata matches whose names aren't recorded: those made before names were kept.
+	ListMetadataLinksWithoutNames(ctx context.Context, provider string) ([]ListMetadataLinksWithoutNamesRow, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
 	// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
@@ -179,10 +192,18 @@ type Querier interface {
 	// Every source of the given titles in order, with whether its extension is installed and how many
 	// chapters it lists, for showing them.
 	ListSourcesOfTitles(ctx context.Context, mediaIds []int64) ([]ListSourcesOfTitlesRow, error)
+	// Sources whose name isn't recorded yet: every source once, the first time the server starts with names.
+	ListSourcesWithoutNames(ctx context.Context) ([]ListSourcesWithoutNamesRow, error)
 	ListTags(ctx context.Context) ([]Tag, error)
 	ListTagsByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListTagsByMediaIDsRow, error)
 	ListTagsForMedia(ctx context.Context, mediaID int64) ([]Tag, error)
 	ListTagsWithWeightForMedia(ctx context.Context, mediaID int64) ([]ListTagsWithWeightForMediaRow, error)
+	ListTitleNames(ctx context.Context, mediaID int64) ([]MediaTitle, error)
+	ListTitleNamesByMediaIDs(ctx context.Context, mediaIds []int64) ([]MediaTitle, error)
+	// Titles linked to a different entry of a provider the given title is linked to: a different work.
+	ListTitlesWithOtherMetadata(ctx context.Context, mediaID int64) ([]int64, error)
+	// Titles linked to the same metadata entry as the given title: the same work, certainly.
+	ListTitlesWithTheSameMetadata(ctx context.Context, mediaID int64) ([]int64, error)
 	ListTrackerAccounts(ctx context.Context) ([]TrackerAccount, error)
 	ListTrackerLinksByMedia(ctx context.Context, mediaID int64) ([]TrackerLink, error)
 	ListTrackerLinksByMediaIDs(ctx context.Context, mediaIds []int64) ([]TrackerLink, error)
@@ -198,6 +219,9 @@ type Querier interface {
 	MarkSourcesExtensionRemoved(ctx context.Context, extensionID sql.NullInt64) error
 	MaxReadChapterNumber(ctx context.Context, mediaID int64) (float64, error)
 	MediaInAutoDownloadFolder(ctx context.Context, mediaID int64) (bool, error)
+	// A provider entry each of two titles is linked to, where they differ; empty when they agree or either
+	// isn't linked.
+	MetadataConflict(ctx context.Context, arg MetadataConflictParams) (MetadataConflictRow, error)
 	MoveChapterBookmark(ctx context.Context, arg MoveChapterBookmarkParams) error
 	MoveChapterDownloads(ctx context.Context, arg MoveChapterDownloadsParams) error
 	MoveChapterEpisodeStream(ctx context.Context, arg MoveChapterEpisodeStreamParams) error
@@ -209,6 +233,7 @@ type Querier interface {
 	MoveMediaSource(ctx context.Context, arg MoveMediaSourceParams) error
 	MoveMediaSyncAliases(ctx context.Context, arg MoveMediaSyncAliasesParams) error
 	MoveSourceChapters(ctx context.Context, arg MoveSourceChaptersParams) error
+	MoveSourceTitleNames(ctx context.Context, arg MoveSourceTitleNamesParams) error
 	NextMediaSourcePriority(ctx context.Context, mediaID int64) (int64, error)
 	NextUnreadChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
 	QueryExtensions(ctx context.Context, arg QueryExtensionsParams) ([]Extension, error)

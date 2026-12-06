@@ -35,13 +35,14 @@ func isActiveSource(m sqlcgen.Medium, src sqlcgen.MediaSource) bool {
 // stay where they are and the switch can be undone. Read state carries over to the new source's
 // matching chapters, as a migration always did.
 func (s *Syncer) MigrateMedia(ctx context.Context, c *sandbox.Client, fromMediaID int64, toPackageName, toExternalID string) (sqlcgen.Medium, error) {
-	return s.AttachSource(ctx, c, fromMediaID, toPackageName, toExternalID, true)
+	return s.AttachSource(ctx, c, fromMediaID, toPackageName, toExternalID, true, false)
 }
 
 // AttachSource adds a source's entry to a title, merging in the title the entry already belongs to,
 // if any, and fetches the entry's chapters. With makeActive the entry becomes the active source: the
 // title takes its details and chapter list, and read state carries over to its matching chapters.
-func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID int64, packageName, externalID string, makeActive bool) (sqlcgen.Medium, error) {
+// Merging in a title matched to a different work is refused unless force is set.
+func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID int64, packageName, externalID string, makeActive, force bool) (sqlcgen.Medium, error) {
 	if _, err := s.q.GetMedia(ctx, mediaID); err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("get media %d: %w", mediaID, err)
 	}
@@ -57,7 +58,7 @@ func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID in
 	if listing.ExternalID == "" {
 		listing.ExternalID = externalID
 	}
-	src, err := s.titles.Attach(ctx, mediaID, listing)
+	src, err := s.titles.Attach(ctx, mediaID, listing, force)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
@@ -132,9 +133,9 @@ func (s *Syncer) SplitSource(ctx context.Context, sourceID int64) (sqlcgen.Mediu
 	return s.titles.Split(ctx, sourceID)
 }
 
-// MergeTitles folds one title into another.
-func (s *Syncer) MergeTitles(ctx context.Context, intoID, fromID int64) (sqlcgen.Medium, error) {
-	if err := s.titles.Merge(ctx, intoID, fromID); err != nil {
+// MergeTitles folds one title into another; titles matched to different works only with force.
+func (s *Syncer) MergeTitles(ctx context.Context, intoID, fromID int64, force bool) (sqlcgen.Medium, error) {
+	if err := s.titles.Merge(ctx, intoID, fromID, force); err != nil {
 		return sqlcgen.Medium{}, err
 	}
 	return s.q.GetMedia(ctx, intoID)

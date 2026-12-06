@@ -10,9 +10,10 @@ import (
 
 // What another device did to a title's sources, applied by Moku Sync inside the transaction it holds.
 
-// MergeTx folds title from into title into, as Merge does.
+// MergeTx folds title from into title into, as Merge does. Another device already decided to merge
+// them, so matches to different works don't stop it.
 func MergeTx(ctx context.Context, db sqlcgen.DBTX, intoID, fromID int64) error {
-	return merge(ctx, db, intoID, fromID)
+	return merge(ctx, db, intoID, fromID, true)
 }
 
 // AttachIdentityTx adds a source to a title by its identity alone, as another device reported it. The

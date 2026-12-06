@@ -2,13 +2,15 @@ package titles
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
 // merge folds title from into title into; Store.Merge and MergeTx run it in a transaction.
-func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64) error {
+func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force bool) error {
 	q := sqlcgen.New(tx)
 	if intoID == fromID {
 		return ErrSameTitle
@@ -23,6 +25,15 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64) error {
 	}
 	if into.ContentType != from.ContentType {
 		return ErrKindMismatch
+	}
+	if !force {
+		c, err := q.MetadataConflict(ctx, sqlcgen.MetadataConflictParams{MediaID: intoID, MediaID_2: fromID})
+		if err == nil {
+			return fmt.Errorf("%w (%s %s and %s)", ErrDifferentWorks, c.Provider, c.AID, c.BID)
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("compare metadata: %w", err)
+		}
 	}
 	sources, err := q.ListMediaSources(ctx, fromID)
 	if err != nil {
@@ -54,6 +65,11 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64) error {
 		{"folders", `INSERT OR IGNORE INTO media_folders (media_id, folder_id) SELECT ?, folder_id FROM media_folders WHERE media_id = ?`},
 		{"tags", `INSERT OR IGNORE INTO media_tags (media_id, tag_id) SELECT ?, tag_id FROM media_tags WHERE media_id = ?`},
 		{"genres", `INSERT OR IGNORE INTO media_genres (media_id, genre_id) SELECT ?, genre_id FROM media_genres WHERE media_id = ?`},
+		// Names come along, except those of from's metadata match where into has its own match on that
+		// provider, which wins below.
+		{"metadata names", `DELETE FROM media_titles WHERE media_id = ?2 AND origin = 'metadata'
+			AND provider IN (SELECT provider FROM metadata_links WHERE media_id = ?1)`},
+		{"names", `UPDATE media_titles SET media_id = ?1 WHERE media_id = ?2`},
 		// Where both have one, into's link to a tracker, metadata match or automation rules wins.
 		{"trackers", `UPDATE OR IGNORE tracker_links SET media_id = ? WHERE media_id = ?`},
 		{"metadata", `UPDATE OR IGNORE metadata_links SET media_id = ? WHERE media_id = ?`},

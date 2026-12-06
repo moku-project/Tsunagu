@@ -32,7 +32,7 @@ func (r *mediaResolver) Sources(ctx context.Context, obj *model.Media) ([]*model
 	return out, nil
 }
 
-func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, extensionID string, externalID string, makeActive *bool) (*model.Media, error) {
+func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, extensionID string, externalID string, makeActive *bool, force *bool) (*model.Media, error) {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return nil, err
@@ -49,7 +49,7 @@ func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, e
 	// and stopping halfway would leave the source attached without chapters.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationTimeout)
 	defer cancel()
-	m, err := r.Sy.AttachSource(ctx, c, id, ext.PackageName, externalID, makeActive != nil && *makeActive)
+	m, err := r.Sy.AttachSource(ctx, c, id, ext.PackageName, externalID, makeActive != nil && *makeActive, force != nil && *force)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (r *mutationResolver) SplitMediaSource(ctx context.Context, sourceID string
 	return toMedia(m, r.MediaDir), nil
 }
 
-func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, fromMediaID string) (*model.Media, error) {
+func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, fromMediaID string, force *bool) (*model.Media, error) {
 	into, err := parseID(intoMediaID)
 	if err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, f
 	if err != nil {
 		return nil, err
 	}
-	m, err := r.Sy.MergeTitles(ctx, into, from)
+	m, err := r.Sy.MergeTitles(ctx, into, from, force != nil && *force)
 	if err != nil {
 		return nil, err
 	}

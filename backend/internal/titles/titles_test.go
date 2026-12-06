@@ -123,7 +123,7 @@ func TestForSourceFindsTheTitleThroughAnyOfItsSources(t *testing.T) {
 	if m.SyncKey.String != titles.Key("src.a", "/a") {
 		t.Fatalf("sync key %q", m.SyncKey.String)
 	}
-	if _, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "Title on B")); err != nil {
+	if _, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "Title on B"), false); err != nil {
 		t.Fatal(err)
 	}
 	l := f.listing("src.b", "/b", "Renamed on B")
@@ -150,7 +150,7 @@ func TestForSourceFindsTheTitleThroughAnyOfItsSources(t *testing.T) {
 func TestTheChapterListIsTheActiveSources(t *testing.T) {
 	f := newFixture(t)
 	m, _ := f.title("src.a", "/a", "T", 1, 2, 3)
-	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"))
+	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestTheChapterListIsTheActiveSources(t *testing.T) {
 func TestSwitchingSourcesKeepsTheTitle(t *testing.T) {
 	f := newFixture(t)
 	m, _ := f.title("src.a", "/a", "T", 1, 2)
-	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"))
+	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestMergingTitlesCombinesThem(t *testing.T) {
 	f.exec(`INSERT INTO media_folders (media_id, folder_id) VALUES (?, 50)`, from.ID)
 	f.exec(`DELETE FROM sync_dirty`)
 
-	if err := f.store.Merge(f.ctx, into.ID, from.ID); err != nil {
+	if err := f.store.Merge(f.ctx, into.ID, from.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.int(`SELECT COUNT(*) FROM media WHERE id = ?`, from.ID); n != 0 {
@@ -259,7 +259,7 @@ func TestAttachingAnotherTitlesSourceMergesIt(t *testing.T) {
 	f := newFixture(t)
 	into, _ := f.title("src.a", "/a", "A", 1)
 	other, _ := f.title("src.b", "/b", "B", 1, 2)
-	if _, err := f.store.Attach(f.ctx, into.ID, f.listing("src.b", "/b", "B")); err != nil {
+	if _, err := f.store.Attach(f.ctx, into.ID, f.listing("src.b", "/b", "B"), false); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.int(`SELECT COUNT(*) FROM media WHERE id = ?`, other.ID); n != 0 {
@@ -273,7 +273,7 @@ func TestAttachingAnotherTitlesSourceMergesIt(t *testing.T) {
 func TestRemovingASourceTakesItsChapters(t *testing.T) {
 	f := newFixture(t)
 	m, _ := f.title("src.a", "/a", "T", 1, 2)
-	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"))
+	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestRemovingASourceTakesItsChapters(t *testing.T) {
 func TestSplittingASourceMakesItsOwnTitle(t *testing.T) {
 	f := newFixture(t)
 	m, _ := f.title("src.a", "/a", "T", 1)
-	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "Other work"))
+	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "Other work"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func TestSplittingASourceMakesItsOwnTitle(t *testing.T) {
 func TestReadingFallsBackToAnotherSource(t *testing.T) {
 	f := newFixture(t)
 	m, _ := f.title("src.a", "/a", "T", 1)
-	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"))
+	b, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/b", "T"), false)
 	if err != nil {
 		t.Fatal(err)
 	}

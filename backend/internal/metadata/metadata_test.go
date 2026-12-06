@@ -1,43 +1,42 @@
 package metadata
 
-import "testing"
+import (
+	"testing"
+
+	"tsunagu/backend/internal/titlematch"
+)
+
+func cand(id string, names ...string) Candidate {
+	c := Candidate{ProviderID: id}
+	for _, n := range names {
+		c.Names = append(c.Names, titlematch.Name{Text: n})
+	}
+	return c
+}
 
 func TestBestMatch(t *testing.T) {
 	cands := []Candidate{
-		{ProviderID: "1", Titles: []string{"Berserk"}, StartYear: 1989},
-		{ProviderID: "2", Titles: []string{"Bleach"}, StartYear: 2001},
-		{ProviderID: "3", Titles: []string{"Berserk of Gluttony", "Bōshoku no Berserk"}, StartYear: 2020},
+		cand("1", "Berserk"),
+		cand("2", "Bleach"),
+		cand("3", "Berserk of Gluttony", "Bōshoku no Berserk"),
 	}
 
-	got, score := bestMatch("Berserk", 0, cands)
-	if got.ProviderID != "1" {
-		t.Fatalf("exact title should win, got id=%s score=%.2f", got.ProviderID, score)
-	}
-	if score < AutoApplyScore {
-		t.Errorf("exact match should auto-apply, score=%.2f", score)
+	got, score := bestMatch([]string{"Berserk"}, cands)
+	if got.ProviderID != "1" || score < AutoApplyScore {
+		t.Fatalf("exact title should win and auto-apply, got id=%s score=%.2f", got.ProviderID, score)
 	}
 
-	got, _ = bestMatch("Berserk (2016)", 2016, cands)
-	if got.ProviderID != "1" {
-		t.Errorf("year+title should still pick canonical Berserk, got id=%s", got.ProviderID)
-	}
-
-	_, score = bestMatch("One Piece", 0, cands)
-	if score >= AutoApplyScore {
+	if _, score = bestMatch([]string{"One Piece"}, cands); score >= AutoApplyScore {
 		t.Errorf("unrelated title should not auto-apply, score=%.2f", score)
 	}
 }
 
-func TestNormalizeTitle(t *testing.T) {
-	cases := map[string]string{
-		"Berserk, Vol. 1":         "berserk 1",
-		"The Promised Neverland":  "promised neverland",
-		"Re:ZERO -Starting Life-": "re zero starting life",
-	}
-	for in, want := range cases {
-		if got := normalizeTitle(in); got != want {
-			t.Errorf("normalizeTitle(%q) = %q, want %q", in, got, want)
-		}
+func TestBestMatchUsesEveryName(t *testing.T) {
+	cands := []Candidate{cand("16498", "Attack on Titan", "Shingeki no Kyojin", "進撃の巨人")}
+	// The display title matches nothing, but another source calls it by its romaji name.
+	got, score := bestMatch([]string{"AoT", "Shingeki no Kyojin (Manga)"}, cands)
+	if got.ProviderID != "16498" || score < AutoApplyScore {
+		t.Errorf("a source's name should find the entry, got id=%s score=%.2f", got.ProviderID, score)
 	}
 }
 

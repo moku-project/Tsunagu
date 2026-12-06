@@ -41,6 +41,8 @@ var (
 	ErrWrongSources = errors.New("the order must list each of the title's sources exactly once")
 	ErrSameTitle    = errors.New("a title can't be merged into itself")
 	ErrKindMismatch = errors.New("titles of different content types can't share sources")
+	// ErrDifferentWorks refuses to merge titles matched to different metadata entries, unless forced.
+	ErrDifferentWorks = errors.New("these titles are matched to different works")
 )
 
 func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
@@ -57,12 +59,18 @@ func ForSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medi
 	if err != nil {
 		return sqlcgen.Medium{}, src, fmt.Errorf("look up source %s/%s: %w", l.Extension.PackageName, l.ExternalID, err)
 	}
+	oldName := src.Title
 	if src, err = q.UpdateMediaSourceListing(ctx, sqlcgen.UpdateMediaSourceListingParams{
 		ExtensionName: l.Extension.Name, Title: l.Title, CoverUrl: nullString(l.CoverURL),
 		Description: nullString(l.Description), Status: nullString(l.Status),
 		Author: nullString(l.Author), Artist: nullString(l.Artist), ID: src.ID,
 	}); err != nil {
 		return sqlcgen.Medium{}, src, fmt.Errorf("update source %d: %w", src.ID, err)
+	}
+	if src.Title != oldName {
+		if err := recordSourceName(ctx, q, src); err != nil {
+			return sqlcgen.Medium{}, src, err
+		}
 	}
 	if src.Priority != 0 {
 		m, err := q.GetMedia(ctx, src.MediaID)
@@ -99,7 +107,7 @@ func create(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium,
 	if err != nil {
 		return m, src, fmt.Errorf("attach source to new title %d: %w", m.ID, err)
 	}
-	return m, src, nil
+	return m, src, recordSourceName(ctx, q, src)
 }
 
 func sourceParams(mediaID int64, l Listing, priority int64) sqlcgen.CreateMediaSourceParams {
@@ -157,8 +165,12 @@ func EnsureLocalSource(ctx context.Context, q *sqlcgen.Queries, m sqlcgen.Medium
 	if err == nil || !errors.Is(err, sql.ErrNoRows) {
 		return src, err
 	}
-	return q.CreateMediaSource(ctx, sqlcgen.CreateMediaSourceParams{
+	src, err = q.CreateMediaSource(ctx, sqlcgen.CreateMediaSourceParams{
 		MediaID: m.ID, Kind: "local", ExtensionName: m.ExtensionName, ExternalID: m.ExternalID, Title: m.Title,
 		Description: m.Description, Status: m.Status, Author: m.Author, Artist: m.Artist,
 	})
+	if err != nil {
+		return src, err
+	}
+	return src, recordSourceName(ctx, q, src)
 }

@@ -22,6 +22,7 @@ import (
 	"tsunagu/backend/internal/repository"
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
+	"tsunagu/backend/internal/titlematch"
 	"tsunagu/backend/internal/titles"
 )
 
@@ -1215,8 +1216,14 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		args = append(args, q.ContentType)
 	}
 	if q.Search != "" {
-		where = append(where, "m.title LIKE '%' || ? || '%'")
+		// Any name the title goes by matches, in any script, ignoring accents and punctuation.
+		cond := "m.title LIKE '%' || ? || '%'"
 		args = append(args, q.Search)
+		if n := titlematch.Normalize(q.Search); n != "" {
+			cond = "(" + cond + " OR EXISTS (SELECT 1 FROM media_titles t WHERE t.media_id = m.id AND t.normalized LIKE '%' || ? || '%'))"
+			args = append(args, n)
+		}
+		where = append(where, cond)
 	}
 	if q.FolderID != nil {
 		where = append(where, "m.id IN (SELECT media_id FROM media_folders WHERE folder_id = ?)")

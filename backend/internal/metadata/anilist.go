@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"tsunagu/backend/internal/anilistrl"
+	"tsunagu/backend/internal/titlematch"
 )
 
 const anilistAPI = "https://graphql.anilist.co"
@@ -191,13 +192,19 @@ func (a *AniList) MalID(ctx context.Context, providerID string) (int, error) {
 }
 
 func toCandidate(m alMedia) Candidate {
-	titles := make([]string, 0, 3+len(m.Synonyms))
-	for _, t := range []string{m.Title.English, m.Title.Romaji, m.Title.Native} {
-		if t != "" {
-			titles = append(titles, t)
+	names := make([]titlematch.Name, 0, 3+len(m.Synonyms))
+	for _, n := range []titlematch.Name{
+		{Text: m.Title.English, Kind: "english"}, {Text: m.Title.Romaji, Kind: "romaji"}, {Text: m.Title.Native, Kind: "native"},
+	} {
+		if n.Text != "" {
+			names = append(names, n)
 		}
 	}
-	titles = append(titles, m.Synonyms...)
+	for _, s := range m.Synonyms {
+		if s != "" {
+			names = append(names, titlematch.Name{Text: s, Kind: "synonym"})
+		}
+	}
 
 	primary := m.Title.English
 	if primary == "" {
@@ -242,7 +249,7 @@ func toCandidate(m alMedia) Candidate {
 		ProviderID:   strconv.Itoa(m.ID),
 		URL:          m.SiteURL,
 		PrimaryTitle: primary,
-		Titles:       titles,
+		Names:        names,
 		Description:  cleanDescription(m.Description),
 		CoverURL:     cover,
 		Status:       mapStatus(m.Status),
