@@ -15,6 +15,8 @@ import (
 
 	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/titlematch"
+	"tsunagu/backend/internal/titles"
 )
 
 type matchOutcome int
@@ -70,15 +72,11 @@ func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) error {
 // (so the same title isn't re-searched every run) or to stop the batch
 // entirely on a rate limit, rather than hammering every remaining title.
 func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium) (matchOutcome, error) {
-	cands, err := m.providers[DefaultProvider].Search(ctx, media.Title, contentTypeOf(media))
+	best, score, err := m.findMatch(ctx, media)
 	if err != nil {
 		log.Printf("metadata: auto search %q: %v", media.Title, err)
 		return matchOutcomeError, err
 	}
-	if len(cands) == 0 {
-		return matchOutcomeNoMatch, nil
-	}
-	best, score := bestMatch(media.Title, 0, cands)
 	if score < AutoApplyScore {
 		log.Printf("metadata: no confident match for %q (best %.2f)", media.Title, score)
 		return matchOutcomeNoMatch, nil
@@ -88,6 +86,48 @@ func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium) (matchOutc
 		return matchOutcomeError, err
 	}
 	return matchOutcomeMatched, nil
+}
+
+// maxSearches caps how many of a title's names are searched for one match, since each search waits
+// its turn under the provider's rate limit.
+const maxSearches = 3
+
+// findMatch searches the default provider for a title under each name its sources call it, up to
+// maxSearches distinct ones, and returns the candidate closest to any of those names. It stops at the
+// first name that finds a confident match.
+func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium) (Candidate, float64, error) {
+	names := []string{media.Title}
+	if rows, err := m.q.ListTitleNames(ctx, media.ID); err == nil {
+		for _, r := range rows {
+			if r.Origin == titles.OriginSource {
+				names = append(names, r.Name)
+			}
+		}
+	}
+	var best Candidate
+	bestScore := 0.0
+	searched := map[string]bool{}
+	for _, name := range names {
+		key := titlematch.Normalize(name)
+		if key == "" || searched[key] {
+			continue
+		}
+		if len(searched) == maxSearches {
+			break
+		}
+		searched[key] = true
+		cands, err := m.providers[DefaultProvider].Search(ctx, name, contentTypeOf(media))
+		if err != nil {
+			return best, bestScore, err
+		}
+		if c, s := bestMatch(names, cands); s > bestScore {
+			best, bestScore = c, s
+		}
+		if bestScore >= AutoApplyScore {
+			break
+		}
+	}
+	return best, bestScore, nil
 }
 
 func (m *Manager) EnrichLibrary(ctx context.Context) {
@@ -103,6 +143,7 @@ func (m *Manager) EnrichLibrary(ctx context.Context) {
 		return
 	}
 	if len(ids) == 0 {
+		m.recordMissingNames(ctx)
 		return
 	}
 	log.Printf("metadata backfill: %d unmatched media, working through them (~%dm)",
@@ -133,6 +174,33 @@ func (m *Manager) EnrichLibrary(ctx context.Context) {
 	}
 	log.Printf("metadata backfill: done -- matched %d/%d", matched, len(ids))
 	m.refreshSparseTags(ctx)
+	m.recordMissingNames(ctx)
+}
+
+// recordMissingNames fetches the names of matches made before names were kept, so searching and
+// duplicate detection know every name a matched title goes by.
+func (m *Manager) recordMissingNames(ctx context.Context) {
+	links, err := m.q.ListMetadataLinksWithoutNames(ctx, DefaultProvider)
+	if err != nil || len(links) == 0 {
+		return
+	}
+	log.Printf("metadata backfill: fetching names for %d matched media", len(links))
+	for _, l := range links {
+		if ctx.Err() != nil {
+			return
+		}
+		cand, err := m.providers[DefaultProvider].Fetch(ctx, l.ProviderID)
+		if err != nil {
+			log.Printf("metadata backfill: names for media %d: %v", l.MediaID, err)
+			if errors.Is(err, anilistrl.ErrRateLimited) {
+				return
+			}
+			continue
+		}
+		if err := titles.SetMetadataNames(ctx, m.q, l.MediaID, DefaultProvider, cand.Names); err != nil {
+			log.Printf("metadata backfill: record names for media %d: %v", l.MediaID, err)
+		}
+	}
 }
 
 func (m *Manager) refreshSparseTags(ctx context.Context) {
@@ -191,22 +259,31 @@ func (m *Manager) Refresh(ctx context.Context, mediaID int64) (sqlcgen.Medium, e
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return sqlcgen.Medium{}, err
 	}
-	cands, err := m.providers[DefaultProvider].Search(ctx, media.Title, contentTypeOf(media))
+	best, score, err := m.findMatch(ctx, media)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	if len(cands) == 0 {
-		return media, nil
-	}
-	best, score := bestMatch(media.Title, 0, cands)
 	if score < AutoApplyScore {
 		return media, nil
 	}
 	return m.applyCandidate(ctx, mediaID, DefaultProvider, best, score, false)
 }
 
+// Unlink drops a title's match and the names it listed.
 func (m *Manager) Unlink(ctx context.Context, mediaID int64) error {
-	return m.q.DeleteMetadataLink(ctx, sqlcgen.DeleteMetadataLinkParams{MediaID: mediaID, Provider: DefaultProvider})
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	qtx := m.q.WithTx(tx)
+	if err := qtx.DeleteMetadataLink(ctx, sqlcgen.DeleteMetadataLinkParams{MediaID: mediaID, Provider: DefaultProvider}); err != nil {
+		return err
+	}
+	if err := titles.ClearMetadataNames(ctx, qtx, mediaID, DefaultProvider); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (m *Manager) Link(ctx context.Context, mediaID int64) (*sqlcgen.MetadataLink, error) {
@@ -357,6 +434,9 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider st
 		Confidence:  confidence,
 		Locked:      b2i(locked),
 	}); err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if err := titles.SetMetadataNames(ctx, qtx, mediaID, provider, c.Names); err != nil {
 		return sqlcgen.Medium{}, err
 	}
 

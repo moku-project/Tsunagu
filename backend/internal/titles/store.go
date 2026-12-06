@@ -69,8 +69,9 @@ func (s *Store) ForSources(ctx context.Context, listings []Listing) ([]Found, er
 }
 
 // Attach adds an entry as a source of a title, after its current sources. An entry that already
-// belongs to another title brings that title along: the two are merged.
-func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing) (src sqlcgen.MediaSource, err error) {
+// belongs to another title brings that title along: the two are merged, which force allows even when
+// they are matched to different works.
+func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing, force bool) (src sqlcgen.MediaSource, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx, q *sqlcgen.Queries) error {
 		title, err := q.GetMedia(ctx, mediaID)
 		if err != nil {
@@ -87,7 +88,7 @@ func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing) (src sqlcg
 			src = existing
 			return nil
 		case err == nil:
-			if err := merge(ctx, tx, mediaID, existing.MediaID); err != nil {
+			if err := merge(ctx, tx, mediaID, existing.MediaID, force); err != nil {
 				return err
 			}
 			src, err = q.GetMediaSource(ctx, existing.ID)
@@ -99,8 +100,10 @@ func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing) (src sqlcg
 		if err != nil {
 			return err
 		}
-		src, err = q.CreateMediaSource(ctx, sourceParams(mediaID, l, next))
-		return err
+		if src, err = q.CreateMediaSource(ctx, sourceParams(mediaID, l, next)); err != nil {
+			return err
+		}
+		return recordSourceName(ctx, q, src)
 	})
 	return src, err
 }
@@ -274,6 +277,11 @@ func (s *Store) Split(ctx context.Context, sourceID int64) (newTitle sqlcgen.Med
 		if err := q.MoveMediaSource(ctx, sqlcgen.MoveMediaSourceParams{ToMediaID: newTitle.ID, Priority: 0, ID: sourceID}); err != nil {
 			return err
 		}
+		if err := q.MoveSourceTitleNames(ctx, sqlcgen.MoveSourceTitleNamesParams{
+			ToMediaID: newTitle.ID, SourceID: sql.NullInt64{Int64: sourceID, Valid: true},
+		}); err != nil {
+			return err
+		}
 		if err := setOrder(ctx, q, without(sources, sourceID)); err != nil {
 			return err
 		}
@@ -292,11 +300,12 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// Merge folds one title into another: its sources go after into's, and its folders, trackers and
-// history join into's. Each source keeps its own chapters and their reading state. The merged title is
-// deleted.
-func (s *Store) Merge(ctx context.Context, intoID, fromID int64) error {
+// Merge folds one title into another: its sources go after into's, and its folders, trackers, names
+// and history join into's. Each source keeps its own chapters and their reading state. The merged title
+// is deleted. Titles matched to different metadata entries are refused with ErrDifferentWorks unless
+// force is set.
+func (s *Store) Merge(ctx context.Context, intoID, fromID int64, force bool) error {
 	return s.tx(ctx, func(tx *sql.Tx, _ *sqlcgen.Queries) error {
-		return merge(ctx, tx, intoID, fromID)
+		return merge(ctx, tx, intoID, fromID, force)
 	})
 }

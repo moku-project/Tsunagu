@@ -226,6 +226,11 @@ func Start(opts Options) (*Server, error) {
 	} else if n > 0 {
 		log.Printf("chapter-number backfill: recovered %d chapter numbers from titles", n)
 	}
+	if n, err := titles.BackfillNames(context.Background(), conn); err != nil {
+		log.Printf("title-name backfill: %v", err)
+	} else if n > 0 {
+		log.Printf("title-name backfill: recorded the names of %d sources", n)
+	}
 	trackerMgr := tracker.NewManager(q, cfg.AniListClientID, tracker.MALConfig{
 		ClientID:     cfg.MALClientID,
 		ClientSecret: cfg.MALClientSecret,

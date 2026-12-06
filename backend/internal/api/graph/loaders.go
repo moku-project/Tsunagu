@@ -38,6 +38,7 @@ type Loaders struct {
 
 	DownloadFolderPathByMedia *dataloadgen.Loader[int64, *string]
 	SourcesByMedia            *dataloadgen.Loader[int64, []sqlcgen.ListSourcesOfTitlesRow]
+	NamesByMedia              *dataloadgen.Loader[int64, []sqlcgen.MediaTitle]
 }
 
 type loadersCtxKey struct{}
@@ -52,6 +53,7 @@ func NewLoaders(q *sqlcgen.Queries) *Loaders {
 		GenresByMedia:            dataloadgen.NewLoader(genresByMediaFn(q)),
 		ProgressByMedia:          dataloadgen.NewLoader(progressByMediaFn(q)),
 		SourcesByMedia:           dataloadgen.NewLoader(sourcesByMediaFn(q)),
+		NamesByMedia:             dataloadgen.NewLoader(namesByMediaFn(q)),
 		FoldersByMedia:           dataloadgen.NewLoader(foldersByMediaFn(q)),
 		NextUnreadByMedia:        dataloadgen.NewLoader(nextUnreadByMediaFn(q)),
 		LatestChapterByMedia:     dataloadgen.NewLoader(latestChapterByMediaFn(q)),
@@ -578,5 +580,15 @@ func sourcesByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sq
 			return make([][]sqlcgen.ListSourcesOfTitlesRow, len(keys)), repeatErr(err, len(keys))
 		}
 		return groupByKey(keys, rows, func(r sqlcgen.ListSourcesOfTitlesRow) int64 { return r.MediaSource.MediaID }), nil
+	}
+}
+
+func namesByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.MediaTitle, []error) {
+	return func(ctx context.Context, keys []int64) ([][]sqlcgen.MediaTitle, []error) {
+		rows, err := q.ListTitleNamesByMediaIDs(ctx, keys)
+		if err != nil {
+			return make([][]sqlcgen.MediaTitle, len(keys)), repeatErr(err, len(keys))
+		}
+		return groupByKey(keys, rows, func(r sqlcgen.MediaTitle) int64 { return r.MediaID }), nil
 	}
 }

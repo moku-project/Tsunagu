@@ -89,6 +89,9 @@ var migration0025 string
 //go:embed migrations/0026_title_sources.sql
 var migration0026 string
 
+//go:embed migrations/0027_title_names.sql
+var migration0027 string
+
 // rebuildsTables lists migrations that rebuild a table other tables reference. They run with foreign
 // keys off, so dropping the old table doesn't cascade into the rows that point at it, and with legacy
 // rename so renaming the new table into place doesn't trip over views it dropped and recreates.
@@ -126,6 +129,7 @@ var migrations = []struct {
 	{"0024_sync_seen.sql", migration0024},
 	{"0025_reading_history.sql", migration0025},
 	{"0026_title_sources.sql", migration0026},
+	{"0027_title_names.sql", migration0027},
 }
 
 func Open(path string) (*sql.DB, error) {
