@@ -1295,6 +1295,9 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	default:
 		orderSQL = "ORDER BY m.added_at " + dir
 	}
+	// Ties (titles imported together share added_at) break by id, so paging through the library with
+	// offset returns every title once.
+	orderSQL += ", m.id " + dir
 
 	var total int
 	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM media m"+whereSQL, args...).Scan(&total); err != nil {
