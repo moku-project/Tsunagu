@@ -858,6 +858,7 @@ class ExtensionServiceImpl(
             // toDouble() widens the Float (19.1f becomes 19.100000381...); its shortest string form keeps the intended value.
             .setNumber(chapter.chapter_number.toString().toDouble())
             .setUploadTimestamp(chapter.date_upload)
+            .setScanlator(chapter.scanlator ?: "")
             .build()
 
     private fun toChapterSummaryNovel(chapter: ChapterItem): Sandbox.ChapterSummary =
@@ -874,6 +875,7 @@ class ExtensionServiceImpl(
             .setName(episode.name)
             .setNumber(episode.episode_number.toDouble())
             .setUploadTimestamp(episode.date_upload)
+            .setScanlator(episode.scanlator ?: "")
             .build()
 
     private val resolutionRe = Regex("""(\d{3,4})\s*[pP]""")

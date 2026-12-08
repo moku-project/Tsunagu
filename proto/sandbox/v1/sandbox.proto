@@ -116,6 +116,7 @@ message ChapterSummary {
   string name = 2;
   double number = 3;
   int64 upload_timestamp = 4;
+  string scanlator = 5;
 }
 
 message ChapterRequest {
@@ -142,6 +143,7 @@ message EpisodeSummary {
   string name = 2;
   double number = 3;
   int64 upload_timestamp = 4;
+  string scanlator = 5;
 }
 
 message EpisodeRequest {
