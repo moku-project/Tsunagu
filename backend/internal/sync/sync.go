@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -1349,10 +1348,11 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 }
 
 type chapterSummary struct {
-	SourceID string
-	Name     string
-	Number   float64
-	UploadTS int64
+	SourceID  string
+	Name      string
+	Number    float64
+	UploadTS  int64
+	Scanlator string
 }
 
 func (s *Syncer) BackfillChapterNumbers(ctx context.Context) (int, error) {
@@ -1389,7 +1389,10 @@ func (s *Syncer) fetchChapterSummaries(ctx context.Context, c *sandbox.Client, p
 			return nil, fmt.Errorf("get episodes for %s/%s: %w", packageName, sourceEntryID, err)
 		}
 		for _, e := range list.Episodes {
-			summaries = append(summaries, chapterSummary{e.SourceEpisodeId, e.Name, e.Number, e.UploadTimestamp})
+			summaries = append(summaries, chapterSummary{
+				SourceID: e.SourceEpisodeId, Name: e.Name, Number: e.Number,
+				UploadTS: e.UploadTimestamp, Scanlator: e.Scanlator,
+			})
 		}
 	default:
 		list, err := c.GetChapters(ctx, packageName, sourceEntryID)
@@ -1397,7 +1400,10 @@ func (s *Syncer) fetchChapterSummaries(ctx context.Context, c *sandbox.Client, p
 			return nil, fmt.Errorf("get chapters for %s/%s: %w", packageName, sourceEntryID, err)
 		}
 		for _, ch := range list.Chapters {
-			summaries = append(summaries, chapterSummary{ch.SourceChapterId, ch.Name, ch.Number, ch.UploadTimestamp})
+			summaries = append(summaries, chapterSummary{
+				SourceID: ch.SourceChapterId, Name: ch.Name, Number: ch.Number,
+				UploadTS: ch.UploadTimestamp, Scanlator: ch.Scanlator,
+			})
 		}
 	}
 
@@ -1436,44 +1442,6 @@ func chaptersAreNewestFirst(s []chapterSummary) bool {
 		return a > b
 	}
 	return true
-}
-
-var wsRun = regexp.MustCompile(`\s+`)
-
-func deriveScanlators(summaries []chapterSummary) []string {
-	out := make([]string, len(summaries))
-	groups := map[string][]int{}
-	for i, s := range summaries {
-		k := chapterGroupKey(s)
-		groups[k] = append(groups[k], i)
-	}
-	for _, idxs := range groups {
-		if len(idxs) < 2 {
-			continue
-		}
-		for pos, i := range idxs {
-			out[i] = strconv.Itoa(pos + 1)
-		}
-	}
-	return out
-}
-
-func chapterGroupKey(s chapterSummary) string {
-	if s.Number > 0 {
-		return "n:" + strconv.FormatFloat(s.Number, 'f', 4, 64)
-	}
-	base := strings.TrimSpace(s.Name)
-	if i := strings.IndexAny(base, ":|"); i >= 0 {
-		base = strings.TrimSpace(base[:i])
-	}
-	if i := strings.IndexAny(base, "[("); i >= 0 {
-		base = strings.TrimSpace(base[:i])
-	}
-	base = wsRun.ReplaceAllString(strings.ToLower(base), " ")
-	if base == "" {
-		return "i:" + s.SourceID
-	}
-	return "t:" + base
 }
 
 // SyncChapters fetches the chapter list of a title's active source and returns the title's chapters.
@@ -1520,7 +1488,6 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 		return fmt.Errorf("list chapters of source %d: %w", src.ID, err)
 	}
 
-	scanlators := deriveScanlators(summaries)
 	chapters := make([]sqlcgen.Chapter, 0, len(summaries))
 	for idx, sm := range summaries {
 		var uploadedAt sql.NullInt64
@@ -1535,7 +1502,7 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 			Number:      sql.NullFloat64{Float64: sm.Number, Valid: true},
 			UploadedAt:  uploadedAt,
 			SourceOrder: sql.NullInt64{Int64: int64(idx), Valid: true},
-			Scanlator:   scanlators[idx],
+			Scanlator:   sm.Scanlator,
 		})
 		if err != nil {
 			return fmt.Errorf("upsert chapter %s: %w", sm.SourceID, err)

@@ -9,9 +9,41 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/proto"
 
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 )
+
+func TestChapterScanlatorsSurviveProtoEncoding(t *testing.T) {
+	tests := []struct {
+		name    string
+		message proto.Message
+	}{
+		{
+			name:    "chapter",
+			message: &sandboxv1.ChapterSummary{Scanlator: "Group A"},
+		},
+		{
+			name:    "episode",
+			message: &sandboxv1.EpisodeSummary{Scanlator: "Group B"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			encoded, err := proto.Marshal(tt.message)
+			if err != nil {
+				t.Fatal(err)
+			}
+			decoded := tt.message.ProtoReflect().Type().New().Interface()
+			if err := proto.Unmarshal(encoded, decoded); err != nil {
+				t.Fatal(err)
+			}
+			if !proto.Equal(tt.message, decoded) {
+				t.Fatalf("round trip = %v, want %v", decoded, tt.message)
+			}
+		})
+	}
+}
 
 type bigImageServer struct {
 	sandboxv1.UnimplementedExtensionServiceServer
