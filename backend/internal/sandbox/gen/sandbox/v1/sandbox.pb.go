@@ -852,6 +852,7 @@ type ChapterSummary struct {
 	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Number          float64                `protobuf:"fixed64,3,opt,name=number,proto3" json:"number,omitempty"`
 	UploadTimestamp int64                  `protobuf:"varint,4,opt,name=upload_timestamp,json=uploadTimestamp,proto3" json:"upload_timestamp,omitempty"`
+	Scanlator       string                 `protobuf:"bytes,5,opt,name=scanlator,proto3" json:"scanlator,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -912,6 +913,13 @@ func (x *ChapterSummary) GetUploadTimestamp() int64 {
 		return x.UploadTimestamp
 	}
 	return 0
+}
+
+func (x *ChapterSummary) GetScanlator() string {
+	if x != nil {
+		return x.Scanlator
+	}
+	return ""
 }
 
 type ChapterRequest struct {
@@ -1120,6 +1128,7 @@ type EpisodeSummary struct {
 	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Number          float64                `protobuf:"fixed64,3,opt,name=number,proto3" json:"number,omitempty"`
 	UploadTimestamp int64                  `protobuf:"varint,4,opt,name=upload_timestamp,json=uploadTimestamp,proto3" json:"upload_timestamp,omitempty"`
+	Scanlator       string                 `protobuf:"bytes,5,opt,name=scanlator,proto3" json:"scanlator,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1180,6 +1189,13 @@ func (x *EpisodeSummary) GetUploadTimestamp() int64 {
 		return x.UploadTimestamp
 	}
 	return 0
+}
+
+func (x *EpisodeSummary) GetScanlator() string {
+	if x != nil {
+		return x.Scanlator
+	}
+	return ""
 }
 
 type EpisodeRequest struct {
@@ -2862,12 +2878,13 @@ const file_sandbox_v1_sandbox_proto_rawDesc = "" +
 	"\x06status\x18\a \x01(\tR\x06status\x12\x18\n" +
 	"\aartists\x18\b \x03(\tR\aartists\"E\n" +
 	"\vChapterList\x126\n" +
-	"\bchapters\x18\x01 \x03(\v2\x1a.sandbox.v1.ChapterSummaryR\bchapters\"\x93\x01\n" +
+	"\bchapters\x18\x01 \x03(\v2\x1a.sandbox.v1.ChapterSummaryR\bchapters\"\xb1\x01\n" +
 	"\x0eChapterSummary\x12*\n" +
 	"\x11source_chapter_id\x18\x01 \x01(\tR\x0fsourceChapterId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06number\x18\x03 \x01(\x01R\x06number\x12)\n" +
-	"\x10upload_timestamp\x18\x04 \x01(\x03R\x0fuploadTimestamp\"\x87\x01\n" +
+	"\x10upload_timestamp\x18\x04 \x01(\x03R\x0fuploadTimestamp\x12\x1c\n" +
+	"\tscanlator\x18\x05 \x01(\tR\tscanlator\"\x87\x01\n" +
 	"\x0eChapterRequest\x12!\n" +
 	"\fextension_id\x18\x01 \x01(\tR\vextensionId\x12&\n" +
 	"\x0fsource_entry_id\x18\x02 \x01(\tR\rsourceEntryId\x12*\n" +
@@ -2878,12 +2895,13 @@ const file_sandbox_v1_sandbox_proto_rawDesc = "" +
 	"\acontent\x18\x01 \x01(\tR\acontent\x12\x16\n" +
 	"\x06format\x18\x02 \x01(\tR\x06format\"E\n" +
 	"\vEpisodeList\x126\n" +
-	"\bepisodes\x18\x01 \x03(\v2\x1a.sandbox.v1.EpisodeSummaryR\bepisodes\"\x93\x01\n" +
+	"\bepisodes\x18\x01 \x03(\v2\x1a.sandbox.v1.EpisodeSummaryR\bepisodes\"\xb1\x01\n" +
 	"\x0eEpisodeSummary\x12*\n" +
 	"\x11source_episode_id\x18\x01 \x01(\tR\x0fsourceEpisodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
 	"\x06number\x18\x03 \x01(\x01R\x06number\x12)\n" +
-	"\x10upload_timestamp\x18\x04 \x01(\x03R\x0fuploadTimestamp\"\x87\x01\n" +
+	"\x10upload_timestamp\x18\x04 \x01(\x03R\x0fuploadTimestamp\x12\x1c\n" +
+	"\tscanlator\x18\x05 \x01(\tR\tscanlator\"\x87\x01\n" +
 	"\x0eEpisodeRequest\x12!\n" +
 	"\fextension_id\x18\x01 \x01(\tR\vextensionId\x12&\n" +
 	"\x0fsource_entry_id\x18\x02 \x01(\tR\rsourceEntryId\x12*\n" +
