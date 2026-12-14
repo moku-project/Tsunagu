@@ -45,8 +45,6 @@ func b2i(b bool) int64 {
 	return 0
 }
 
-// Import adds a Mihon backup to the library through q, row by row. ImportDB
-// is the faster and safer choice when a database handle is available.
 func Import(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup) (ImportResult, error) {
 	return importWith(ctx, b, func(fn func(*sqlcgen.Queries) error) error { return fn(q) })
 }
@@ -54,11 +52,7 @@ func Import(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup) (ImportR
 // importBatch is how many titles ImportDB commits at a time.
 const importBatch = 25
 
-// ImportDB adds a Mihon backup to the library in transactions of
-// importBatch titles. A title is never left half imported (some chapters
-// but not its progress), it is much faster than a commit per row, and other
-// writers get a turn between batches. On an error, batches already
-// committed stay.
+// ImportDB imports in batched transactions so no title is left half imported.
 func ImportDB(ctx context.Context, db *sql.DB, b *mihonpb.Backup) (ImportResult, error) {
 	q := sqlcgen.New(db)
 	return importWith(ctx, b, func(fn func(*sqlcgen.Queries) error) error {
@@ -74,8 +68,6 @@ func ImportDB(ctx context.Context, db *sql.DB, b *mihonpb.Backup) (ImportResult,
 	})
 }
 
-// importWith runs the import, handing each unit of work (the categories,
-// then each batch of titles) to inTx.
 func importWith(ctx context.Context, b *mihonpb.Backup, inTx func(func(*sqlcgen.Queries) error) error) (ImportResult, error) {
 	var res ImportResult
 	var (

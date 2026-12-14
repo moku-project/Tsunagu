@@ -52,8 +52,7 @@ class NovelPlugin(
         } catch (e: ExecutionException) {
             throw e.cause ?: e
         } catch (e: InterruptedException) {
-            // The call was abandoned. Stop the script too, or a plugin stuck in a loop keeps its thread busy and
-            // every later call to it queues up behind that.
+            // Stop the script too, or a looping plugin blocks every later call.
             future.cancel(false)
             try {
                 context.interrupt(java.time.Duration.ofSeconds(5))

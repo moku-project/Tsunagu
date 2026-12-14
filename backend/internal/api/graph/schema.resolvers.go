@@ -864,8 +864,6 @@ func (r *mutationResolver) EnqueueDownload(ctx context.Context, mediaID string, 
 		if err == sql.ErrNoRows {
 			d, err = r.Q.GetLatestDownloadForChapter(ctx, id)
 			if err == sql.ErrNoRows {
-				// Already on disk with no download history (the queue was
-				// cleared, or it came from a restore): nothing to queue.
 				continue
 			}
 		}
@@ -1176,8 +1174,7 @@ func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (
 	if err != nil {
 		return nil, err
 	}
-	// Detached from the request so a client that stops waiting doesn't cut the
-	// import off part way.
+	// Detached so a client that stops waiting doesn't cut the import off.
 	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
 	defer cancel()
 	res, err := backup.ImportDB(ictx, r.DB, b)

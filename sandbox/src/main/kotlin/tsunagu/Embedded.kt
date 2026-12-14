@@ -62,8 +62,7 @@ object Embedded {
                 // Match main(): the Go client sends idle pings every 20 seconds.
                 .permitKeepAliveTime(15, TimeUnit.SECONDS)
                 .permitKeepAliveWithoutCalls(true)
-                // In-app, a runaway is only logged: exiting would take the app down with it. Interceptors run
-                // last-first, so the token is checked before anything else.
+                // Interceptors run last-first, so the token is checked first.
                 .addService(ServerInterceptors.intercept(ExtensionServiceImpl(reg), CallGuard(watchdog), RequireToken(token)))
                 .build()
                 .start()

@@ -628,8 +628,7 @@ class ExtensionServiceImpl(
             }
         }
         try {
-            // Each image is held whole until it is sent; without a limit a library page of covers or a
-            // reader prefetching a long chapter held dozens at once.
+            // Each image is held whole until sent, so cap how many are in flight.
             imageFetches.acquire()
         } catch (e: InterruptedException) {
             responseObserver.onError(internal(e))

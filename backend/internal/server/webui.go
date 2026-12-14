@@ -11,15 +11,8 @@ import (
 	"tsunagu/backend/internal/webui"
 )
 
-// minWebUIVersion is the first Moku release whose WebUI finds the server that serves it and talks
-// to this API; Tsunagu never installs an older one.
 const minWebUIVersion = "0.15.2"
 
-// newWebUI sets up the Moku WebUI served at /.
-//
-// A build named by webui_dir, or else by TSUNAGU_WEBUI_DIR (how packages ship one), is served
-// as-is. Without either, Tsunagu downloads the WebUI into <data_dir>/webui and keeps it updated.
-// A package's WebUI is served even with webui_enabled at its default, until someone sets it.
 func newWebUI(store *config.Store, version string) *webui.Manager {
 	cfg := store.Config()
 	custom := cfg.WebUIDir

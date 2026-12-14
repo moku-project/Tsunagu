@@ -65,8 +65,6 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 		{"folders", `INSERT OR IGNORE INTO media_folders (media_id, folder_id) SELECT ?, folder_id FROM media_folders WHERE media_id = ?`},
 		{"tags", `INSERT OR IGNORE INTO media_tags (media_id, tag_id) SELECT ?, tag_id FROM media_tags WHERE media_id = ?`},
 		{"genres", `INSERT OR IGNORE INTO media_genres (media_id, genre_id) SELECT ?, genre_id FROM media_genres WHERE media_id = ?`},
-		// Names come along, except those of from's metadata match where into has its own match on that
-		// provider, which wins below.
 		{"metadata names", `DELETE FROM media_titles WHERE media_id = ?2 AND origin = 'metadata'
 			AND provider IN (SELECT provider FROM metadata_links WHERE media_id = ?1)`},
 		{"names", `UPDATE media_titles SET media_id = ?1 WHERE media_id = ?2`},

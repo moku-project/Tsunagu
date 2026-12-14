@@ -149,8 +149,6 @@ func setupLog(dataDir string) {
 		return
 	}
 	log.SetOutput(io.MultiWriter(os.Stderr, f))
-	// Each Start used to open the log again without closing the last one, so
-	// an app restarting the server in-process leaked a file per restart.
 	closeLog()
 	logFile = f
 }

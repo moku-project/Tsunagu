@@ -1,5 +1,3 @@
-// Package titlematch compares titles of works: whether two names, possibly in different scripts,
-// spellings or romanizations, name the same work. It is pure and has no notion of storage.
 package titlematch
 
 import (
@@ -18,9 +16,6 @@ type Name struct {
 	Kind string
 }
 
-// Normalize reduces a title to what matters for comparing it: accents and width folded away, letters
-// lowercased, punctuation dropped, roman numerals as digits. Letters of every script are kept, so a
-// Japanese or Korean title normalizes to itself rather than to nothing.
 func Normalize(s string) string {
 	var b strings.Builder
 	space := true
@@ -48,14 +43,10 @@ func Normalize(s string) string {
 	return strings.Join(fields, " ")
 }
 
-// roman numerals that stand for sequel numbers. I, V and X are left alone: as words they are too
-// often something else.
 var roman = map[string]string{"ii": "2", "iii": "3", "iv": "4", "vi": "6", "vii": "7", "viii": "8", "ix": "9"}
 
 var digits = regexp.MustCompile(`[0-9]+`)
 
-// numbers are the numbers in a normalized title: season, part, volume and sequel numbers, and numbers
-// that are part of the name. 1 is left out, since a first season usually has no number at all.
 func numbers(normalized string) map[int]bool {
 	out := map[int]bool{}
 	for _, d := range digits.FindAllString(normalized, -1) {
@@ -78,8 +69,6 @@ func sameNumbers(a, b map[int]bool) bool {
 	return true
 }
 
-// ignored are words left out when comparing names: sequel markers, where the number matters and the
-// word doesn't ("Season 2", "Part II"), and words sources add about the format rather than the name.
 var ignored = map[string]bool{
 	"season": true, "part": true, "cour": true, "vol": true, "volume": true, "arc": true,
 	"the": true, "manga": true, "manhwa": true, "manhua": true, "webtoon": true, "comic": true,
@@ -98,12 +87,8 @@ func letters(normalized string) string {
 	return strings.Join(out, " ")
 }
 
-// numberMismatch scales the score of two names whose numbers disagree: "X" and "X Season 2" are
-// related works, not the same one.
 const numberMismatch = 0.6
 
-// Similarity scores how alike two normalized titles are, from 0 to 1: the share of character pairs their
-// names have in common, lowered when their numbers disagree.
 func Similarity(a, b string) float64 {
 	if a == "" || b == "" {
 		return 0
@@ -146,8 +131,6 @@ func normalizeAll(names []string) []string {
 	return out
 }
 
-// dice is the Sørensen–Dice coefficient over character pairs within words. Pairs work for every
-// script: a Japanese title's pairs are pairs of its characters.
 func dice(a, b string) float64 {
 	if a == b {
 		return 1

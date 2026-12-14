@@ -24,8 +24,7 @@ fun main() {
         storageDir = File(System.getenv("SANDBOX_STORAGE_DIR") ?: "plugin-storage"),
         novelEnabled = System.getenv("SANDBOX_ENABLE_NOVEL")?.toBooleanStrictOrNull() ?: false,
     )
-    // An extension stuck in a CPU loop can't be stopped from inside the JVM, so exiting is the only way to free the
-    // cores. The server sees the sandbox exit and starts a fresh one on the next call.
+    // A CPU-looping extension can't be stopped inside the JVM, so exit.
     val watchdog = CallGuard.Watchdog(onRunaway = { r ->
         System.err.println("sandbox: exiting to stop extension ${r.extensionId}, stuck in ${r.method}")
         exitProcess(RUNAWAY_EXIT_CODE)

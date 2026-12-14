@@ -130,8 +130,7 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 			sourceID = extByID[m.ExtensionID.Int64].SourceID
 		}
 
-		// A Mihon entry has one source, so it carries the active source's chapters. Reading state on
-		// chapters other sources list is mirrored onto the active source's copies, so none is lost.
+		// A Mihon entry has one source; other sources' read state is mirrored onto it.
 		chapters, err := activeSourceChapters(ctx, q, m.ID)
 		if err != nil {
 			return nil, err

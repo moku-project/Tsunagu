@@ -228,8 +228,6 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 		return
 	}
 
-	// Read ahead: the next pages, and past the last one the next chapter's first pages, so turning
-	// into the next chapter doesn't wait on the source for its page list and first image.
 	end := pageNumber + readAhead
 	prefetchMangaImages(client, dctx.ExtensionPackageName, urls[pageNumber:min(end, len(urls))])
 	if end > len(urls) {
@@ -245,8 +243,6 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 	_, _ = w.Write(data)
 }
 
-// prefetchChapter warms a chapter's page list and first pages in the background, for a client that
-// knows which chapter comes next.
 func (h *ContentHandler) prefetchChapter(w http.ResponseWriter, _ *http.Request, chapterID int64) {
 	go h.warmChapter(chapterID, chapterPrefetchPages)
 	w.WriteHeader(http.StatusNoContent)
@@ -267,8 +263,6 @@ func (h *ContentHandler) warmNextChapter(chapterID int64, pages int) {
 	h.warmChapter(next, pages)
 }
 
-// warmChapter fetches a manga chapter's page list and its first pages into the page cache, so opening it
-// doesn't wait on the source. Downloaded chapters are read from disk and need nothing.
 func (h *ContentHandler) warmChapter(chapterID int64, pages int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()

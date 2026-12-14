@@ -68,8 +68,7 @@ type Options struct {
 	// iOS doesn't allow without a special entitlement. The embedder then also advertises this instance.
 	SyncDiscovery func(ctx context.Context, self string) ([]mokusync.Nearby, error)
 
-	// In-memory cache sizes in bytes for manga pages and video segments; 0 keeps
-	// the defaults (rest.DefaultMangaImageCacheBytes, rest.DefaultStreamCacheBytes).
+	// Cache sizes in bytes; 0 keeps the defaults.
 	MangaImageCacheBytes int64
 	StreamCacheBytes     int64
 }
@@ -84,9 +83,7 @@ type Server struct {
 	local    *localsource.Scanner
 	cleanups []func()
 
-	// life ends when the server shuts down; every background task started by
-	// Start runs on it and is tracked by bg, so an in-process restart (the
-	// Android app) doesn't leave the old one's goroutines running.
+	// Background tasks run on life so an in-process restart (Android) stops them.
 	life     context.Context
 	stopLife context.CancelFunc
 	bg       gosync.WaitGroup
@@ -377,8 +374,6 @@ func Start(opts Options) (*Server, error) {
 	}
 
 	if h := cfg.BackupIntervalHours; h > 0 {
-		// Due by the age of the newest snapshot, checked at startup and hourly:
-		// desktop and phone servers rarely stay up for a whole interval.
 		s.goBG(func() {
 			backup.RunScheduled(life, conn, filepath.Join(cfg.DataDir, "backups"),
 				time.Duration(h)*time.Hour, time.Hour, cfg.BackupRetentionCount)
@@ -491,8 +486,6 @@ func (s *Server) BrowserCookies(ctx context.Context, extensionID, url, stateJSON
 	return client.BrowserCookies(ctx, url, stateJSON, apply)
 }
 
-// TrimMemory empties the in-memory caches and returns freed memory to the
-// OS, for when the system is short of memory.
 func (s *Server) TrimMemory() {
 	rest.TrimCaches()
 	debug.FreeOSMemory()

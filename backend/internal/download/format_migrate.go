@@ -50,9 +50,7 @@ func (m *Manager) MigrateMangaFormat(ctx context.Context, target string) (Migrat
 		}
 		sort.Slice(pages, func(i, j int) bool { return pages[i].PageNumber < pages[j].PageNumber })
 
-		// Only chapters this manager downloaded are repacked. A row pointing
-		// anywhere else (a library folder, an older downloads folder) is the
-		// user's own file, which must never be unpacked or deleted.
+		// Rows outside the downloads folder are the user's own files; never repack them.
 		if !allPagesUnder(downloads, pages) {
 			continue
 		}
@@ -156,8 +154,7 @@ func (m *Manager) unpackChapterFromCBZ(ctx context.Context, chapterID int64, pag
 	if !ok {
 		return fmt.Errorf("chapter %d page 1 is not archived", chapterID)
 	}
-	// Entry names come from the archive. One that isn't a plain file name
-	// (absolute, "..", a subfolder) could write outside the chapter folder.
+	// Archive entry names are untrusted; reject any that could escape the folder.
 	for _, p := range pages {
 		if _, entryName, ok := localsource.ParseZipPagePath(p.LocalPath.String); ok && !safeEntryName(entryName) {
 			return fmt.Errorf("page %d has an unsafe archive entry name %q", p.PageNumber, entryName)
@@ -224,8 +221,6 @@ func (m *Manager) unpackChapterFromCBZ(ctx context.Context, chapterID int64, pag
 	return nil
 }
 
-// pageFile is the file a page row lives in: the archive for a CBZ page, the
-// image itself otherwise.
 func pageFile(localPath string) string {
 	if archivePath, _, ok := localsource.ParseZipPagePath(localPath); ok {
 		return archivePath
@@ -242,8 +237,6 @@ func allPagesUnder(root string, pages []sqlcgen.MangaPage) bool {
 	return true
 }
 
-// withinDir reports whether p lies strictly inside root, comparing cleaned
-// absolute paths.
 func withinDir(root, p string) bool {
 	if root == "" || p == "" {
 		return false
@@ -259,9 +252,6 @@ func withinDir(root, p string) bool {
 	return isSubpath(absRoot, absP)
 }
 
-// safeEntryName accepts an archive entry name only when it names a plain file
-// in the archive's root, so extracting it can't write outside the chapter
-// folder.
 func safeEntryName(name string) bool {
 	if name == "" || name == "." || name == ".." {
 		return false

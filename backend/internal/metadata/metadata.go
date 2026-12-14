@@ -48,8 +48,6 @@ func (c Candidate) nameTexts() []string {
 // AutoApplyScore is how alike a title's names and an entry's must be to match them without asking.
 const AutoApplyScore = 0.87
 
-// bestMatch picks the candidate whose names are closest to any of the title's names. Extension sources
-// don't report a year, so names are all there is to go on.
 func bestMatch(names []string, cands []Candidate) (Candidate, float64) {
 	var best Candidate
 	bestScore := 0.0

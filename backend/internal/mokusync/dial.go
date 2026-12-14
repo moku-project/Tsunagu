@@ -14,19 +14,13 @@ import (
 	"time"
 )
 
-// helloPath answers with the listener's node, so a dialer can tell which of a peer's addresses works without
-// spending a pairing code. Older versions 404 it but still send the node header, which is all a probe needs.
 const helloPath = PeerPrefix + "hello"
 
-// dialStagger is how long each address gets before the next one is tried alongside it, as in happy eyeballs:
-// a good first address wins without extra connections, and a dead one costs this long, not a whole timeout.
 var dialStagger = 250 * time.Millisecond
 
 // probeTimeout bounds one probe; defaultClient's dial timeout ends unanswered connects sooner.
 const probeTimeout = 8 * time.Second
 
-// peerAddresses normalizes address plus extra into a deduplicated list, best first. address may itself hold
-// several, separated by commas or spaces, as someone pasting a list would type them.
 func peerAddresses(address string, extra []string) ([]string, error) {
 	raw := strings.FieldsFunc(address, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' })
 	raw = append(raw, extra...)
@@ -79,9 +73,6 @@ func probe(ctx context.Context, client *http.Client, address string) (string, er
 	return node, nil
 }
 
-// reach finds which of a peer's addresses answers, trying them in order but overlapping, so dead addresses
-// add a stagger each instead of a full timeout. With node set, an address where another device answers doesn't
-// count. One address is returned as is: the request made there reports its own failure.
 func reach(ctx context.Context, client *http.Client, addresses []string, node string) (string, error) {
 	if len(addresses) == 1 {
 		return addresses[0], nil
@@ -174,8 +165,6 @@ func unreachableAll(addresses []string, errs []error) error {
 	}
 }
 
-// explainDial turns a failed connection to address into a message saying what was tried and what to check.
-// Other errors, like an HTTP status from the peer, pass through.
 func explainDial(address string, err error) error {
 	if err == nil || errors.As(err, new(*unreachableError)) || errors.Is(err, context.Canceled) {
 		return err

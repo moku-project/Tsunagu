@@ -16,11 +16,6 @@ const minGap = 3 * time.Second
 var ErrRateLimited = errors.New("anilist: rate limited")
 
 // Limiter spaces requests at least gap apart.
-//
-// A slot is claimed only when it is taken. The old limiter booked a future
-// slot for every caller as it arrived, so callers that gave up (a request
-// that timed out, a cancelled scan) still held theirs, and everyone after
-// them waited out slots nobody used.
 type Limiter struct {
 	gap time.Duration
 
@@ -72,10 +67,6 @@ func Wait(ctx context.Context) error { return shared.Wait(ctx) }
 
 func Backoff(retryAfterSeconds int) { shared.Backoff(retryAfterSeconds) }
 
-// Background metadata matches (a scan finding hundreds of new titles, a big
-// library import) used to start one goroutine each, all queued on the
-// limiter and mostly timing out. They now go through a short queue worked by
-// a couple of goroutines; each job's timeout starts when it is picked up.
 const (
 	enrichWorkers = 2
 	enrichQueue   = 256
@@ -91,9 +82,7 @@ type enrichJob struct {
 	fn      func(context.Context)
 }
 
-// Go runs fn in the background with a context limited to timeout. When the
-// queue is full the job is dropped: matching is best effort and can be done
-// again from the metadata panel.
+// Go runs fn in the background; the job is dropped when the queue is full.
 func Go(timeout time.Duration, fn func(ctx context.Context)) {
 	enrichOnce.Do(func() {
 		enrichJobs = make(chan enrichJob, enrichQueue)

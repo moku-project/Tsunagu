@@ -11,8 +11,6 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// migrateOne switches a library title to another source, keeping the old one as a fallback; the title keeps
-// its progress, folders and tracker links. Shared by migrateMedia and the bulk migration job.
 func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, toExternalID string) (sqlcgen.Medium, error) {
 	ext, err := r.resolveExtension(ctx, toExtensionID)
 	if err != nil {
@@ -38,9 +36,6 @@ func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, 
 // migrationTimeout bounds one title: fetching its new source's details and chapters can hang on a slow site.
 const migrationTimeout = 3 * time.Minute
 
-// migrations runs bulk source migrations on the server, so a whole batch finishes even if the app that
-// started it closes, crashes or reloads; apps follow it through migrationJob. One runs at a time, and the
-// last one stays readable until the next starts.
 type migrations struct {
 	mu      sync.Mutex
 	job     *model.MigrationJob

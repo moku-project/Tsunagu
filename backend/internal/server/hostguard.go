@@ -10,20 +10,7 @@ import (
 	"tsunagu/backend/internal/mokusync"
 )
 
-// hostGuard blocks DNS rebinding while the server has no token or password.
-//
-// A web page on attacker.example can make its own name resolve to 127.0.0.1
-// (or a LAN address) and then call this server from the browser as a
-// same-origin request: its Origin equals its Host, which the origin check
-// accepts. What gives it away is the Host header, which still names the
-// attacker's domain. So with nothing else protecting the API, a request is
-// served only when its Host is:
-//   - an IP address (rebinding needs a domain name the attacker controls),
-//   - localhost or *.localhost (including tauri.localhost),
-//   - a single-label or .local name, which public DNS can't serve,
-//   - the configured public_url's host, or an allowed_origins host.
-//
-// Paired devices authenticate with their own tokens and are not checked.
+// hostGuard blocks DNS rebinding by rejecting foreign Host headers when unauthenticated.
 func hostGuard(token, publicURL, allowedOrigins string, am *auth.Manager, next http.Handler) http.Handler {
 	allowed := map[string]bool{}
 	for _, u := range append([]string{publicURL}, splitOrigins(allowedOrigins)...) {

@@ -475,8 +475,6 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 	})
 }
 
-// downloadFile fetches an extension package with outbound timeouts, following
-// ctx, and writes it whole or not at all.
 func downloadFile(ctx context.Context, url, destPath string) error {
 	return outbound.DownloadFile(ctx, outbound.Client, url, destPath)
 }
@@ -982,8 +980,7 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 	if err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("upsert media details: %w", err)
 	}
-	// A fallback source's details describe it, not the title: the title takes its cover and genres
-	// from its active source.
+	// A fallback source's details describe it, not the title.
 	if !isActiveSource(entry, src) {
 		return entry, nil
 	}
@@ -1294,8 +1291,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	default:
 		orderSQL = "ORDER BY m.added_at " + dir
 	}
-	// Ties (titles imported together share added_at) break by id, so paging through the library with
-	// offset returns every title once.
+	// Ties break by id so offset paging returns every title once.
 	orderSQL += ", m.id " + dir
 
 	var total int
@@ -1444,8 +1440,7 @@ func chaptersAreNewestFirst(s []chapterSummary) bool {
 	return true
 }
 
-// SyncChapters fetches the chapter list of a title's active source and returns the title's chapters.
-// The title's other sources aren't asked: their chapters are only fetched when they're added.
+// SyncChapters fetches only the active source's chapters.
 func (s *Syncer) SyncChapters(ctx context.Context, c *sandbox.Client, libraryEntryID int64) ([]sqlcgen.Chapter, error) {
 	sources, err := s.q.ListMediaSources(ctx, libraryEntryID)
 	if err != nil {

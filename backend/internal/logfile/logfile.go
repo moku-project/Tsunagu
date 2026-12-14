@@ -1,7 +1,4 @@
-// Package logfile is a log file that rotates itself by size: once it would
-// grow past its limit it is renamed to <name>.old (replacing the previous
-// one) and a fresh file is started, so a long-running server never fills the
-// disk with its log.
+// Package logfile is a log file that rotates itself by size.
 package logfile
 
 import (
@@ -22,8 +19,6 @@ type Writer struct {
 	size int64
 }
 
-// Open opens (or creates) path for appending, rotating it first if it is
-// already over maxBytes.
 func Open(path string, maxBytes int64, perm os.FileMode) (*Writer, error) {
 	w := &Writer{path: path, max: maxBytes, perm: perm}
 	if err := w.open(); err != nil {

@@ -5,13 +5,7 @@ import java.util.concurrent.TimeUnit
 
 private val logger = KotlinLogging.logger {}
 
-/**
- * Gives memory back to the system once the sandbox goes quiet. The serial collector only shrinks the heap
- * in a full collection, and a busy stretch (a chapter's pages, a page of covers, an extension loading)
- * otherwise leaves the heap at its high-water mark until the process ends. One full collection after
- * [idleNanos] without calls lets it shrink to what is live (the JVM is started with heap free ratios that
- * make it).
- */
+// The serial collector only shrinks the heap in a full GC, so run one when idle.
 class IdleHeapTrimmer(
     private val watchdog: CallGuard.Watchdog,
     private val idleNanos: Long = TimeUnit.MINUTES.toNanos(1),

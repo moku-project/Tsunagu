@@ -58,8 +58,7 @@ func isOverlay(ip net.IP, iface string) bool {
 	return cgnat.Contains(ip) || nameHas(iface, overlayPrefixes, overlayWords)
 }
 
-// classify ranks one local address. defaultIP is the address the default route uses, or nil when unknown; it wins
-// even on a virtual-looking interface, since a Hyper-V external switch named "vEthernet (…)" can be the real LAN.
+// defaultIP wins even on a virtual-looking interface: Hyper-V's LAN can be vEthernet.
 func classify(ip net.IP, iface string, defaultIP net.IP) tier {
 	overlay := isOverlay(ip, iface)
 	switch {
@@ -76,8 +75,7 @@ func classify(ip net.IP, iface string, defaultIP net.IP) tier {
 	}
 }
 
-// rankLocal sorts addresses best first, keeping the system's order within a tier. Nothing is dropped: an overlay
-// address is how peers reach this device over Tailscale, and a virtual one may still be someone's only route.
+// Nothing is dropped: overlay addresses are how Tailscale peers reach this device.
 func rankLocal(addrs []localAddr, defaultIP net.IP) []localAddr {
 	out := append([]localAddr(nil), addrs...)
 	sort.SliceStable(out, func(i, j int) bool {
@@ -86,8 +84,7 @@ func rankLocal(addrs []localAddr, defaultIP net.IP) []localAddr {
 	return out
 }
 
-// pickInterface is the interface whose subnet holds src, preferring the most specific subnet, for answering a
-// query on the network it came from when the OS doesn't say which interface received it (Windows).
+// pickInterface is for when the OS doesn't report the receiving interface (Windows).
 func pickInterface(src net.IP, addrs []localAddr) (index int, ok bool) {
 	src = src.To4()
 	if src == nil {
@@ -105,8 +102,6 @@ func pickInterface(src net.IP, addrs []localAddr) (index int, ok bool) {
 	return index, ok
 }
 
-// rankRemote orders a peer's advertised addresses by how likely this device reaches them: first ones on a subnet
-// this device is on (physical interfaces before virtual), then other private ones, then public, then CGNAT.
 func rankRemote(ips []net.IP, local []localAddr) []net.IP {
 	score := func(ip net.IP) int {
 		onVirtual := false
@@ -170,8 +165,7 @@ func localAddrs(ifi *net.Interface) []localAddr {
 	return out
 }
 
-// defaultRouteIP is the source address the OS picks for the default route, or nil without one. Connecting a UDP
-// socket only looks the route up; nothing is sent, and 192.0.2.1 is a documentation address nobody owns.
+// Connecting a UDP socket only looks up the route; nothing is sent.
 func defaultRouteIP() net.IP {
 	c, err := net.Dial("udp4", "192.0.2.1:9")
 	if err != nil {

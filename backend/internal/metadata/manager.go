@@ -88,13 +88,8 @@ func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium) (matchOutc
 	return matchOutcomeMatched, nil
 }
 
-// maxSearches caps how many of a title's names are searched for one match, since each search waits
-// its turn under the provider's rate limit.
 const maxSearches = 3
 
-// findMatch searches the default provider for a title under each name its sources call it, up to
-// maxSearches distinct ones, and returns the candidate closest to any of those names. It stops at the
-// first name that finds a confident match.
 func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium) (Candidate, float64, error) {
 	names := []string{media.Title}
 	if rows, err := m.q.ListTitleNames(ctx, media.ID); err == nil {
@@ -177,8 +172,6 @@ func (m *Manager) EnrichLibrary(ctx context.Context) {
 	m.recordMissingNames(ctx)
 }
 
-// recordMissingNames fetches the names of matches made before names were kept, so searching and
-// duplicate detection know every name a matched title goes by.
 func (m *Manager) recordMissingNames(ctx context.Context) {
 	links, err := m.q.ListMetadataLinksWithoutNames(ctx, DefaultProvider)
 	if err != nil || len(links) == 0 {

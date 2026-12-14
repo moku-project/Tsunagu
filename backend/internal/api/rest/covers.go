@@ -135,10 +135,6 @@ func (h *CoverProxyHandler) fetchViaSandbox(ctx context.Context, packageName, ur
 	return image.SaveBytesToFile(img.GetData(), img.GetContentType(), h.CoverCacheDir, destName)
 }
 
-// RemoteCoverProxyHandler fetches and caches images by URL. The cache used
-// to be written on every request and never read or cleaned, so it only grew;
-// now a copy younger than remoteImageFresh is served as is, and copies are
-// deleted remoteImageMaxAge after they were last fetched.
 type RemoteCoverProxyHandler struct {
 	CoverCacheDir string
 

@@ -97,18 +97,12 @@ func ClearDir(dir string) error {
 	return nil
 }
 
-// MaxImageBytes caps a downloaded image; anything larger is refused rather
-// than written to disk.
 const MaxImageBytes = 32 << 20
 
 var errTooLarge = errors.New("image is larger than the size limit")
 
 var imageExts = []string{".jpg", ".png", ".webp", ".gif"}
 
-// writeAtomic writes r to a temporary file next to path and renames it into
-// place, so a reader never sees a half-written image and a failed download
-// leaves the old one. It also removes the same image saved under another
-// extension, which would otherwise linger.
 func writeAtomic(path string, r io.Reader) error {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.part")
 	if err != nil {
@@ -138,8 +132,6 @@ func writeAtomic(path string, r io.Reader) error {
 	return nil
 }
 
-// Cached returns the image saved as destName in dir if it is younger than
-// maxAge.
 func Cached(dir, destName string, maxAge time.Duration) (string, bool) {
 	for _, ext := range imageExts {
 		p := filepath.Join(dir, destName+ext)
@@ -150,8 +142,6 @@ func Cached(dir, destName string, maxAge time.Duration) (string, bool) {
 	return "", false
 }
 
-// PruneDir deletes files in dir (not subfolders) last written more than
-// maxAge ago, along with temporary files left by interrupted writes.
 func PruneDir(dir string, maxAge time.Duration) (removed int, err error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {

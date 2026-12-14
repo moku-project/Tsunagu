@@ -49,8 +49,7 @@ type Config struct {
 	ContentFilterLevel   string
 	MangaDownloadFormat  string
 
-	// Keys an environment variable overrides for this run, with the value the config file holds.
-	// tsunagu.toml keeps the file value, so an override never gets written back over it.
+	// Env-overridden keys with their file values, so overrides are never saved.
 	envOverrides map[string]envOverride
 }
 

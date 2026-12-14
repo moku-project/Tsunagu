@@ -132,9 +132,6 @@ func (m *Manager) Login(ctx context.Context, password string) (string, time.Time
 	return m.LoginFrom(ctx, "", password)
 }
 
-// LoginFrom is Login for a client at addr (its IP address). After a few wrong
-// passwords from one address, further attempts from it are refused for a
-// while, doubling each time, so a password can't be guessed at full speed.
 func (m *Manager) LoginFrom(ctx context.Context, addr, password string) (string, time.Time, error) {
 	if err := m.ensureLoaded(ctx); err != nil {
 		return "", time.Time{}, err
@@ -199,9 +196,7 @@ func verifyToken(secret []byte, token string) bool {
 	return hmac.Equal(mac.Sum(nil), got)
 }
 
-// rotateSecretLocked replaces the session secret, which signs out every
-// session: setting, changing or removing the password must not leave tokens
-// issued under the old one working. m.mu must be held.
+// rotateSecretLocked requires m.mu to be held.
 func (m *Manager) rotateSecretLocked(ctx context.Context) error {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {

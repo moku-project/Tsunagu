@@ -360,8 +360,7 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 			if current.Load().answer(buf[:n], nil, false) == nil {
 				continue
 			}
-			// Windows never reports the receiving interface, so the querier's subnet stands in for it. Answering
-			// with every address instead hands out Hyper-V, WSL or VPN addresses the querier can't reach.
+			// Windows never reports the receiving interface, so match the querier's subnet.
 			if ifi == nil {
 				ifi = interfaceFor(src.IP, interfaces())
 			}
@@ -542,9 +541,7 @@ func Browse(ctx context.Context, wait time.Duration, self string) ([]Nearby, err
 		return nil, err
 	}
 	defer c.Close()
-	// The query from c is one-shot (not from port 5353), which compliant responders answer straight back to c.
-	// A responder that answers by multicast regardless is heard by a socket on 5353 in the group, and
-	// a query from it asks the standard way.
+	// Some responders always multicast; a socket on 5353 catches those.
 	conns := []*ipv4.PacketConn{ipv4.NewPacketConn(c)}
 	if mc, err := (&net.ListenConfig{Control: reuseAddr}).ListenPacket(ctx, "udp4", "0.0.0.0:5353"); err == nil {
 		defer mc.Close()

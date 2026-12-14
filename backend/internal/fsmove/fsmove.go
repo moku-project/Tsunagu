@@ -1,11 +1,4 @@
-// Package fsmove moves a folder of the user's media to another folder
-// without ever deleting a file whose copy it hasn't checked.
-//
-// Paths are compared by file identity (os.SameFile), not by string: a
-// symlink, a different letter case on a case-insensitive disk, or a mapped
-// drive and its UNC path all name the same folder through a different
-// string, and treating them as two folders makes a move copy a library onto
-// itself and then delete it.
+// Package fsmove moves media folders, comparing paths by file identity, not string.
 package fsmove
 
 import (
@@ -31,9 +24,6 @@ const (
 	Nested            // one folder is inside the other
 )
 
-// Relate compares a and b by identity. b need not exist yet: its nearest
-// existing ancestor stands in for it, so a new folder created inside a (or
-// through a symlink into a) is reported as Nested.
 func Relate(a, b string) (Relation, error) {
 	absA, err := filepath.Abs(a)
 	if err != nil {
@@ -65,8 +55,6 @@ func Relate(a, b string) (Relation, error) {
 	return Separate, nil
 }
 
-// hasAncestor reports whether any existing strict ancestor of p, or p itself
-// when it doesn't exist yet, is the folder described by dir.
 func hasAncestor(p string, dir os.FileInfo) bool {
 	cur := p
 	if _, err := os.Stat(cur); err == nil {
@@ -95,18 +83,11 @@ func lexicallyInside(parent, child string) bool {
 // Progress is called after each file is copied and checked.
 type Progress func(files, bytes int64)
 
-// Copied lists the source files whose copy was checked, which are the only
-// ones it is safe to delete.
 type Copied struct {
 	Files []string
 	Bytes int64
 }
 
-// CopyTree copies every file under src to the same place under dst. A file
-// already at the destination is reused only when its size, modification time
-// and content match; otherwise it is copied again. Each copy is written to a
-// temporary name, read back and compared with the source by SHA-256 before it
-// takes its final name.
 func CopyTree(ctx context.Context, src, dst string, progress Progress) (Copied, error) {
 	var out Copied
 	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, walkErr error) error {
@@ -230,9 +211,6 @@ func sameContent(a, b string) (bool, error) {
 	return na == nb && bytes.Equal(ha, hb), nil
 }
 
-// RemoveCopied deletes the given source files, then every folder under root
-// (and root itself) left empty. Files it wasn't given, such as ones added
-// while the copy ran, stay where they are.
 func RemoveCopied(root string, files []string) error {
 	var errs []error
 	for _, f := range files {

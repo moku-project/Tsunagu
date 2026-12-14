@@ -16,12 +16,6 @@ import java.util.concurrent.Executors
 
 object NovelPluginLoader {
 
-    /**
-     * One JavaScript engine for every novel plugin. Each plugin still gets a context of its own (its own
-     * globals, run on its own thread), but contexts on a shared engine share the engine's runtime and the
-     * parsed code they have in common, such as the glue below, instead of each plugin starting a whole
-     * engine of its own.
-     */
     private val engine: Engine by lazy { Engine.newBuilder("js", "regex").build() }
 
     // Built once, so every context evaluates the same source and the engine parses it once.

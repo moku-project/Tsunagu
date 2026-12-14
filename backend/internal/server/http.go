@@ -162,8 +162,6 @@ func registerGraphQL(mux *http.ServeMux, resolver *graph.Resolver) {
 	mux.Handle("/api/graphql/playground", playground.Handler("Tsunagu GraphQL", "/api/graphql"))
 }
 
-// titleErrorCodes name the title operations' refusals, so an app can act on one (offer to merge anyway,
-// say a title needs a source) without matching the message.
 var titleErrorCodes = []struct {
 	err  error
 	code string
@@ -284,8 +282,7 @@ func registerRoutes(mux *http.ServeMux, am *auth.Manager) {
 	})
 }
 
-// clientAddr is the connecting address, without the port. Forwarding headers
-// aren't trusted, since any client could set them.
+// Forwarding headers aren't trusted, since any client can set them.
 func clientAddr(r *http.Request) string {
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host

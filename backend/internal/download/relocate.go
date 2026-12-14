@@ -42,15 +42,10 @@ type RelocateProgress struct {
 
 // RelocateOptions configures a downloads move.
 type RelocateOptions struct {
-	// Migrate copies the existing downloads over; otherwise only the folder
-	// for new downloads changes.
 	Migrate bool
 	// Progress, when set, is called as the move advances.
 	Progress func(RelocateProgress)
-	// Commit, when set, runs once the files and database point at the new
-	// folder and before downloads resume, so the caller can switch the
-	// configured folder while nothing is downloading.
-	Commit func(newPath string) error
+	Commit   func(newPath string) error
 }
 
 var downloadSubdirs = []string{"manga", "anime", "novels"}
@@ -58,14 +53,7 @@ var downloadSubdirs = []string{"manga", "anime", "novels"}
 // SetDB gives the manager the database handle it needs for transactions.
 func (m *Manager) SetDB(db *sql.DB) { m.db = db }
 
-// Relocate moves the downloads folder to newPath.
-//
-// With Migrate, downloading stops for the whole move: running jobs are
-// interrupted and requeued, no new ones start, and they all resume at the
-// end. Otherwise a chapter finishing mid-move would land in the old folder
-// after it had been copied, and be deleted with it. Database paths are
-// rewritten in one transaction, and only files whose copy was checked are
-// deleted from the old folder.
+// Relocate moves the downloads folder; Migrate pauses downloads so none land in the old one.
 func (m *Manager) Relocate(ctx context.Context, newPath string, opts RelocateOptions) (RelocateResult, error) {
 	trimmed := strings.TrimSpace(newPath)
 	if trimmed == "" {
@@ -76,8 +64,7 @@ func (m *Manager) Relocate(ctx context.Context, newPath string, opts RelocateOpt
 		return RelocateResult{}, fmt.Errorf("resolve path: %w", err)
 	}
 	cur := filepath.Clean(m.DownloadsDir())
-	// Compared on disk: the same folder reached through a symlink or another
-	// spelling must not be copied onto itself and then deleted.
+	// Compared on disk so a symlinked path isn't copied onto itself and deleted.
 	rel, err := fsmove.Relate(cur, newAbs)
 	if err != nil {
 		return RelocateResult{}, fmt.Errorf("compare paths: %w", err)
@@ -179,9 +166,6 @@ func treeSize(root string) (files, bytes int64) {
 	return files, bytes
 }
 
-// holdForMove stops all downloading until the returned func is called:
-// running jobs are interrupted (and requeued, not failed), and no job starts
-// until then.
 func (m *Manager) holdForMove() (resume func()) {
 	m.runningMu.Lock()
 	m.moving = true
@@ -190,8 +174,7 @@ func (m *Manager) holdForMove() (resume func()) {
 		run.cancel()
 	}
 	m.runningMu.Unlock()
-	// Waits for every worker to leave processOne; a worker that arrives
-	// later sees moving and backs off.
+	// Waits for workers to leave processOne; later arrivals see moving and back off.
 	m.moveMu.Lock()
 	return func() {
 		// Interrupted jobs go back to the queue in their old order.
@@ -214,9 +197,6 @@ func isSubpath(parent, child string) bool {
 	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// rewritePathsTx rewrites every downloaded file's path from oldRoot to
-// newRoot in one transaction, so a failure leaves them all pointing at the
-// old folder rather than half at each.
 func (m *Manager) rewritePathsTx(ctx context.Context, oldRoot, newRoot string) error {
 	if m.db == nil {
 		return m.rewritePaths(ctx, m.q, oldRoot, newRoot)
