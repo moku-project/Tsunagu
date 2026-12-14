@@ -211,7 +211,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			SourceID:    source.ID,
 			ExternalID:  bc.Url,
 			Title:       nullString(bc.Name),
-			Number:      sql.NullFloat64{Float64: chapternum.Round(float64(bc.ChapterNumber)), Valid: true},
+			Number:      sql.NullFloat64{Float64: chapternum.Resolve(float64(bc.ChapterNumber), bc.Name), Valid: true},
 			UploadedAt:  sql.NullInt64{Int64: bc.DateUpload / 1000, Valid: bc.DateUpload > 0},
 			SourceOrder: sql.NullInt64{Int64: bc.SourceOrder, Valid: true},
 			Scanlator:   derefOr(bc.Scanlator, ""),
