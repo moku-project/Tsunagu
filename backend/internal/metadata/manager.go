@@ -67,10 +67,6 @@ func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) error {
 	return nil
 }
 
-// tryMatch searches for a match and applies it if confident enough. The
-// returned outcome tells the caller whether to record a "no match" cooldown
-// (so the same title isn't re-searched every run) or to stop the batch
-// entirely on a rate limit, rather than hammering every remaining title.
 func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium) (matchOutcome, error) {
 	best, score, err := m.findMatch(ctx, media)
 	if err != nil {

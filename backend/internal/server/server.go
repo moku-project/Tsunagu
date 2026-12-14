@@ -1,5 +1,3 @@
-// Package server wires Tsunagu's services together. The desktop binary and the
-// embedded mobile build both start the server through it.
 package server
 
 import (
@@ -64,8 +62,6 @@ type Options struct {
 	// NoSyncListener: this instance only dials out to paired devices and never listens on the LAN.
 	NoSyncListener bool
 
-	// SyncDiscovery finds devices through the platform's own service discovery instead of mDNS sockets, which
-	// iOS doesn't allow without a special entitlement. The embedder then also advertises this instance.
 	SyncDiscovery func(ctx context.Context, self string) ([]mokusync.Nearby, error)
 
 	// Cache sizes in bytes; 0 keeps the defaults.
@@ -473,8 +469,6 @@ func Start(opts Options) (*Server, error) {
 	return s, nil
 }
 
-// Shutdown stops accepting requests, then stops the background services.
-// BrowserCookies reads, or with apply stores, the browser session extensionID uses for url.
 func (s *Server) BrowserCookies(ctx context.Context, extensionID, url, stateJSON string, apply bool) (string, error) {
 	if _, err := s.q.GetExtensionByPackageName(ctx, extensionID); err != nil {
 		return "", fmt.Errorf("unknown source %q", extensionID)

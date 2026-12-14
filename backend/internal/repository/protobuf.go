@@ -176,8 +176,7 @@ func decodeExtension(b []byte) (*extension, error) {
 			}
 			b = b[n:]
 			ext.ContentWarning = int32(v)
-		// Mihon-style indexes put sources in 8; Aniyomi-style ones use 8 for a
-		// varint flag and put sources in 9.
+		// Mihon indexes put sources in 8; Aniyomi uses 8 for a flag and 9 for sources.
 		case 8, 9:
 			if typ != protowire.BytesType {
 				n, err := skipField(b, typ)

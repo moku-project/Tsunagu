@@ -13,7 +13,6 @@ import tsunagu.grpc.CallGuard
 import tsunagu.grpc.ExtensionServiceImpl
 import tsunagu.grpc.IdleHeapTrimmer
 
-/** Exit status when the sandbox stops itself because an extension wouldn't stop using CPU. */
 const val RUNAWAY_EXIT_CODE = 75
 
 fun main() {

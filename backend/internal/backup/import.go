@@ -281,8 +281,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 	return nil
 }
 
-// Looks up by external_id — NULL extension_id never conflicts in SQLite, so
-// UpsertMediaDetails's ON CONFLICT can't dedupe local rows.
+// NULL extension_id never conflicts in SQLite, so dedupe local rows by external_id.
 func upsertLocalMedia(ctx context.Context, q *sqlcgen.Queries, contentType string, bm *mihonpb.BackupManga) (sqlcgen.Medium, error) {
 	existing, err := q.GetLocalMediaByExternalID(ctx, bm.Url)
 	if err == nil {

@@ -6,12 +6,10 @@ import eu.kanade.tachiyomi.network.PersistentCookieStore
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-/** Moves a browser session between a real browser and the sources' cookie store, limited to the URL's host. */
 object BrowserSessions {
     private const val MAX_STATE_BYTES = 256 * 1024
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    /** Applies [stateJson] when [apply] is set, then returns the host's session as JSON. */
     fun exchange(
         store: PersistentCookieStore,
         url: String,

@@ -19,15 +19,13 @@ import tsunagu.grpc.CallGuard
 import tsunagu.grpc.ExtensionServiceImpl
 import tsunagu.registry.ExtensionRegistry
 
-/** The extension host inside an app-hosted JVM (iOS): never exits, spawns or loads native code (NIO, no Conscrypt).
- * Any app can reach loopback ports, so every call must carry the token passed to [start]. */
+// Runs in an iOS app JVM: never exit, spawn or load native code; calls need the token.
 object Embedded {
     private var server: Server? = null
     private var groups: List<NioEventLoopGroup> = emptyList()
     private var registry: ExtensionRegistry? = null
     private val watchdog by lazy { CallGuard.Watchdog().also { it.start() } }
 
-    /** Starts the host on a random loopback port and returns the port. */
     @JvmStatic
     @Synchronized
     fun start(dataDirectory: String, token: String, novelEnabled: Boolean): Int {
@@ -75,7 +73,6 @@ object Embedded {
         }
     }
 
-    /** Stops listening; loaded extensions stay in memory so a later [start] is fast. */
     @JvmStatic
     @Synchronized
     fun stop() {

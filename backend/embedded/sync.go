@@ -8,11 +8,8 @@ import (
 	"tsunagu/backend/internal/mokusync"
 )
 
-// SyncDiscovery is the app's own browser for the _moku._tcp service, for platforms where Tsunagu can't open
-// mDNS sockets itself (iOS without the multicast entitlement). Set it and the app advertises SyncAdvert too.
 type SyncDiscovery interface {
-	// Browse returns what it found within waitMillis as a JSON array of {"node","name","address"}, with the
-	// address as "http://<ip>:<port>" and node and name taken from the service's TXT record.
+	// Returns a JSON array of {"node","name","address"}, address "http://ip:port".
 	Browse(waitMillis int64) (string, error)
 }
 
@@ -51,8 +48,6 @@ func discoveryOption() func(ctx context.Context, self string) ([]mokusync.Nearby
 	}
 }
 
-// SyncAdvert is what the app publishes as a _moku._tcp service when it provides SyncDiscovery: JSON with the
-// instance name, port and TXT entries; show people the TXT name. It's "" while stopped, not listening or not yet named; read it again after naming the device.
 func SyncAdvert() string {
 	mu.Lock()
 	defer mu.Unlock()

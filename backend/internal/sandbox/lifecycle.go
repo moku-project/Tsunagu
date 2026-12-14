@@ -366,8 +366,7 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		"-XX:HeapDumpPath="+filepath.Join(sc.storageDir, "sandbox-oom.hprof"),
 		// A crash report goes beside the heap dump rather than into whatever directory the server runs in.
 		"-XX:ErrorFile="+filepath.Join(sc.storageDir, "sandbox-crash-%p.log"),
-		// Java's regex recurses per repetition (unlike Android's ICU), so large-page scrapers overflow small stacks.
-		// Stacks are reserved, not committed, so this costs memory only when deep calls touch it.
+		// Java regex recurses per repetition; large-page scrapers overflow small stacks.
 		"-Xss64m",
 		"-cp", resolved.JarPath,
 		sandboxMainClass,
@@ -436,8 +435,7 @@ func (sc *SupervisedClient) spawnLocked() error {
 	}
 	_ = os.MkdirAll(sc.storageDir, 0o755)
 	_ = os.WriteFile(sc.pidFile(), []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
-	// Reap immediately: an unreaped child stays a zombie, which still answers
-	// signal 0 and would make processAlive report a crashed sandbox as healthy.
+	// Reap now: a zombie answers signal 0, so processAlive would call it healthy.
 	exited := make(chan struct{})
 	stopping := new(atomic.Bool)
 	heap := sc.heapMB

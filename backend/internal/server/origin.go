@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// originAllowed reports whether a browser page at origin may talk to this server.
-// Form POSTs skip the CORS preflight, so the origin is checked here.
+// Form POSTs skip the CORS preflight, so the origin must be checked here.
 func originAllowed(origin, host string, extra []string) bool {
 	switch origin {
 	case "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost":

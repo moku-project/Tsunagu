@@ -28,8 +28,6 @@ func platformAsset() (asset, bool) {
 	return a, ok
 }
 
-// SupportedOnPlatform reports whether a managed FlareSolverr binary exists for
-// this OS/arch. macOS, linux/arm64 and windows/arm64 have no upstream build.
 func SupportedOnPlatform() bool {
 	_, ok := platformAsset()
 	return ok

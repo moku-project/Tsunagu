@@ -16,7 +16,6 @@ class Dex2JarConversionException(message: String) : Exception(message)
 object Dex2JarConverter {
     private val logger = KotlinLogging.logger {}
 
-    /** Where converted jars are kept between runs; without one each conversion goes to a temporary file. */
     @Volatile
     var cacheDir: File? = null
 
@@ -56,7 +55,6 @@ object Dex2JarConverter {
         }
     }
 
-    /** Deletes converted jars of APKs that aren't among [apks] any more, or of an older sandbox build. */
     fun prune(apks: Collection<File>) {
         val dir = cacheDir ?: return
         val keep = apks.mapNotNull { f -> runCatching { cacheName(f.readBytes()) }.getOrNull() }.toSet()
@@ -79,7 +77,7 @@ object Dex2JarConverter {
         return outputJar.toFile()
     }
 
-    /** Converts into [outputJar], which must not exist yet; false when dex2jar reported errors. */
+    // outputJar must not exist yet.
     private fun convertTo(apk: ByteArray, outputJar: Path): Boolean {
         val reader = MultiDexFileReader.open(apk)
         val handler = BaksmaliBaseDexExceptionHandler()

@@ -183,8 +183,7 @@ func (e *Engine) meta(ctx context.Context, q querier, key string) (string, error
 	return v, nil
 }
 
-// write starts a transaction holding SQLite's write lock, so no other writer can slip a change in
-// between projecting remote values and clearing the change records the projection caused.
+// Holds SQLite's write lock so no writer slips in between projecting and clearing.
 func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -213,8 +212,7 @@ func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return nil
 }
 
-// initNode creates the node ID and records the existing library in one transaction,
-// so a crash can't leave a node whose earlier library never gets synced.
+// One transaction, so a crash can't leave a node whose old library never syncs.
 func initNode(ctx context.Context, db *sql.DB) (string, error) {
 	b := make([]byte, 8)
 	if _, err := rand.Read(b); err != nil {
@@ -452,8 +450,6 @@ func (e *Engine) captureMember(ctx context.Context, tx *sql.Tx, d dirtyRow, wall
 	return n, nil
 }
 
-// mergeArrivedFolders merges a folder that just arrived into a same-name folder this device already
-// had, so two "Reading" folders made before pairing become one. Same-name folders made on one device stay apart.
 func (e *Engine) mergeArrivedFolders(ctx context.Context, tx *sql.Tx, before map[string]bool) error {
 	rows, err := tx.QueryContext(ctx, `SELECT lower(trim(name)), sync_id FROM folders WHERE kind = 'custom' ORDER BY 1, 2`)
 	if err != nil {
@@ -810,8 +806,6 @@ func opsSince(ctx context.Context, q querier, vv VersionVector, limit int) ([]Op
 	return out, false, nil
 }
 
-// ProjectAll rewrites every synced value into the library. It picks up titles and chapters that
-// arrived after their sync state did, for example once a source has been installed and fetched.
 func (e *Engine) ProjectAll(ctx context.Context) error {
 	return e.write(ctx, func(tx *sql.Tx) error {
 		if _, err := e.capture(ctx, tx); err != nil {

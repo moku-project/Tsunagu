@@ -163,8 +163,6 @@ type pairResponse struct {
 	Token string `json:"token"`
 }
 
-// acceptPairing spends a pairing code and returns a fresh token for the new peer. host is where the request
-// came from, used with the caller's port to dial it back.
 func (e *Engine) acceptPairing(ctx context.Context, req pairRequest, host string) (string, error) {
 	if req.Node == "" || req.Node == e.node {
 		return "", errors.New("invalid peer node")
@@ -279,8 +277,6 @@ func (e *Engine) Connect(ctx context.Context, client *http.Client, address, code
 	return e.ConnectTo(ctx, client, address, code, "")
 }
 
-// ConnectTo pairs only if the instance at address is node, the one a preview showed; "" skips the check.
-// DefaultSyncPort is where pairing is served unless sync_addr says otherwise.
 const DefaultSyncPort = "6008"
 
 // peerAddress accepts what people type: a bare host, host:port or a full URL, and returns scheme://host:port.

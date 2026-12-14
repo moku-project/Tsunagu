@@ -21,8 +21,7 @@ const (
 type resolveState struct {
 	mu     sync.Mutex
 	failed map[string]time.Time
-	// Inserted-row count at the last pending pass. Only a new title, chapter or folder can let a
-	// pending value apply, so an unchanged count skips the pass.
+	// Only new inserted rows can unblock pending values, so an unchanged count skips.
 	rows int64
 }
 
@@ -89,8 +88,6 @@ func pendingTargets(ctx context.Context, q querier) ([]target, error) {
 	return out, rows.Err()
 }
 
-// ResolveMissing fetches library titles that have synced values but no rows here, a batch at a time.
-// Other titles wait until opened, so a fresh phone doesn't fetch a whole reading history at once.
 func (e *Engine) ResolveMissing(ctx context.Context, r Resolver) (int, error) {
 	targets, err := pendingTargets(ctx, e.db)
 	if err != nil {

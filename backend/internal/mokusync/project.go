@@ -104,8 +104,7 @@ func customFolders(ctx context.Context, q querier) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// canonicalFolder follows merged_into to the folder a merged folder now lives in. Merges always point
-// at a smaller ID, so the chain ends; the depth cap only guards against corrupt data.
+// Merges point at a smaller ID so the chain ends; the cap guards corrupt data.
 func canonicalFolder(ctx context.Context, q querier, syncID string) (string, error) {
 	for range 32 {
 		v, _, ok, err := register(ctx, q, KindFolder, syncID, "merged_into")
@@ -157,8 +156,6 @@ func folderAliases(ctx context.Context, q querier, canon string) ([]string, erro
 	return out, nil
 }
 
-// projectAllMembers re-applies every synced title's folders: a merge, deletion or new folder can move titles
-// several merges along. These events are rare, so the full pass is cheap overall.
 func projectAllMembers(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT key, element FROM sync_set_adds WHERE kind = 'folder_member' ORDER BY element, key`)
 	if err != nil {
@@ -316,8 +313,6 @@ func clockTime(clock string) string {
 	return time.UnixMilli(c.Wall).UTC().Format(time.DateTime)
 }
 
-// project writes the merged value of one target into the library. A target whose title, chapter or
-// folder isn't on this instance yet is kept in sync_pending until ProjectPending can apply it.
 func project(ctx context.Context, tx *sql.Tx, t target) error {
 	applied, err := projectTarget(ctx, tx, t)
 	if err != nil {

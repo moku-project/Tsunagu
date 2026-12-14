@@ -18,10 +18,6 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// BackupImportHandler accepts a single uploaded .tachibk file and imports it
-// directly, instead of requiring the user to drop it into the server's backup
-// folder by hand first.
-// importTimeout bounds a Mihon import.
 const importTimeout = 30 * time.Minute
 
 type BackupImportHandler struct {

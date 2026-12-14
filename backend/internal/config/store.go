@@ -54,16 +54,13 @@ func NewStore(cfg *Config, q *sqlcgen.Queries, tomlPath string, active map[strin
 	return &Store{cfg: cfg, q: q, path: tomlPath, active: active, hooks: map[string]func(context.Context){}}
 }
 
-// OnChange registers a callback fired (outside the lock) after a runtime setting
-// is written through Set. Register before Sync.
+// Fired outside the lock after Set; register before Sync.
 func (s *Store) OnChange(key string, fn func(context.Context)) {
 	s.mu.Lock()
 	s.hooks[key] = fn
 	s.mu.Unlock()
 }
 
-// Sync pushes active file keys into the DB, pulls the rest from the DB, then
-// rewrites tsunagu.toml so it mirrors the effective config.
 func (s *Store) Sync(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

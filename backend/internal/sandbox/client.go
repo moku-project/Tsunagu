@@ -46,8 +46,7 @@ func NewClient(addr, token string) (*Client, error) {
 			PermitWithoutStream: true,
 		}),
 		grpc.WithDefaultServiceConfig(`{"loadBalancingConfig": [{"round_robin":{}}]}`),
-		// Page images and covers arrive whole in one message; long-strip pages
-		// routinely exceed gRPC's 4MB default.
+		// Long-strip pages routinely exceed gRPC's 4MB default.
 		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxImageBytes)),
 	}
 	if token != "" {
@@ -209,8 +208,6 @@ func (c *Client) GetImageBytes(ctx context.Context, extensionID, imageURL string
 	})
 }
 
-// bearerToken authenticates calls to an embedder's extension host. Loopback is
-// the only transport, so it is sent without TLS.
 type bearerToken string
 
 func (t bearerToken) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {

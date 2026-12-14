@@ -50,8 +50,6 @@ func NewManager(dir string) *Manager {
 	return &Manager{dir: dir, port: solverPort, mode: ModeDisabled}
 }
 
-// ApplyConfig reconfigures the solver from the effective config. Called at
-// startup and whenever cloudflare_solver_* changes.
 func (m *Manager) ApplyConfig(mode, externalURL string) {
 	if mode != ModeExternal && mode != ModeManaged {
 		mode = ModeDisabled
@@ -369,8 +367,6 @@ func (m *Manager) Status(ctx context.Context) Status {
 	return s
 }
 
-// SolveHandler proxies POST /internal/flaresolverr/v1 from the sandbox to the
-// active solver, lazily starting the managed process on first use.
 func (m *Manager) SolveHandler(prefix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopback(r.RemoteAddr) {

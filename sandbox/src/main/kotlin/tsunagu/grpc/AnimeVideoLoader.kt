@@ -47,7 +47,6 @@ object AnimeVideoLoader {
         return uniqueTitles(resolved)
     }
 
-    /** Aniyomi's check: the extension class itself overrides a hoster method. */
     private fun usesHosters(source: AnimeHttpSource): Boolean =
         usesHostersByClass.getOrPut(source.javaClass) {
             generateSequence<Class<*>>(source.javaClass) { it.superclass }
@@ -68,8 +67,7 @@ object AnimeVideoLoader {
         }
         val sorted = with(source) { videos.sortVideos() }
         if (hoster.hosterName.isBlank() || hoster.hosterName == Hoster.NO_HOSTER_LIST) return sorted
-        // Prefix the hoster so the player can tell the servers apart. Fields are set in
-        // place: copy() would drop the page URL that pre-lib-16 videos resolve from.
+        // Mutate in place: copy() drops the page URL pre-lib-16 videos resolve from.
         for (video in sorted) {
             if (!video.videoTitle.contains(hoster.hosterName, ignoreCase = true)) {
                 video.videoTitle = "${hoster.hosterName} - ${video.videoTitle}".trimEnd(' ', '-')
@@ -105,7 +103,7 @@ object AnimeVideoLoader {
             null
         }
 
-    /** The backend picks a stream by its label, so repeated labels would hide every copy but the first. */
+    // The backend picks streams by label; duplicates would hide all but the first.
     private fun uniqueTitles(videos: List<Video>): List<Video> {
         val seen = HashMap<String, Int>()
         for (video in videos) {

@@ -13,12 +13,9 @@ var watchWait = 25 * time.Second
 
 var compactEvery = 10 * time.Minute
 
-// unpairedAfter is how long a peer must keep refusing this one's token before it counts as unpaired, which
-// covers the moment after pairing when the other side hasn't saved this one's token yet.
+// Covers the gap after pairing before the peer has saved this node's token.
 var unpairedAfter = time.Minute
 
-// Run captures local changes every interval, keeps one watcher per paired instance so remote changes
-// arrive within seconds, and fetches missing library titles after remote changes or every idle.
 func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle time.Duration) {
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
@@ -109,8 +106,7 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 // Wake makes the runner sync with every paired instance now, for when the app returns to the foreground.
 func (e *Engine) Wake() { e.wake.broadcast() }
 
-// yields skips dialing a peer that is already watching this instance: one held exchange carries changes both
-// ways. When both dial, the higher node ID gives way, so exactly one connection remains.
+// When both dial, the higher node ID gives way so only one connection remains.
 func (e *Engine) yields(node string) bool {
 	if !e.watchers.watching(node) {
 		return false

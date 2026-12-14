@@ -16,12 +16,7 @@ import org.jsoup.parser.Parser
 import java.util.Collections
 import java.util.IdentityHashMap
 
-// Cheerio's API on top of jsoup. LNReader plugins are written against real
-// cheerio, so semantics follow cheerio: callbacks and indexing yield raw DOM
-// nodes (domhandler shape), missing attrs are null, text() is unnormalized
-// textContent, and find() never matches the context node itself.
-
-/** The `$` returned by `cheerio.load`. */
+// Semantics follow real cheerio, not jsoup: plugins are written against it.
 class CheerioRoot(private val root: Element) : ProxyExecutable, ProxyObject {
 
     override fun execute(vararg args: Value): Any {
@@ -395,7 +390,6 @@ class CheerioSelection(
     private fun targetsOf(v: Value): List<Node> =
         if (v.isString) (root.execute(v) as CheerioSelection).nodes else nodesOf(v) ?: emptyList()
 
-    /** Insert [content] into each target; node content is moved into the last target and cloned for the rest. */
     private fun <T : Node> eachTarget(targets: List<T>, content: Array<Value>, insert: (T, List<Node>) -> Unit) {
         targets.forEachIndexed { i, t -> insert(t, contentNodes(content, clone = i < targets.size - 1)) }
     }
@@ -449,7 +443,6 @@ class CheerioSelection(
     }
 }
 
-/** Result of `.map()`: arbitrary values, or a node selection when the callback returned nodes. */
 class MappedSelection(private val items: List<Any?>, private val root: CheerioRoot) : ProxyArray, ProxyObject {
 
     override fun get(index: Long): Any? = items.getOrNull(index.toInt())
@@ -486,7 +479,6 @@ class MappedSelection(private val items: List<Any?>, private val root: CheerioRo
     override fun removeMember(key: String): Boolean = false
 }
 
-/** A raw DOM node in domhandler's shape, as cheerio hands to callbacks and indexing. */
 class NodeProxy(val node: Node) : ProxyObject {
 
     override fun getMember(key: String): Any? = when (key) {

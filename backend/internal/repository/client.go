@@ -117,9 +117,7 @@ func filterValid(indexURL string, exts []ParsedExtension) []ParsedExtension {
 	return out
 }
 
-// indexV2URL returns the protobuf index a Mihon-style repo advertises in the
-// repo.json next to its index (or at indexURL itself), or "" when it has none.
-// Some repos serve a placeholder index.min.json to apps that predate index_v2.
+// Some repos serve a placeholder index.min.json to apps predating index_v2.
 func indexV2URL(indexURL string) string {
 	if !strings.HasSuffix(indexURL, ".json") {
 		return ""
@@ -151,8 +149,7 @@ func indexV2URL(indexURL string) string {
 
 func FetchIndex(indexURL string) ([]ParsedExtension, error) {
 	if v2 := indexV2URL(indexURL); v2 != "" && v2 != indexURL {
-		// Some repo.json files point at a moved or unreadable index; the one the
-		// user added still works then.
+		// Some repo.json files point at a dead index; fall back to the one added.
 		exts, err := fetchIndexAt(v2)
 		if err == nil {
 			return exts, nil

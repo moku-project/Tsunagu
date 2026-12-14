@@ -1,5 +1,3 @@
-// Package netguard keeps URL proxies away from local and private addresses,
-// checked on every dial since DNS and redirects can point anywhere.
 package netguard
 
 import (
@@ -30,8 +28,6 @@ var proxyPorts = func() map[string]bool {
 	return ports
 }()
 
-// Control is a net.Dialer Control hook that refuses internal addresses.
-// allowLoopback, when non-nil, admits loopback ports it approves.
 func Control(allowLoopback func(port string) bool) func(network, address string, c syscall.RawConn) error {
 	return func(_, address string, _ syscall.RawConn) error {
 		host, port, err := net.SplitHostPort(address)

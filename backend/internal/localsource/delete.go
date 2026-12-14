@@ -10,18 +10,14 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// kindDirName is the canonical on-disk folder name for a content type —
-// the reverse of dirKind, matching Moku's src/lib/core/localImport.ts.
+// Must match the folder names in Moku's src/lib/core/localImport.ts.
 var kindDirName = map[string]string{
 	"manga": "manga",
 	"anime": "anime",
 	"novel": "novels",
 }
 
-// DeleteLocalSeries permanently removes a local-source title: its files on
-// disk under {local_source_dir}/<kind>/<title>/ and every DB row tied to it
-// (chapters, genres/tags links, metadata links and track links all cascade
-// off the media row; downloads don't cascade so they're cleared first).
+// Downloads don't cascade off the media row, so they're cleared first.
 func (s *Scanner) DeleteLocalSeries(ctx context.Context, mediaID int64) error {
 	media, err := s.q.GetMedia(ctx, mediaID)
 	if err != nil {

@@ -1,5 +1,3 @@
-// Package mokusync syncs a Tsunagu library between instances with CRDTs: LWW registers for single values,
-// observed-remove sets for memberships, and version vectors so any instance can sync with any other.
 package mokusync
 
 import (
@@ -47,8 +45,6 @@ func ParseClock(s string) (Clock, error) {
 	return Clock{Wall: wall, Counter: counter, Node: parts[2]}, nil
 }
 
-// HLC issues stamps for one node. A stamp is never behind any stamp the node issued or observed,
-// so a device with a slow wall clock still orders its edits after what it has already seen.
 type HLC struct {
 	mu   sync.Mutex
 	node string

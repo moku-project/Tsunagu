@@ -1,5 +1,3 @@
-// Package embedded runs Tsunagu inside another app's process, using only gomobile-bindable types.
-// The app provides the extension host: a loopback gRPC sandbox server checking the token passed to Start.
 package embedded
 
 import (
@@ -122,8 +120,7 @@ func BaseURL() string {
 	return running.URL
 }
 
-// APIToken must be sent as a bearer token on every request. Other apps on the
-// device can reach loopback ports too, so the API is never left open.
+// Other apps can reach loopback ports, so the API always requires this token.
 func APIToken() string {
 	mu.Lock()
 	defer mu.Unlock()

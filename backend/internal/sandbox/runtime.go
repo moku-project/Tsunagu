@@ -69,10 +69,7 @@ func javaFromEnvOrPath(javaExeName string) string {
 	return ""
 }
 
-// stripExtendedPrefix removes the Windows extended-length path prefix (\\?\ or
-// \\?\UNC\). The HotSpot class loader resolves java.home from argv[0] and cannot
-// parse that prefix, which makes a jlink'd runtime abort with
-// "jimage file name is null" before main. Harmless on non-Windows.
+// HotSpot can't parse \\?\ in argv[0]; a jlink'd runtime aborts before main.
 func stripExtendedPrefix(p string) string {
 	if strings.HasPrefix(p, `\\?\UNC\`) {
 		return `\\` + p[len(`\\?\UNC\`):]

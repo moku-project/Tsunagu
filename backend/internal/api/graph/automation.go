@@ -254,8 +254,6 @@ func (r *Resolver) mediaAutomationOverrides(ctx context.Context) ([]*model.Media
 	return out, nil
 }
 
-// afterChaptersMarked hands read/unread changes to the automation manager
-// without holding up the request.
 func (r *Resolver) afterChaptersMarked(mediaID int64, chapterIDs []int64, read bool) {
 	if r.Au == nil || len(chapterIDs) == 0 {
 		return

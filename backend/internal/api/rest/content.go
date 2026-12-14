@@ -418,8 +418,7 @@ func classifyStream(rawURL string) string {
 	}
 }
 
-// verifyStreamURL returns the stream's status and Content-Type. It uses a GET:
-// some hosts answer HEAD with a body, which poisons the pooled connection.
+// Uses GET: some hosts answer HEAD with a body, poisoning the pooled connection.
 func verifyStreamURL(ctx context.Context, rawURL string, headers map[string]string) (int, string, error) {
 	u, ok := streamHTTPURL(rawURL)
 	if !ok {
@@ -537,12 +536,7 @@ func (h *ContentHandler) runProbe(ctx context.Context, chapterID int64, onStage 
 	}
 	primaryURL, primaryHeaders := info.GetStreamUrl(), info.GetHeaders()
 
-	// Try the primary stream URL first, then fall back through the other
-	// sources the extension returned. Extractors routinely hand back a broken
-	// primary URL alongside a dozen working alternates (a flaky host, a
-	// mapper entry missing its `url`, etc.); playback already picks among
-	// GetSources() for quality, so the probe should not fail the episode when
-	// only the primary is bad.
+	// Extractors often return a broken primary URL, so fall back through the others.
 	type streamCandidate struct {
 		url     string
 		headers map[string]string
@@ -746,9 +740,7 @@ const (
 	tsSyncScanLimit = 64 << 10
 )
 
-// unwrapDisguisedSegment handles hosts that serve MPEG-TS segments as images
-// (a small PNG followed by the stream), which players reject: it drops the
-// prefix and relabels the body as video/mp2t. Real images are left alone.
+// Some hosts prefix TS segments with a PNG, which players reject.
 func unwrapDisguisedSegment(resp *http.Response) {
 	br := bufio.NewReaderSize(resp.Body, tsSyncScanLimit+3*tsPacketSize)
 	head, _ := br.Peek(tsSyncScanLimit + 3*tsPacketSize)
@@ -769,8 +761,6 @@ func unwrapDisguisedSegment(resp *http.Response) {
 	}
 }
 
-// tsStart returns the offset of the first of three consecutive TS packets in
-// the first tsSyncScanLimit bytes of data, or -1.
 func tsStart(data []byte) int {
 	for i := 0; i < tsSyncScanLimit && i+2*tsPacketSize < len(data); i++ {
 		if data[i] == tsSyncByte && data[i+tsPacketSize] == tsSyncByte && data[i+2*tsPacketSize] == tsSyncByte {
@@ -1387,11 +1377,7 @@ func streamLoopbackPort(port string) bool {
 	return err == nil && n >= 1024 && !reservedLoopbackPorts[port]
 }
 
-// streamHTTPURL is publicHTTPURL for video/HLS/DASH targets. Some anime extensions
-// hand back URLs pointing at their own in-sandbox HLS proxy on a loopback
-// ephemeral port (e.g. http://127.0.0.1:45221/pl/1); that endpoint is trusted and
-// reachable, so loopback is allowed for it while every other private range and our
-// own service ports stay blocked.
+// Admits loopback for extensions' in-sandbox HLS proxies; other ranges stay blocked.
 func streamHTTPURL(raw string) (*url.URL, bool) {
 	if u, ok := publicHTTPURL(raw); ok {
 		return u, true
@@ -1500,9 +1486,6 @@ func imageContentType(name string) string {
 	}
 }
 
-// serveZipEntry reads a single page directly out of a CBZ/ZIP or CBR/RAR
-// archive without extracting it to disk. Returns false if the entry
-// couldn't be served, so the caller can fall through to other page sources.
 func serveZipEntry(w http.ResponseWriter, archivePath, entryName string) bool {
 	return localsource.ServeArchiveEntry(w, func(name string, size int64) {
 		w.Header().Set("Content-Type", imageContentType(name))

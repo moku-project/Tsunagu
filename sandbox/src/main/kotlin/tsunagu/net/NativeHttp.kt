@@ -14,11 +14,10 @@ import okhttp3.internal.connection.RealCall
 import okio.Buffer
 import java.net.ProtocolException
 
-/** HTTPS through the host OS (NSURLSession on iOS); the embedder registers [execute] and sets `tsunagu.nativeHttp`. */
 object NativeHttp {
     val enabled: Boolean get() = System.getProperty("tsunagu.nativeHttp") == "true"
 
-    /** Returns [status: Int, header name/value pairs: Array<String>, body: ByteArray]; throws IOException on failure. */
+    // Returns [status, header name/value pairs, body]; throws IOException on failure.
     @JvmStatic
     external fun execute(
         method: String,
@@ -29,14 +28,13 @@ object NativeHttp {
         callTimeoutMillis: Int,
     ): Array<Any?>
 
-    /** Thrown by the native side when the OS refuses a request (e.g. App Transport Security), so OkHttp sends it instead. */
+    // Thrown natively when the OS refuses a request; OkHttp then sends it instead.
     class Refused(message: String) : java.io.IOException(message)
 
-    /** The native call; tests swap in a fake. */
     @Volatile
     internal var send: (String, String, Array<String>, ByteArray?, Int, Int) -> Array<Any?> = ::execute
 
-    /** Install first; it runs the client's remaining interceptors itself, then sends natively instead of over OkHttp sockets. */
+    // Must be installed first: it runs the client's remaining interceptors itself.
     val interceptor: Interceptor = NativeTransportInterceptor()
 }
 
@@ -56,7 +54,6 @@ private class NativeTransportInterceptor : Interceptor {
     }
 }
 
-/** A minimal chain over our own interceptor list; everything else delegates to the real call's chain. */
 private class Step(
     private val outer: Interceptor.Chain,
     private val steps: List<Interceptor>,
@@ -112,7 +109,6 @@ private class RedirectStep(private val client: OkHttpClient) : Interceptor {
     }
 }
 
-/** What OkHttp's BridgeInterceptor would do for cookies and content type. */
 private class CookieStep(private val client: OkHttpClient) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()

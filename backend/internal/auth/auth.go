@@ -155,8 +155,6 @@ func (m *Manager) LoginFrom(ctx context.Context, addr, password string) (string,
 	return issueToken(secret, exp), exp, nil
 }
 
-// VerifySession reports whether token is a currently-valid, unexpired session
-// token. It never checks the static api_token — that check is separate.
 func (m *Manager) VerifySession(ctx context.Context, token string) bool {
 	if err := m.ensureLoaded(ctx); err != nil {
 		return false

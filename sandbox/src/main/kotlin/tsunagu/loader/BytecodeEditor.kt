@@ -28,8 +28,6 @@ object BytecodeEditor {
     private val logger = KotlinLogging.logger {}
 
     fun fixAndroidClasses(jarFile: Path) {
-        // Read every entry up front, then close the zip FileSystem so nothing
-        // holds jarFile open.
         val entries = LinkedHashMap<String, ByteArray>()
         FileSystems.newFileSystem(jarFile, null as ClassLoader?).use { fs ->
             Files.walk(fs.getPath("/")).use { stream ->
@@ -49,8 +47,7 @@ object BytecodeEditor {
         val instantiatedTypes = collectInstantiatedTypes(classes)
         logger.trace { "Instantiated types" to instantiatedTypes }
 
-        // Compute transforms while the classpath loader is open (it is needed
-        // for stack-map frame computation), then close it.
+        // Frame computation needs the loader, so transform before closing it.
         URLClassLoader(arrayOf(jarFile.toUri().toURL()), javaClass.classLoader).use { loader ->
             classes.forEach { entry ->
                 val (name, bytes) = transform(entry, instantiatedTypes, loader)
@@ -58,11 +55,7 @@ object BytecodeEditor {
             }
         }
 
-        // Write a brand-new jar next to the original and swap it in. Rewriting
-        // the jar in place through the zip FileSystem fails on Windows: its
-        // sync() on close() deletes the original file, which the OS refuses
-        // while any handle (URLClassLoader, a prior ZipFile) is still open or
-        // settling. A fresh file plus an atomic move has no such window.
+        // Never rewrite in place: on Windows the zip FS sync deletes the locked original.
         val fixed =
             Files.createTempFile(jarFile.toAbsolutePath().parent, "tsunagu-ext-fixed-", ".jar")
         try {

@@ -72,8 +72,7 @@ func (a *AniList) query(ctx context.Context, doc string, vars map[string]any, ou
 		}
 		if len(env.Errors) > 0 {
 			msg := env.Errors[0].Message
-			// AniList sometimes signals rate-limiting as a 200 with a GraphQL
-			// error instead of an actual 429, so this needs the same backoff.
+			// AniList sometimes rate-limits with a 200 and a GraphQL error instead of a 429.
 			if strings.Contains(strings.ToLower(msg), "too many requests") {
 				n, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
 				anilistrl.Backoff(n)

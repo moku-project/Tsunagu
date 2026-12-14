@@ -10,9 +10,6 @@ import (
 
 const minGap = 3 * time.Second
 
-// ErrRateLimited is returned by callers once AniList has rate-limited a
-// request and a single retry still failed, so the caller can stop working
-// through a whole batch instead of hitting the same wall on every item.
 var ErrRateLimited = errors.New("anilist: rate limited")
 
 // Limiter spaces requests at least gap apart.

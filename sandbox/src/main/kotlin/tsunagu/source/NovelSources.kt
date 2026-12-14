@@ -8,12 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 
-/**
- * Tsundoku-format novel extensions are manga HttpSources that also implement
- * Tsundoku's NovelSource, whose `suspend fun fetchPageText(page: Page): String`
- * returns a page's text as HTML. ProGuard strips the NovelSource interface from
- * the extension jars, so sources are recognized by that method instead.
- */
+// ProGuard strips NovelSource from extension jars, so match fetchPageText instead.
 object NovelSources {
     private val methods = ConcurrentHashMap<Class<*>, Any>()
     private val none = Any()
@@ -28,7 +23,6 @@ object NovelSources {
 
     fun isNovel(cls: Class<*>): Boolean = fetchPageText(cls) != null
 
-    /** The chapter's text as HTML: every page of [pages] fetched in order. */
     suspend fun chapterText(source: HttpSource, pages: List<Page>): String {
         val method = fetchPageText(source.javaClass)
             ?: throw IllegalStateException("${source.name} is not a novel source")
