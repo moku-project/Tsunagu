@@ -2093,8 +2093,19 @@ func (r *queryResolver) DownloadStatus(ctx context.Context, mediaID string, chap
 	return toDownloadFields(d.ID, d.ChapterID, mID, d.Status, d.Progress, d.DownloadedBytes, d.BytesPerSec, d.Error, d.CreatedAt, d.CompletedAt), nil
 }
 
-func (r *queryResolver) DownloadQueue(ctx context.Context) ([]*model.Download, error) {
-	rows, err := r.Q.ListAllDownloads(ctx)
+func (r *queryResolver) DownloadQueue(ctx context.Context, doneLimit *int32) ([]*model.Download, error) {
+	var rows []sqlcgen.ListAllDownloadsRow
+	var err error
+	if doneLimit == nil {
+		rows, err = r.Q.ListAllDownloads(ctx)
+	} else {
+		var recent []sqlcgen.ListDownloadsWithRecentDoneRow
+		recent, err = r.Q.ListDownloadsWithRecentDone(ctx, int64(*doneLimit))
+		rows = make([]sqlcgen.ListAllDownloadsRow, len(recent))
+		for i, d := range recent {
+			rows[i] = sqlcgen.ListAllDownloadsRow(d)
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

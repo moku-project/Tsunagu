@@ -401,6 +401,65 @@ func (q *Queries) ListAllDownloads(ctx context.Context) ([]ListAllDownloadsRow, 
 	return items, nil
 }
 
+const listDownloadsWithRecentDone = `-- name: ListDownloadsWithRecentDone :many
+SELECT d.id, d.chapter_id, d.status, d.progress, d.downloaded_bytes, d.bytes_per_sec, d.position, d.error, d.created_at, d.completed_at, c.media_id AS media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id
+WHERE d.status != 'done'
+   OR d.id IN (SELECT id FROM downloads WHERE status = 'done' ORDER BY completed_at DESC LIMIT ?1)
+ORDER BY
+  CASE d.status WHEN 'downloading' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
+  d.position,
+  d.created_at DESC
+`
+
+type ListDownloadsWithRecentDoneRow struct {
+	ID              int64           `json:"id"`
+	ChapterID       int64           `json:"chapter_id"`
+	Status          string          `json:"status"`
+	Progress        float64         `json:"progress"`
+	DownloadedBytes sql.NullInt64   `json:"downloaded_bytes"`
+	BytesPerSec     sql.NullFloat64 `json:"bytes_per_sec"`
+	Position        sql.NullInt64   `json:"position"`
+	Error           sql.NullString  `json:"error"`
+	CreatedAt       time.Time       `json:"created_at"`
+	CompletedAt     sql.NullTime    `json:"completed_at"`
+	MediaID         int64           `json:"media_id"`
+}
+
+func (q *Queries) ListDownloadsWithRecentDone(ctx context.Context, doneLimit int64) ([]ListDownloadsWithRecentDoneRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDownloadsWithRecentDone, doneLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDownloadsWithRecentDoneRow{}
+	for rows.Next() {
+		var i ListDownloadsWithRecentDoneRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChapterID,
+			&i.Status,
+			&i.Progress,
+			&i.DownloadedBytes,
+			&i.BytesPerSec,
+			&i.Position,
+			&i.Error,
+			&i.CreatedAt,
+			&i.CompletedAt,
+			&i.MediaID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listQueuedDownloads = `-- name: ListQueuedDownloads :many
 SELECT id, chapter_id, status, progress, downloaded_bytes, bytes_per_sec, position, error, created_at, completed_at FROM downloads WHERE status = 'queued' ORDER BY position
 `
