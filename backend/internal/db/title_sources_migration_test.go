@@ -18,10 +18,7 @@ func openAt(t *testing.T, path, last string) *sql.DB {
 	t.Cleanup(func() { conn.Close() })
 	saved := migrations
 	t.Cleanup(func() { migrations = saved })
-	var upTo []struct {
-		name string
-		sql  string
-	}
+	var upTo []migration
 	for _, m := range saved {
 		if m.name <= last {
 			upTo = append(upTo, m)

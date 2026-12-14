@@ -3,135 +3,41 @@ package db
 import (
 	"context"
 	"database/sql"
-	_ "embed"
+	"embed"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"time"
 )
 
-//go:embed migrations/0001_init.sql
-var migration0001 string
+//go:embed migrations/*.sql
+var migrationFS embed.FS
 
-//go:embed migrations/0002_lazy_hydration.sql
-var migration0002 string
+type migration struct{ name, sql string }
 
-//go:embed migrations/0003_updates_and_cover_override.sql
-var migration0003 string
+// migrations apply in file-name order, the order fs.ReadDir returns them in.
+var migrations = loadMigrations()
 
-//go:embed migrations/0004_tracker_records.sql
-var migration0004 string
-
-//go:embed migrations/0005_metadata_links.sql
-var migration0005 string
-
-//go:embed migrations/0006_chapter_scanlator.sql
-var migration0006 string
-
-//go:embed migrations/0007_metadata_cover.sql
-var migration0007 string
-
-//go:embed migrations/0008_app_settings.sql
-var migration0008 string
-
-//go:embed migrations/0009_content_filter.sql
-var migration0009 string
-
-//go:embed migrations/0010_folder_library_invariant.sql
-var migration0010 string
-
-//go:embed migrations/0011_normalize_extension_lang.sql
-var migration0011 string
-
-//go:embed migrations/0012_extension_source_id.sql
-var migration0012 string
-
-//go:embed migrations/0013_round_chapter_numbers.sql
-var migration0013 string
-
-//go:embed migrations/0014_moderate_filter_mature_exempt.sql
-var migration0014 string
-
-//go:embed migrations/0015_metadata_search_cooldown.sql
-var migration0015 string
-
-//go:embed migrations/0016_chapter_latest_index.sql
-var migration0016 string
-
-//go:embed migrations/0017_reading_progress_and_chapter_order_index.sql
-var migration0017 string
-
-//go:embed migrations/0018_repair_anime_episode_identifiers.sql
-var migration0018 string
-
-//go:embed migrations/0019_folder_content_types.sql
-var migration0019 string
-
-//go:embed migrations/0020_automation.sql
-var migration0020 string
-
-//go:embed migrations/0021_chapter_bookmarks.sql
-var migration0021 string
-
-//go:embed migrations/0022_extension_base_url.sql
-var migration0022 string
-
-//go:embed migrations/0023_moku_sync.sql
-var migration0023 string
-
-//go:embed migrations/0024_sync_seen.sql
-var migration0024 string
-
-//go:embed migrations/0025_reading_history.sql
-var migration0025 string
-
-//go:embed migrations/0026_title_sources.sql
-var migration0026 string
-
-//go:embed migrations/0027_title_names.sql
-var migration0027 string
-
-//go:embed migrations/0028_scanlator_names.sql
-var migration0028 string
+func loadMigrations() []migration {
+	entries, err := fs.ReadDir(migrationFS, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	out := make([]migration, len(entries))
+	for i, e := range entries {
+		b, err := migrationFS.ReadFile("migrations/" + e.Name())
+		if err != nil {
+			panic(err)
+		}
+		out[i] = migration{e.Name(), string(b)}
+	}
+	return out
+}
 
 // rebuildsTables run with foreign keys off so dropping the old table doesn't cascade.
 var rebuildsTables = map[string]bool{
 	"0026_title_sources.sql": true,
-}
-
-var migrations = []struct {
-	name string
-	sql  string
-}{
-	{"0001_init.sql", migration0001},
-	{"0002_lazy_hydration.sql", migration0002},
-	{"0003_updates_and_cover_override.sql", migration0003},
-	{"0004_tracker_records.sql", migration0004},
-	{"0005_metadata_links.sql", migration0005},
-	{"0006_chapter_scanlator.sql", migration0006},
-	{"0007_metadata_cover.sql", migration0007},
-	{"0008_app_settings.sql", migration0008},
-	{"0009_content_filter.sql", migration0009},
-	{"0010_folder_library_invariant.sql", migration0010},
-	{"0011_normalize_extension_lang.sql", migration0011},
-	{"0012_extension_source_id.sql", migration0012},
-	{"0013_round_chapter_numbers.sql", migration0013},
-	{"0014_moderate_filter_mature_exempt.sql", migration0014},
-	{"0015_metadata_search_cooldown.sql", migration0015},
-	{"0016_chapter_latest_index.sql", migration0016},
-	{"0017_reading_progress_and_chapter_order_index.sql", migration0017},
-	{"0018_repair_anime_episode_identifiers.sql", migration0018},
-	{"0019_folder_content_types.sql", migration0019},
-	{"0020_automation.sql", migration0020},
-	{"0021_chapter_bookmarks.sql", migration0021},
-	{"0022_extension_base_url.sql", migration0022},
-	{"0023_moku_sync.sql", migration0023},
-	{"0024_sync_seen.sql", migration0024},
-	{"0025_reading_history.sql", migration0025},
-	{"0026_title_sources.sql", migration0026},
-	{"0027_title_names.sql", migration0027},
-	{"0028_scanlator_names.sql", migration0028},
 }
 
 func Open(path string) (*sql.DB, error) {
@@ -183,13 +89,7 @@ func migrate(conn *sql.DB) error {
 		return fmt.Errorf("close schema_migrations rows: %w", err)
 	}
 
-	ordered := append([]struct {
-		name string
-		sql  string
-	}{}, migrations...)
-	sort.Slice(ordered, func(i, j int) bool { return ordered[i].name < ordered[j].name })
-
-	for _, m := range ordered {
+	for _, m := range migrations {
 		if applied[m.name] {
 			continue
 		}
