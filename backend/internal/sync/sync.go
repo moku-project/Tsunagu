@@ -1531,3 +1531,26 @@ func (s *Syncer) replaceGenres(ctx context.Context, mediaID int64, genres []stri
 	}
 	return tx.Commit()
 }
+
+// PruneBrowsed deletes titles that were only ever browsed, with their cached covers, so browsing doesn't grow the database for good.
+func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		ids, err := s.q.PruneBrowsedMedia(ctx)
+		if err != nil {
+			return total, err
+		}
+		for _, id := range ids {
+			for _, pattern := range []string{"%d.*", "%d-original.*"} {
+				matches, _ := filepath.Glob(filepath.Join(s.mediaDir, "covers", fmt.Sprintf(pattern, id)))
+				for _, p := range matches {
+					_ = os.Remove(p)
+				}
+			}
+		}
+		total += len(ids)
+		if len(ids) == 0 || ctx.Err() != nil {
+			return total, nil
+		}
+	}
+}

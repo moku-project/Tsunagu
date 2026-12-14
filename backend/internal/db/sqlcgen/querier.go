@@ -230,6 +230,8 @@ type Querier interface {
 	MoveSourceTitleNames(ctx context.Context, arg MoveSourceTitleNamesParams) error
 	NextMediaSourcePriority(ctx context.Context, mediaID int64) (int64, error)
 	NextUnreadChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
+	// Titles that were only ever browsed: outside the library, nothing recorded against them, untouched for 30 days.
+	PruneBrowsedMedia(ctx context.Context) ([]int64, error)
 	QueryExtensions(ctx context.Context, arg QueryExtensionsParams) ([]Extension, error)
 	// Like UpsertReadingProgress, but never clears completed.
 	RecordReadingProgress(ctx context.Context, arg RecordReadingProgressParams) (ReadingProgress, error)
