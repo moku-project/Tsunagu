@@ -163,6 +163,8 @@ func (m *Manager) Run(ctx context.Context) {
 				if _, err := m.Update(ctx); err != nil {
 					log.Printf("webui: %v", err)
 				}
+			} else if left := checkInterval - time.Since(st.LastChecked); left > 0 {
+				wait = left
 			}
 			if st := m.Status(); st.Version == "" || st.Error != "" {
 				wait = retryInterval

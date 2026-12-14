@@ -1479,9 +1479,16 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 
 // RecordProgress also reports whether this call is the one that finished the chapter, so callers react once.
 func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID int64, progress float64, completed bool, positionSeconds, durationSeconds *float64) (sqlcgen.ReadingProgress, bool, error) {
+	// The check and the write share a transaction, so two completions arriving together count once.
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return sqlcgen.ReadingProgress{}, false, err
+	}
+	defer tx.Rollback()
+	q := s.q.WithTx(tx)
 	wasDone := false
 	if completed {
-		prev, err := s.q.ListReadingProgressByChapterIDs(ctx, []int64{chapterID})
+		prev, err := q.ListReadingProgressByChapterIDs(ctx, []int64{chapterID})
 		if err != nil {
 			return sqlcgen.ReadingProgress{}, false, err
 		}
@@ -1501,8 +1508,11 @@ func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID i
 	if durationSeconds != nil {
 		params.DurationSeconds = sql.NullFloat64{Float64: *durationSeconds, Valid: true}
 	}
-	prog, err := s.q.RecordReadingProgress(ctx, params)
-	return prog, err == nil && completed && !wasDone, err
+	prog, err := q.RecordReadingProgress(ctx, params)
+	if err != nil {
+		return sqlcgen.ReadingProgress{}, false, err
+	}
+	return prog, completed && !wasDone, tx.Commit()
 }
 
 func (s *Syncer) MarkChapterRead(ctx context.Context, libraryEntryID, chapterID int64) (sqlcgen.ReadingProgress, bool, error) {

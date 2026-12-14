@@ -315,7 +315,7 @@ func Start(opts Options) (*Server, error) {
 	})
 
 	automationMgr := automation.New(q, downloadMgr, syncer, supervised)
-	automationMgr.Start(life)
+	s.goBG(func() { automationMgr.Run(life) })
 
 	resolveLocalSourceDir := func() string {
 		d := strings.TrimSpace(store.Config().LocalSourceDir)
@@ -376,7 +376,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/proxy/img/", remoteImg)
 	mux.Handle("/proxy/icon/", &rest.IconProxyHandler{Q: q, IconCacheDir: filepath.Join(absMediaDir, "icons")})
 	mux.Handle("/internal/flaresolverr/", fsMgr.SolveHandler("/internal/flaresolverr"))
-	mux.Handle("/api/backups/import-file", &rest.BackupImportHandler{Q: q, DB: conn, Cfg: store})
+	mux.Handle("/api/backups/import-file", &rest.BackupImportHandler{Q: q, DB: conn, Cfg: store, Rerank: func() { s.goBG(func() { _ = cfMgr.RecomputeAll(life) }) }})
 	mux.Handle("/api/backups/restore-file", &rest.DatabaseRestoreHandler{Cfg: store})
 	mux.Handle("/api/extensions/install-file", &rest.ExtensionUploadHandler{Sy: syncer, Sc: supervised})
 	mux.HandleFunc("/api/tracker/mal/callback", func(w http.ResponseWriter, r *http.Request) {

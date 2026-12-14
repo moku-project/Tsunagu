@@ -119,7 +119,6 @@ type Querier interface {
 	LatestChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
 	LibraryGenreFacets(ctx context.Context, minCount interface{}) ([]LibraryGenreFacetsRow, error)
 	LibraryTagFacets(ctx context.Context, minCount interface{}) ([]LibraryTagFacetsRow, error)
-	ListAllDownloads(ctx context.Context) ([]ListAllDownloadsRow, error)
 	ListAllEpisodeStreamPaths(ctx context.Context) ([]ListAllEpisodeStreamPathsRow, error)
 	ListAllMangaPagePaths(ctx context.Context) ([]MangaPage, error)
 	ListAllNovelContentPaths(ctx context.Context) ([]NovelChapterContent, error)
@@ -143,6 +142,7 @@ type Querier interface {
 	ListDownloadedChapterIDsBySource(ctx context.Context, sourceID int64) ([]int64, error)
 	ListDownloadedEpisodeStreamsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListDownloadedEpisodeStreamsByChapterIDsRow, error)
 	ListDownloadedNovelContentByChapterIDs(ctx context.Context, chapterIds []int64) ([]NovelChapterContent, error)
+	// A negative done_limit returns every finished download.
 	ListDownloadsWithRecentDone(ctx context.Context, doneLimit int64) ([]ListDownloadsWithRecentDoneRow, error)
 	ListDueChapterDeletions(ctx context.Context, deleteAt time.Time) ([]ListDueChapterDeletionsRow, error)
 	ListExtensionLanguages(ctx context.Context, arg ListExtensionLanguagesParams) ([]string, error)

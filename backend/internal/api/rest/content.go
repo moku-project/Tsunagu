@@ -257,7 +257,6 @@ const readAhead = 3
 // chapterPrefetchPages is how many of a chapter's first pages the prefetch endpoint warms.
 const chapterPrefetchPages = 6
 
-// warmNextChapter warms the first pages of the chapter after chapterID, as the reader nears its end.
 // warmed records chapters whose next chapter was warmed, since every page request near the end asks again.
 var warmed sync.Map // chapter id -> time.Time
 
@@ -272,6 +271,7 @@ func sweepWarmed() {
 	})
 }
 
+// warmNextChapter warms the first pages of the chapter after chapterID, as the reader nears its end.
 func (h *ContentHandler) warmNextChapter(chapterID int64, pages int) {
 	if v, loaded := warmed.LoadOrStore(chapterID, time.Now()); loaded {
 		if time.Since(v.(time.Time)) < warmEvery {

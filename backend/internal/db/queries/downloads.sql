@@ -73,12 +73,6 @@ UPDATE downloads SET position = ? WHERE id = ?;
 -- name: ClearDownloads :exec
 DELETE FROM downloads WHERE status IN ('queued', 'failed');
 
--- name: ListAllDownloads :many
-SELECT d.*, c.media_id AS media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id ORDER BY
-  CASE d.status WHEN 'downloading' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
-  d.position,
-  d.created_at DESC;
-
 -- name: DeleteDownloadsByChapters :exec
 DELETE FROM downloads WHERE chapter_id IN (sqlc.slice('chapter_ids'));
 
@@ -102,6 +96,7 @@ GROUP BY c.media_id;
 DELETE FROM downloads WHERE status IN (sqlc.slice('statuses'));
 
 -- name: ListDownloadsWithRecentDone :many
+-- A negative done_limit returns every finished download.
 SELECT d.*, c.media_id AS media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id
 WHERE d.status != 'done'
    OR d.id IN (SELECT id FROM downloads WHERE status = 'done' ORDER BY completed_at DESC LIMIT sqlc.arg(done_limit))

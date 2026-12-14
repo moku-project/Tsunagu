@@ -345,62 +345,6 @@ func (q *Queries) GetQueuedDownloadByChapter(ctx context.Context, chapterID int6
 	return i, err
 }
 
-const listAllDownloads = `-- name: ListAllDownloads :many
-SELECT d.id, d.chapter_id, d.status, d.progress, d.downloaded_bytes, d.bytes_per_sec, d.position, d.error, d.created_at, d.completed_at, c.media_id AS media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id ORDER BY
-  CASE d.status WHEN 'downloading' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
-  d.position,
-  d.created_at DESC
-`
-
-type ListAllDownloadsRow struct {
-	ID              int64           `json:"id"`
-	ChapterID       int64           `json:"chapter_id"`
-	Status          string          `json:"status"`
-	Progress        float64         `json:"progress"`
-	DownloadedBytes sql.NullInt64   `json:"downloaded_bytes"`
-	BytesPerSec     sql.NullFloat64 `json:"bytes_per_sec"`
-	Position        sql.NullInt64   `json:"position"`
-	Error           sql.NullString  `json:"error"`
-	CreatedAt       time.Time       `json:"created_at"`
-	CompletedAt     sql.NullTime    `json:"completed_at"`
-	MediaID         int64           `json:"media_id"`
-}
-
-func (q *Queries) ListAllDownloads(ctx context.Context) ([]ListAllDownloadsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAllDownloads)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListAllDownloadsRow{}
-	for rows.Next() {
-		var i ListAllDownloadsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ChapterID,
-			&i.Status,
-			&i.Progress,
-			&i.DownloadedBytes,
-			&i.BytesPerSec,
-			&i.Position,
-			&i.Error,
-			&i.CreatedAt,
-			&i.CompletedAt,
-			&i.MediaID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDownloadsWithRecentDone = `-- name: ListDownloadsWithRecentDone :many
 SELECT d.id, d.chapter_id, d.status, d.progress, d.downloaded_bytes, d.bytes_per_sec, d.position, d.error, d.created_at, d.completed_at, c.media_id AS media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id
 WHERE d.status != 'done'
@@ -425,6 +369,7 @@ type ListDownloadsWithRecentDoneRow struct {
 	MediaID         int64           `json:"media_id"`
 }
 
+// A negative done_limit returns every finished download.
 func (q *Queries) ListDownloadsWithRecentDone(ctx context.Context, doneLimit int64) ([]ListDownloadsWithRecentDoneRow, error) {
 	rows, err := q.db.QueryContext(ctx, listDownloadsWithRecentDone, doneLimit)
 	if err != nil {
