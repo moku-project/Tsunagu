@@ -20,7 +20,7 @@ type Querier interface {
 	BackfillMissingCoversFromMetadata(ctx context.Context) (int64, error)
 	CancelChapterDeletions(ctx context.Context, chapterIds []int64) error
 	ChapterHasDownload(ctx context.Context, chapterID int64) (bool, error)
-	ClaimQueuedDownload(ctx context.Context, id int64) (int64, error)
+	ClaimNextQueuedDownload(ctx context.Context) (Download, error)
 	// A source's first sync is backlog, not new releases.
 	ClearChapterFirstSeen(ctx context.Context, sourceID int64) error
 	ClearDownloads(ctx context.Context) error

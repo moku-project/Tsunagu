@@ -20,8 +20,10 @@ SELECT * FROM downloads WHERE status = 'queued' ORDER BY position;
 
 SELECT status, COUNT(*) AS count FROM downloads GROUP BY status;
 
--- name: ClaimQueuedDownload :execrows
-UPDATE downloads SET status = 'downloading', progress = 0 WHERE id = ? AND status = 'queued';
+-- name: ClaimNextQueuedDownload :one
+UPDATE downloads SET status = 'downloading', progress = 0
+WHERE id = (SELECT id FROM downloads WHERE status = 'queued' ORDER BY position LIMIT 1)
+RETURNING *;
 
 -- name: UpdateDownloadProgress :exec
 UPDATE downloads SET status = ?, progress = ? WHERE id = ?;

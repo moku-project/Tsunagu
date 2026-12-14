@@ -8,6 +8,7 @@ import (
 	"crypto/sha1"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -80,7 +81,7 @@ func New(q *sqlcgen.Queries, sc *sandbox.SupervisedClient, mediaDir, downloadsDi
 		mediaDir:     mediaDir,
 		downloadsDir: downloadsDir,
 		imageFormat:  imageFormat,
-		pollInterval: 2 * time.Second,
+		pollInterval: 30 * time.Second,
 		workers:      2,
 		wakeCh:       make(chan struct{}, 1),
 		stopCh:       make(chan struct{}),
@@ -114,56 +115,59 @@ func (m *Manager) Wake() {
 
 func (m *Manager) workerLoop() {
 	defer m.wg.Done()
+	// Everything that queues a job calls Wake; the tick only backs that up.
 	ticker := time.NewTicker(m.pollInterval)
 	defer ticker.Stop()
 	for {
+		m.drain()
 		select {
 		case <-m.stopCh:
 			return
 		case <-ticker.C:
-			if !m.IsPaused() {
-				m.processOne()
-			}
 		case <-m.wakeCh:
-			if !m.IsPaused() {
-				m.processOne()
-			}
 		}
 	}
 }
 
-func (m *Manager) processOne() {
-	ctx := context.Background()
+func (m *Manager) drain() {
+	for !m.IsPaused() {
+		select {
+		case <-m.stopCh:
+			return
+		default:
+		}
+		if !m.processOne() {
+			return
+		}
+	}
+}
+
+// processOne runs the next queued job, if any, and reports whether it took one.
+func (m *Manager) processOne() bool {
 	m.moveMu.RLock()
 	defer m.moveMu.RUnlock()
 	m.runningMu.Lock()
 	moving := m.moving
 	m.runningMu.Unlock()
 	if moving {
-		return
+		return false
 	}
 
-	jobs, err := m.q.ListQueuedDownloads(ctx)
+	job, err := m.q.ClaimNextQueuedDownload(context.Background())
 	if err != nil {
-		log.Printf("download: list queued failed: %v", err)
-		return
+		if !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("download: claiming the next job failed: %v", err)
+		}
+		return false
 	}
-	if len(jobs) == 0 {
-		return
-	}
-	job := jobs[0]
+	// More may be queued, so an idle worker should look too.
+	m.Wake()
+	m.run(job)
+	return true
+}
 
-	// Workers race on the same queue; only the one whose UPDATE flips the row
-	// from 'queued' may run it.
-	claimed, err := m.q.ClaimQueuedDownload(ctx, job.ID)
-	if err != nil {
-		log.Printf("download: claim job %d failed: %v", job.ID, err)
-		return
-	}
-	if claimed == 0 {
-		return
-	}
-
+func (m *Manager) run(job sqlcgen.Download) {
+	ctx := context.Background()
 	jobCtx, cancel := context.WithCancel(m.baseCtx)
 	run := &runningJob{cancel: cancel, done: make(chan struct{})}
 	m.runningMu.Lock()
@@ -188,7 +192,7 @@ func (m *Manager) processOne() {
 		close(run.done)
 	}()
 
-	err = m.runJob(jobCtx, job.ID, job.ChapterID)
+	err := m.runJob(jobCtx, job.ID, job.ChapterID)
 	if jobCtx.Err() != nil {
 		m.discardPartial(job.ChapterID)
 		if m.baseCtx.Err() != nil || requeue() {

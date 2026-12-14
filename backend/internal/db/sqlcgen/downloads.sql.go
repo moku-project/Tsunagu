@@ -12,16 +12,28 @@ import (
 	"time"
 )
 
-const claimQueuedDownload = `-- name: ClaimQueuedDownload :execrows
-UPDATE downloads SET status = 'downloading', progress = 0 WHERE id = ? AND status = 'queued'
+const claimNextQueuedDownload = `-- name: ClaimNextQueuedDownload :one
+UPDATE downloads SET status = 'downloading', progress = 0
+WHERE id = (SELECT id FROM downloads WHERE status = 'queued' ORDER BY position LIMIT 1)
+RETURNING id, chapter_id, status, progress, downloaded_bytes, bytes_per_sec, position, error, created_at, completed_at
 `
 
-func (q *Queries) ClaimQueuedDownload(ctx context.Context, id int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, claimQueuedDownload, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+func (q *Queries) ClaimNextQueuedDownload(ctx context.Context) (Download, error) {
+	row := q.db.QueryRowContext(ctx, claimNextQueuedDownload)
+	var i Download
+	err := row.Scan(
+		&i.ID,
+		&i.ChapterID,
+		&i.Status,
+		&i.Progress,
+		&i.DownloadedBytes,
+		&i.BytesPerSec,
+		&i.Position,
+		&i.Error,
+		&i.CreatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
 }
 
 const clearDownloads = `-- name: ClearDownloads :exec
