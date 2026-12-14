@@ -121,40 +121,6 @@ func (q *Queries) GetExtensionByPackageName(ctx context.Context, packageName str
 	return i, err
 }
 
-const getExtensionBySourceID = `-- name: GetExtensionBySourceID :one
-SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions WHERE source_id = ? AND source_id != 0 LIMIT 1
-`
-
-func (q *Queries) GetExtensionBySourceID(ctx context.Context, sourceID int64) (Extension, error) {
-	row := q.db.QueryRowContext(ctx, getExtensionBySourceID, sourceID)
-	var i Extension
-	err := row.Scan(
-		&i.ID,
-		&i.RepositoryID,
-		&i.PackageName,
-		&i.Name,
-		&i.Version,
-		&i.ContentType,
-		&i.Lang,
-		&i.IconUrl,
-		&i.IconLocalPath,
-		&i.ApkUrl,
-		&i.JarUrl,
-		&i.JarPath,
-		&i.Installed,
-		&i.Enabled,
-		&i.DiscoveredAt,
-		&i.InstalledAt,
-		&i.InstalledVersion,
-		&i.NeedsUpdate,
-		&i.IsNsfw,
-		&i.SupportsLatest,
-		&i.SourceID,
-		&i.BaseUrl,
-	)
-	return i, err
-}
-
 const getExtensionsByIDs = `-- name: GetExtensionsByIDs :many
 
 SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions WHERE id IN (/*SLICE:ids*/?)
@@ -625,46 +591,6 @@ func (q *Queries) QueryExtensions(ctx context.Context, arg QueryExtensionsParams
 		return nil, err
 	}
 	return items, nil
-}
-
-const setExtensionEnabled = `-- name: SetExtensionEnabled :one
-UPDATE extensions SET enabled = ? WHERE id = ?
-RETURNING id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url
-`
-
-type SetExtensionEnabledParams struct {
-	Enabled bool  `json:"enabled"`
-	ID      int64 `json:"id"`
-}
-
-func (q *Queries) SetExtensionEnabled(ctx context.Context, arg SetExtensionEnabledParams) (Extension, error) {
-	row := q.db.QueryRowContext(ctx, setExtensionEnabled, arg.Enabled, arg.ID)
-	var i Extension
-	err := row.Scan(
-		&i.ID,
-		&i.RepositoryID,
-		&i.PackageName,
-		&i.Name,
-		&i.Version,
-		&i.ContentType,
-		&i.Lang,
-		&i.IconUrl,
-		&i.IconLocalPath,
-		&i.ApkUrl,
-		&i.JarUrl,
-		&i.JarPath,
-		&i.Installed,
-		&i.Enabled,
-		&i.DiscoveredAt,
-		&i.InstalledAt,
-		&i.InstalledVersion,
-		&i.NeedsUpdate,
-		&i.IsNsfw,
-		&i.SupportsLatest,
-		&i.SourceID,
-		&i.BaseUrl,
-	)
-	return i, err
 }
 
 const updateExtensionBaseURL = `-- name: UpdateExtensionBaseURL :one

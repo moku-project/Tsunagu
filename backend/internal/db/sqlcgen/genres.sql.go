@@ -47,42 +47,6 @@ func (q *Queries) CreateGenre(ctx context.Context, name string) (Genre, error) {
 	return i, err
 }
 
-const deleteGenre = `-- name: DeleteGenre :exec
-DELETE FROM genres WHERE id = ?
-`
-
-func (q *Queries) DeleteGenre(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteGenre, id)
-	return err
-}
-
-const listGenres = `-- name: ListGenres :many
-SELECT id, name FROM genres ORDER BY name
-`
-
-func (q *Queries) ListGenres(ctx context.Context) ([]Genre, error) {
-	rows, err := q.db.QueryContext(ctx, listGenres)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Genre{}
-	for rows.Next() {
-		var i Genre
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listGenresByMediaIDs = `-- name: ListGenresByMediaIDs :many
 
 SELECT mg.media_id, g.name
@@ -158,72 +122,4 @@ func (q *Queries) ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genr
 		return nil, err
 	}
 	return items, nil
-}
-
-const listMediaForGenre = `-- name: ListMediaForGenre :many
-SELECT m.id, m.extension_id, m.extension_name, m.external_id, m.content_type, m.title, m.cover_path, m.cover_local_path, m.description, m.status, m.author, m.artist, m.extension_removed_at, m.added_at, m.last_viewed_at, m.details_fetched_at, m.updated_at, m.chapters_synced_at, m.cover_override, m.content_block_rank, m.metadata_search_failed_at, m.chapters_checked_at, m.sync_key FROM media m
-JOIN media_genres mg ON mg.media_id = m.id
-WHERE mg.genre_id = ?
-ORDER BY m.added_at DESC
-`
-
-func (q *Queries) ListMediaForGenre(ctx context.Context, genreID int64) ([]Medium, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaForGenre, genreID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Medium{}
-	for rows.Next() {
-		var i Medium
-		if err := rows.Scan(
-			&i.ID,
-			&i.ExtensionID,
-			&i.ExtensionName,
-			&i.ExternalID,
-			&i.ContentType,
-			&i.Title,
-			&i.CoverPath,
-			&i.CoverLocalPath,
-			&i.Description,
-			&i.Status,
-			&i.Author,
-			&i.Artist,
-			&i.ExtensionRemovedAt,
-			&i.AddedAt,
-			&i.LastViewedAt,
-			&i.DetailsFetchedAt,
-			&i.UpdatedAt,
-			&i.ChaptersSyncedAt,
-			&i.CoverOverride,
-			&i.ContentBlockRank,
-			&i.MetadataSearchFailedAt,
-			&i.ChaptersCheckedAt,
-			&i.SyncKey,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const removeGenreFromMedia = `-- name: RemoveGenreFromMedia :exec
-DELETE FROM media_genres WHERE media_id = ? AND genre_id = ?
-`
-
-type RemoveGenreFromMediaParams struct {
-	MediaID int64 `json:"media_id"`
-	GenreID int64 `json:"genre_id"`
-}
-
-func (q *Queries) RemoveGenreFromMedia(ctx context.Context, arg RemoveGenreFromMediaParams) error {
-	_, err := q.db.ExecContext(ctx, removeGenreFromMedia, arg.MediaID, arg.GenreID)
-	return err
 }

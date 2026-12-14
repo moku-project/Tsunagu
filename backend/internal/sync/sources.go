@@ -28,10 +28,6 @@ func isActiveSource(m sqlcgen.Medium, src sqlcgen.MediaSource) bool {
 	return m.ExtensionID == src.ExtensionID && m.ExternalID == src.ExternalID
 }
 
-func (s *Syncer) MigrateMedia(ctx context.Context, c *sandbox.Client, fromMediaID int64, toPackageName, toExternalID string) (sqlcgen.Medium, error) {
-	return s.AttachSource(ctx, c, fromMediaID, toPackageName, toExternalID, true, false)
-}
-
 func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID int64, packageName, externalID string, makeActive, force bool) (sqlcgen.Medium, error) {
 	if _, err := s.q.GetMedia(ctx, mediaID); err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("get media %d: %w", mediaID, err)

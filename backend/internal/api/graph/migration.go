@@ -21,7 +21,7 @@ func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, 
 		return sqlcgen.Medium{}, err
 	}
 
-	m, err := r.Sy.MigrateMedia(ctx, c, fromID, ext.PackageName, toExternalID)
+	m, err := r.Sy.AttachSource(ctx, c, fromID, ext.PackageName, toExternalID, true, false)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}

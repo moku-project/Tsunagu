@@ -423,7 +423,7 @@ func (s *Syncer) InstallExternalExtension(ctx context.Context, c *sandbox.Client
 	if err != nil {
 		return sqlcgen.Extension{}, err
 	}
-	if err := downloadFile(ctx, url, tempPath); err != nil {
+	if err := outbound.DownloadFile(ctx, outbound.Client, url, tempPath); err != nil {
 		return sqlcgen.Extension{}, fmt.Errorf("downloading %s: %w", url, err)
 	}
 	defer os.Remove(tempPath)
@@ -468,10 +468,6 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 		JarPath: sql.NullString{String: "", Valid: false},
 		ID:      saved.ID,
 	})
-}
-
-func downloadFile(ctx context.Context, url, destPath string) error {
-	return outbound.DownloadFile(ctx, outbound.Client, url, destPath)
 }
 
 func (s *Syncer) RenameRepository(ctx context.Context, id int64, name string) (sqlcgen.Repository, error) {
@@ -1051,10 +1047,6 @@ func nonEmpty(s []string) []string {
 		}
 	}
 	return out
-}
-
-func (s *Syncer) GetMedia(ctx context.Context, id int64) (sqlcgen.Medium, error) {
-	return s.q.GetMedia(ctx, id)
 }
 
 // hydrateWait caps the wait for a never-hydrated entry; past it the DB copy is served and the fetch keeps running.

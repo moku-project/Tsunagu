@@ -55,7 +55,6 @@ type Querier interface {
 	DeleteDownloadByChapter(ctx context.Context, chapterID int64) error
 	DeleteDownloadsByChapters(ctx context.Context, chapterIds []int64) error
 	DeleteFolder(ctx context.Context, id int64) error
-	DeleteGenre(ctx context.Context, id int64) error
 	DeleteMangaPage(ctx context.Context, arg DeleteMangaPageParams) error
 	DeleteMangaPages(ctx context.Context, chapterID int64) error
 	DeleteMedia(ctx context.Context, id int64) error
@@ -66,7 +65,6 @@ type Querier interface {
 	DeleteNovelChapterContent(ctx context.Context, chapterID int64) error
 	DeleteRepository(ctx context.Context, id int64) error
 	DeleteSourceTitleNames(ctx context.Context, sourceID sql.NullInt64) error
-	DeleteTag(ctx context.Context, id int64) error
 	DeleteTrackerAccountByType(ctx context.Context, trackerType string) error
 	DeleteTrackerLink(ctx context.Context, id int64) error
 	DeleteUserContentFilterRules(ctx context.Context) error
@@ -89,7 +87,6 @@ type Querier interface {
 	GetCustomFolderByName(ctx context.Context, name string) (Folder, error)
 	GetExtension(ctx context.Context, id int64) (Extension, error)
 	GetExtensionByPackageName(ctx context.Context, packageName string) (Extension, error)
-	GetExtensionBySourceID(ctx context.Context, sourceID int64) (Extension, error)
 	GetExtensionsByIDs(ctx context.Context, ids []int64) ([]Extension, error)
 	GetFolder(ctx context.Context, id int64) (Folder, error)
 	GetFolderBySystemKey(ctx context.Context, systemKey sql.NullString) (Folder, error)
@@ -151,7 +148,6 @@ type Querier interface {
 	ListFirstMangaPagePathsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListFirstMangaPagePathsByChapterIDsRow, error)
 	ListFolders(ctx context.Context) ([]Folder, error)
 	ListFoldersByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListFoldersByMediaIDsRow, error)
-	ListGenres(ctx context.Context) ([]Genre, error)
 	ListGenresByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListGenresByMediaIDsRow, error)
 	ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genre, error)
 	ListInstalledExtensions(ctx context.Context) ([]Extension, error)
@@ -167,8 +163,6 @@ type Querier interface {
 	ListMangaPages(ctx context.Context, chapterID int64) ([]MangaPage, error)
 	ListMediaAutomation(ctx context.Context) ([]MediaAutomation, error)
 	ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error)
-	ListMediaForGenre(ctx context.Context, genreID int64) ([]Medium, error)
-	ListMediaForTag(ctx context.Context, tagID int64) ([]Medium, error)
 	ListMediaIDsWithSparseTags(ctx context.Context, mediaID int64) ([]int64, error)
 	ListMediaIDsWithTrackerLinks(ctx context.Context) ([]int64, error)
 	ListMediaIDsWithoutMetadataLink(ctx context.Context) ([]int64, error)
@@ -188,7 +182,6 @@ type Querier interface {
 	ListRecentChapters(ctx context.Context, arg ListRecentChaptersParams) ([]ListRecentChaptersRow, error)
 	ListRecomputableMediaIDs(ctx context.Context) ([]int64, error)
 	ListRepositories(ctx context.Context) ([]Repository, error)
-	ListSettings(ctx context.Context) ([]ListSettingsRow, error)
 	// Page rows of titles from a source. Local-source rows point straight at the
 	// user's own library files, so they're left out.
 	ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error)
@@ -197,9 +190,7 @@ type Querier interface {
 	ListSourcesOfTitles(ctx context.Context, mediaIds []int64) ([]ListSourcesOfTitlesRow, error)
 	// Sources whose name isn't recorded yet: every source once, the first time the server starts with names.
 	ListSourcesWithoutNames(ctx context.Context) ([]ListSourcesWithoutNamesRow, error)
-	ListTags(ctx context.Context) ([]Tag, error)
 	ListTagsByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListTagsByMediaIDsRow, error)
-	ListTagsForMedia(ctx context.Context, mediaID int64) ([]Tag, error)
 	ListTagsWithWeightForMedia(ctx context.Context, mediaID int64) ([]ListTagsWithWeightForMediaRow, error)
 	ListTitleNames(ctx context.Context, mediaID int64) ([]MediaTitle, error)
 	ListTitleNamesByMediaIDs(ctx context.Context, mediaIds []int64) ([]MediaTitle, error)
@@ -242,12 +233,10 @@ type Querier interface {
 	QueryExtensions(ctx context.Context, arg QueryExtensionsParams) ([]Extension, error)
 	// Like UpsertReadingProgress, but never clears completed.
 	RecordReadingProgress(ctx context.Context, arg RecordReadingProgressParams) (ReadingProgress, error)
-	RemoveGenreFromMedia(ctx context.Context, arg RemoveGenreFromMediaParams) error
 	RemoveMediaFromAllFolders(ctx context.Context, mediaID int64) error
 	RemoveMediaFromFolder(ctx context.Context, arg RemoveMediaFromFolderParams) error
 	RemoveMediaFromFoldersByKind(ctx context.Context, arg RemoveMediaFromFoldersByKindParams) error
 	RemoveMediaFromLibrary(ctx context.Context, id int64) (Medium, error)
-	RemoveTagFromMedia(ctx context.Context, arg RemoveTagFromMediaParams) error
 	RenameFolder(ctx context.Context, arg RenameFolderParams) (Folder, error)
 	RenameLocalMedia(ctx context.Context, arg RenameLocalMediaParams) (Medium, error)
 	RequeueOrphanedDownloads(ctx context.Context) error
@@ -257,7 +246,6 @@ type Querier interface {
 	SetChapterBookmarked(ctx context.Context, arg SetChapterBookmarkedParams) (Chapter, error)
 	SetChapterNumber(ctx context.Context, arg SetChapterNumberParams) error
 	SetDownloadPosition(ctx context.Context, arg SetDownloadPositionParams) error
-	SetExtensionEnabled(ctx context.Context, arg SetExtensionEnabledParams) (Extension, error)
 	SetFolderContentTypes(ctx context.Context, arg SetFolderContentTypesParams) (Folder, error)
 	SetFolderSortOrder(ctx context.Context, arg SetFolderSortOrderParams) (Folder, error)
 	SetLastLibraryUpdateAt(ctx context.Context, lastLibraryUpdateAt sql.NullTime) error

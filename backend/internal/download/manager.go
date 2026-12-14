@@ -294,14 +294,6 @@ func folderSegment(primary, fallback string) string {
 	return safeSegment(fallback)
 }
 
-func extensionFolderName(pkg string) string {
-	return folderSegment(pkg, pkg)
-}
-
-func titleFolderName(title, fallbackID string) string {
-	return folderSegment(title, fallbackID)
-}
-
 func (m *Manager) DownloadsDir() string {
 	m.dirMu.RLock()
 	defer m.dirMu.RUnlock()
@@ -342,8 +334,8 @@ func (m *Manager) buildChapterDir(dctx sqlcgen.GetChapterDownloadContextRow) str
 	return filepath.Join(
 		m.DownloadsDir(),
 		contentTypeDir(dctx.ContentType),
-		extensionFolderName(dctx.ExtensionPackageName),
-		titleFolderName(dctx.LibraryTitle, dctx.SourceEntryID),
+		folderSegment(dctx.ExtensionPackageName, dctx.ExtensionPackageName),
+		folderSegment(dctx.LibraryTitle, dctx.SourceEntryID),
 		name,
 	)
 }

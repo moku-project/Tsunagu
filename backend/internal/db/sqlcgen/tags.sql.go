@@ -39,96 +39,6 @@ func (q *Queries) CreateTag(ctx context.Context, name string) (Tag, error) {
 	return i, err
 }
 
-const deleteTag = `-- name: DeleteTag :exec
-DELETE FROM tags WHERE id = ?
-`
-
-func (q *Queries) DeleteTag(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteTag, id)
-	return err
-}
-
-const listMediaForTag = `-- name: ListMediaForTag :many
-SELECT m.id, m.extension_id, m.extension_name, m.external_id, m.content_type, m.title, m.cover_path, m.cover_local_path, m.description, m.status, m.author, m.artist, m.extension_removed_at, m.added_at, m.last_viewed_at, m.details_fetched_at, m.updated_at, m.chapters_synced_at, m.cover_override, m.content_block_rank, m.metadata_search_failed_at, m.chapters_checked_at, m.sync_key FROM media m
-JOIN media_tags mt ON mt.media_id = m.id
-WHERE mt.tag_id = ?
-ORDER BY m.added_at DESC
-`
-
-func (q *Queries) ListMediaForTag(ctx context.Context, tagID int64) ([]Medium, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaForTag, tagID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Medium{}
-	for rows.Next() {
-		var i Medium
-		if err := rows.Scan(
-			&i.ID,
-			&i.ExtensionID,
-			&i.ExtensionName,
-			&i.ExternalID,
-			&i.ContentType,
-			&i.Title,
-			&i.CoverPath,
-			&i.CoverLocalPath,
-			&i.Description,
-			&i.Status,
-			&i.Author,
-			&i.Artist,
-			&i.ExtensionRemovedAt,
-			&i.AddedAt,
-			&i.LastViewedAt,
-			&i.DetailsFetchedAt,
-			&i.UpdatedAt,
-			&i.ChaptersSyncedAt,
-			&i.CoverOverride,
-			&i.ContentBlockRank,
-			&i.MetadataSearchFailedAt,
-			&i.ChaptersCheckedAt,
-			&i.SyncKey,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listTags = `-- name: ListTags :many
-SELECT id, name, created_at FROM tags ORDER BY name
-`
-
-func (q *Queries) ListTags(ctx context.Context) ([]Tag, error) {
-	rows, err := q.db.QueryContext(ctx, listTags)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Tag{}
-	for rows.Next() {
-		var i Tag
-		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTagsByMediaIDs = `-- name: ListTagsByMediaIDs :many
 
 SELECT mt.media_id, t.name
@@ -176,36 +86,6 @@ func (q *Queries) ListTagsByMediaIDs(ctx context.Context, mediaIds []int64) ([]L
 	return items, nil
 }
 
-const listTagsForMedia = `-- name: ListTagsForMedia :many
-SELECT t.id, t.name, t.created_at FROM tags t
-JOIN media_tags mt ON mt.tag_id = t.id
-WHERE mt.media_id = ?
-ORDER BY t.name
-`
-
-func (q *Queries) ListTagsForMedia(ctx context.Context, mediaID int64) ([]Tag, error) {
-	rows, err := q.db.QueryContext(ctx, listTagsForMedia, mediaID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Tag{}
-	for rows.Next() {
-		var i Tag
-		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTagsWithWeightForMedia = `-- name: ListTagsWithWeightForMedia :many
 SELECT t.name AS name, mt.weight AS weight
 FROM tags t
@@ -240,18 +120,4 @@ func (q *Queries) ListTagsWithWeightForMedia(ctx context.Context, mediaID int64)
 		return nil, err
 	}
 	return items, nil
-}
-
-const removeTagFromMedia = `-- name: RemoveTagFromMedia :exec
-DELETE FROM media_tags WHERE media_id = ? AND tag_id = ?
-`
-
-type RemoveTagFromMediaParams struct {
-	MediaID int64 `json:"media_id"`
-	TagID   int64 `json:"tag_id"`
-}
-
-func (q *Queries) RemoveTagFromMedia(ctx context.Context, arg RemoveTagFromMediaParams) error {
-	_, err := q.db.ExecContext(ctx, removeTagFromMedia, arg.MediaID, arg.TagID)
-	return err
 }
