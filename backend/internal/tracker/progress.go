@@ -34,8 +34,7 @@ func (m *Manager) maxRead(ctx context.Context, mediaID int64) (float64, error) {
 	return best, nil
 }
 
-// advanceStatus marks a planned title reading (dating the start) and a finished one completed.
-// An existing start date is kept, since stamping today would overwrite real history on the tracker.
+// Keep existing dates: stamping today would overwrite real history on the tracker.
 func advanceStatus(t *Track) {
 	now := time.Now()
 	if t.Status == StatusPlanToRead || t.Status == 0 {
