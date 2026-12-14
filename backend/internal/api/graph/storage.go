@@ -112,11 +112,6 @@ func toDatabaseBackup(b backup.Info) *model.DatabaseBackup {
 	}
 }
 
-func dirSize(root string) (int64, error) {
-	total, _, err := dirSizeCount(root)
-	return total, err
-}
-
 func dirSizeCount(root string) (int64, int, error) {
 	var total int64
 	var count int
@@ -151,7 +146,7 @@ func (r *Resolver) storageCats() []storageCat {
 		{"covers", "Cover cache", filepath.Join(media, "covers"), true},
 		{"icons", "Extension icons", filepath.Join(media, "icons"), true},
 		{"localSource", "Local source", filepath.Join(media, "local"), false},
-		{"downloads", "Downloads", media, false},
+		{"downloads", "Downloads", r.Dm.DownloadsDir(), false},
 		{"jarCache", "Extension jar cache", c.JarCacheDir, true},
 		{"extensions", "Installed extensions", c.SandboxExtDir, false},
 		{"pluginStorage", "Extension storage", c.SandboxStorageDir, false},
@@ -160,20 +155,15 @@ func (r *Resolver) storageCats() []storageCat {
 }
 
 func (r *Resolver) downloadsSizeCount() (int64, int, error) {
-	total, count, err := dirSizeCount(r.MediaDir)
-	if err != nil {
-		return 0, 0, err
-	}
-	for _, sub := range []string{"covers", "icons", "local"} {
-		st, sc, _ := dirSizeCount(filepath.Join(r.MediaDir, sub))
-		total -= st
-		count -= sc
-	}
-	if total < 0 {
-		total = 0
-	}
-	if count < 0 {
-		count = 0
+	var total int64
+	var count int
+	for _, dir := range r.Dm.DownloadFolders() {
+		b, n, err := dirSizeCount(dir)
+		if err != nil {
+			return 0, 0, err
+		}
+		total += b
+		count += n
 	}
 	return total, count, nil
 }
