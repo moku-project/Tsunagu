@@ -26,6 +26,33 @@ type CoverProxyHandler struct {
 	Q             *sqlcgen.Queries
 	CoverCacheDir string
 	Sc            *sandbox.SupervisedClient
+
+	failMu sync.Mutex
+	failed map[string]time.Time // covers that just failed, by entry and candidate URLs
+}
+
+// A failed cover is not fetched again for a while, so a grid of dead covers doesn't refetch on every render.
+const coverRetryAfter = 10 * time.Minute
+
+func (h *CoverProxyHandler) recentlyFailed(key string) bool {
+	h.failMu.Lock()
+	defer h.failMu.Unlock()
+	at, ok := h.failed[key]
+	return ok && time.Since(at) < coverRetryAfter
+}
+
+func (h *CoverProxyHandler) markFailed(key string) {
+	h.failMu.Lock()
+	defer h.failMu.Unlock()
+	if h.failed == nil {
+		h.failed = map[string]time.Time{}
+	}
+	for k, at := range h.failed {
+		if time.Since(at) >= coverRetryAfter {
+			delete(h.failed, k)
+		}
+	}
+	h.failed[key] = time.Now()
 }
 
 func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -53,10 +80,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !original && entry.CoverLocalPath.Valid && entry.CoverLocalPath.String != "" {
-		if data, ct, ok := readCachedCover(entry.CoverLocalPath.String); ok {
-			w.Header().Set("Content-Type", ct)
-			w.Header().Set("Cache-Control", "public, max-age=86400")
-			_, _ = w.Write(data)
+		if serveCover(w, entry.CoverLocalPath.String) {
 			return
 		}
 	}
@@ -80,6 +104,16 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if original {
 		destName += "-original"
 	}
+	if original {
+		if p := freshCachedCover(h.CoverCacheDir, destName); p != "" && serveCover(w, p) {
+			return
+		}
+	}
+	failKey := destName + "\x00" + strings.Join(candidates, "\x00")
+	if h.recentlyFailed(failKey) {
+		http.Error(w, "fetching cover failed", http.StatusBadGateway)
+		return
+	}
 	var localPath string
 	var fetchErr error
 	for _, u := range candidates {
@@ -102,6 +136,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if localPath == "" {
 		log.Printf("cover %d: %v", entryID, fetchErr)
+		h.markFailed(failKey)
 		http.Error(w, "fetching cover failed", http.StatusBadGateway)
 		return
 	}
@@ -113,14 +148,31 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	data, ct, ok := readCachedCover(localPath)
-	if !ok {
+	if !serveCover(w, localPath) {
 		http.Error(w, "reading fetched cover failed", http.StatusInternalServerError)
-		return
+	}
+}
+
+func serveCover(w http.ResponseWriter, path string) bool {
+	data, ct, ok := readCachedCover(path)
+	if !ok {
+		return false
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	_, _ = w.Write(data)
+	return true
+}
+
+// freshCachedCover finds a cover saved under name in the last day; the source's own cover can change, so it isn't kept for good.
+func freshCachedCover(dir, name string) string {
+	matches, _ := filepath.Glob(filepath.Join(dir, name+".*"))
+	for _, p := range matches {
+		if fi, err := os.Stat(p); err == nil && time.Since(fi.ModTime()) < 24*time.Hour {
+			return p
+		}
+	}
+	return ""
 }
 
 func (h *CoverProxyHandler) fetchViaSandbox(ctx context.Context, packageName, url, destName string) (string, error) {
