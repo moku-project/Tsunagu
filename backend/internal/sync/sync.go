@@ -874,10 +874,20 @@ func (s *Syncer) SetInLibrary(ctx context.Context, c *sandbox.Client, mediaID in
 		return added, err
 	}
 
-	if err := s.q.RemoveMediaFromAllFolders(ctx, mediaID); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	defer tx.Rollback()
+	q := s.q.WithTx(tx)
+	if err := q.RemoveMediaFromAllFolders(ctx, mediaID); err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("clear folders for media %d: %w", mediaID, err)
 	}
-	return s.q.RemoveMediaFromLibrary(ctx, mediaID)
+	removed, err := q.RemoveMediaFromLibrary(ctx, mediaID)
+	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	return removed, tx.Commit()
 }
 
 func (s *Syncer) AddMediaToFolder(ctx context.Context, c *sandbox.Client, mediaID, folderID int64) error {
@@ -1000,20 +1010,8 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 	}
 
 	if genres := nonEmpty(details.GetGenres()); len(genres) > 0 {
-		if err := s.q.ClearGenresForMedia(ctx, entry.ID); err != nil {
-			return sqlcgen.Medium{}, fmt.Errorf("clear genres for media %d: %w", entry.ID, err)
-		}
-		for _, name := range genres {
-			genre, err := s.q.CreateGenre(ctx, name)
-			if err != nil {
-				return sqlcgen.Medium{}, fmt.Errorf("create genre %q: %w", name, err)
-			}
-			if err := s.q.AddGenreToMedia(ctx, sqlcgen.AddGenreToMediaParams{
-				MediaID: entry.ID,
-				GenreID: genre.ID,
-			}); err != nil {
-				return sqlcgen.Medium{}, fmt.Errorf("add genre %q to media %d: %w", name, entry.ID, err)
-			}
+		if err := s.replaceGenres(ctx, entry.ID, genres); err != nil {
+			return sqlcgen.Medium{}, err
 		}
 	}
 
@@ -1021,7 +1019,9 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 	id := entry.ID
 	anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, id) })
 	if s.recompute != nil {
-		go func() { _ = s.recompute.RecomputeMedia(context.Background(), id) }()
+		if err := s.recompute.RecomputeMedia(ctx, id); err != nil {
+			log.Printf("sync: content filter rank for media %d: %v", id, err)
+		}
 	}
 	if refreshed, err := s.q.GetMedia(ctx, entry.ID); err == nil {
 		entry = refreshed
@@ -1515,4 +1515,27 @@ func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID i
 
 func (s *Syncer) MarkChapterRead(ctx context.Context, libraryEntryID, chapterID int64) (sqlcgen.ReadingProgress, bool, error) {
 	return s.RecordProgress(ctx, libraryEntryID, chapterID, 1.0, true, nil, nil)
+}
+
+// replaceGenres swaps a title's genres in one transaction, so a failure never leaves it with none.
+func (s *Syncer) replaceGenres(ctx context.Context, mediaID int64, genres []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := s.q.WithTx(tx)
+	if err := q.ClearGenresForMedia(ctx, mediaID); err != nil {
+		return fmt.Errorf("clear genres for media %d: %w", mediaID, err)
+	}
+	for _, name := range genres {
+		genre, err := q.CreateGenre(ctx, name)
+		if err != nil {
+			return fmt.Errorf("create genre %q: %w", name, err)
+		}
+		if err := q.AddGenreToMedia(ctx, sqlcgen.AddGenreToMediaParams{MediaID: mediaID, GenreID: genre.ID}); err != nil {
+			return fmt.Errorf("add genre %q to media %d: %w", name, mediaID, err)
+		}
+	}
+	return tx.Commit()
 }
