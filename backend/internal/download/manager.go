@@ -242,8 +242,6 @@ func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
 	var firstErr error
 	for i, f := range candidates {
 		if i > 0 {
-			// What the failed source left behind is staging only; the next source starts clean.
-			m.discardPartialAt(f)
 			log.Printf("download: chapter %d: %v; trying %s", chapterID, firstErr, f.ExtensionPackageName)
 		}
 		err := m.downloadFrom(ctx, jobID, client, f)
@@ -251,6 +249,8 @@ func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
 			m.serving().Worked(chapterID, f)
 			return nil
 		}
+		// A failed source leaves only staging, and each source stages in its own folder.
+		m.discardPartialAt(f)
 		if ctx.Err() != nil {
 			return err
 		}
@@ -405,16 +405,11 @@ func (m *Manager) downloadManga(ctx context.Context, jobID int64, client *sandbo
 	if err := commitStage(stage, chapterDir); err != nil {
 		return err
 	}
+	paths := make([]string, len(files))
 	for i, fileName := range files {
-		if err := m.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
-			ChapterID:  dctx.ChapterID,
-			PageNumber: int64(i + 1),
-			LocalPath:  sql.NullString{String: filepath.Join(chapterDir, fileName), Valid: true},
-		}); err != nil {
-			return fmt.Errorf("recording page %d: %w", i+1, err)
-		}
+		paths[i] = filepath.Join(chapterDir, fileName)
 	}
-	return nil
+	return m.recordPages(ctx, dctx.ChapterID, paths)
 }
 
 func (m *Manager) downloadMangaCBZ(ctx context.Context, jobID int64, client *sandbox.Client, dctx sqlcgen.GetChapterDownloadContextRow, urls []string) error {
@@ -478,17 +473,27 @@ func (m *Manager) downloadMangaCBZ(ctx context.Context, jobID int64, client *san
 		return fmt.Errorf("finalizing archive: %w", err)
 	}
 
+	paths := make([]string, len(entries))
 	for i, entryName := range entries {
-		if err := m.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
-			ChapterID:  dctx.ChapterID,
-			PageNumber: int64(i + 1),
-			LocalPath:  sql.NullString{String: localsource.ZipPagePath(archivePath, entryName), Valid: true},
-		}); err != nil {
-			return fmt.Errorf("recording page %d: %w", i+1, err)
-		}
+		paths[i] = localsource.ZipPagePath(archivePath, entryName)
 	}
+	return m.recordPages(ctx, dctx.ChapterID, paths)
+}
 
-	return nil
+// All or none, so a half-recorded chapter never passes for downloaded on a retry.
+func (m *Manager) recordPages(ctx context.Context, chapterID int64, paths []string) error {
+	return m.inTx(ctx, func(q *sqlcgen.Queries) error {
+		for i, p := range paths {
+			if err := q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
+				ChapterID:  chapterID,
+				PageNumber: int64(i + 1),
+				LocalPath:  sql.NullString{String: p, Valid: true},
+			}); err != nil {
+				return fmt.Errorf("recording page %d: %w", i+1, err)
+			}
+		}
+		return nil
+	})
 }
 
 func (m *Manager) downloadNovel(ctx context.Context, jobID int64, client *sandbox.Client, dctx sqlcgen.GetChapterDownloadContextRow) error {

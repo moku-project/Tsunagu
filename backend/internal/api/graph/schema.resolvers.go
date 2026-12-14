@@ -1876,7 +1876,9 @@ func (r *queryResolver) Chapters(ctx context.Context, mediaID string, extensionI
 		if err != nil {
 			return nil, err
 		}
-		rows, err = r.Q.ListChaptersBySource(ctx, src.ID)
+		if rows, err = r.Q.ListChaptersBySource(ctx, src.ID); err != nil {
+			return nil, err
+		}
 	} else {
 		rows, err = r.Q.ListChaptersByMedia(ctx, mid)
 	}
