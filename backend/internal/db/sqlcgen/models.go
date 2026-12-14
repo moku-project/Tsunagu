@@ -123,6 +123,12 @@ type Genre struct {
 	Name string `json:"name"`
 }
 
+type LocalTitleStamp struct {
+	Path    string `json:"path"`
+	MediaID int64  `json:"media_id"`
+	Stamp   string `json:"stamp"`
+}
+
 type MangaPage struct {
 	ChapterID  int64          `json:"chapter_id"`
 	PageNumber int64          `json:"page_number"`

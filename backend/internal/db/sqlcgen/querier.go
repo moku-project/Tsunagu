@@ -55,6 +55,7 @@ type Querier interface {
 	DeleteDownloadByChapter(ctx context.Context, chapterID int64) error
 	DeleteDownloadsByChapters(ctx context.Context, chapterIds []int64) error
 	DeleteFolder(ctx context.Context, id int64) error
+	DeleteLocalTitleStamp(ctx context.Context, path string) error
 	DeleteMangaPage(ctx context.Context, arg DeleteMangaPageParams) error
 	DeleteMangaPages(ctx context.Context, chapterID int64) error
 	DeleteMedia(ctx context.Context, id int64) error
@@ -94,6 +95,7 @@ type Querier interface {
 	GetLatestDownloadsByChapterIDs(ctx context.Context, chapterIds []int64) ([]Download, error)
 	GetLocalMediaByExternalID(ctx context.Context, externalID string) (Medium, error)
 	GetLocalMediaSource(ctx context.Context, mediaID int64) (MediaSource, error)
+	GetLocalTitleStamp(ctx context.Context, path string) (string, error)
 	GetMedia(ctx context.Context, id int64) (Medium, error)
 	GetMediaAutomation(ctx context.Context, mediaID int64) (MediaAutomation, error)
 	// The title a source's entry belongs to, whether or not it is the title's active source.
@@ -160,6 +162,7 @@ type Querier interface {
 	// The names of every title in the library of one content type, for comparing against.
 	ListLibraryTitleNames(ctx context.Context, contentType string) ([]ListLibraryTitleNamesRow, error)
 	ListLocalMedia(ctx context.Context) ([]Medium, error)
+	ListLocalTitleStampPaths(ctx context.Context) ([]string, error)
 	ListMangaPages(ctx context.Context, chapterID int64) ([]MangaPage, error)
 	ListMediaAutomation(ctx context.Context) ([]MediaAutomation, error)
 	ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error)
@@ -251,6 +254,7 @@ type Querier interface {
 	SetFolderContentTypes(ctx context.Context, arg SetFolderContentTypesParams) (Folder, error)
 	SetFolderSortOrder(ctx context.Context, arg SetFolderSortOrderParams) (Folder, error)
 	SetLastLibraryUpdateAt(ctx context.Context, lastLibraryUpdateAt sql.NullTime) error
+	SetLocalTitleStamp(ctx context.Context, arg SetLocalTitleStampParams) error
 	SetMangaPagePath(ctx context.Context, arg SetMangaPagePathParams) error
 	SetMediaChaptersCheckedAt(ctx context.Context, arg SetMediaChaptersCheckedAtParams) error
 	SetMediaContentBlockRank(ctx context.Context, arg SetMediaContentBlockRankParams) error

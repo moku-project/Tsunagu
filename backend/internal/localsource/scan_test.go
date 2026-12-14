@@ -146,8 +146,20 @@ func TestScanCBZRescanIsIdempotent(t *testing.T) {
 	if res.ChaptersAdded != 0 {
 		t.Errorf("second scan ChaptersAdded = %d, want 0 (already exists)", res.ChaptersAdded)
 	}
-	if res.FilesLinked != 1 {
-		t.Errorf("second scan FilesLinked = %d, want 1 (pages re-linked)", res.FilesLinked)
+	if res.FilesLinked != 0 {
+		t.Errorf("second scan FilesLinked = %d, want 0 (unchanged title skipped)", res.FilesLinked)
+	}
+	if pages, _ := q.ListAllMangaPagePaths(ctx); len(pages) != 1 {
+		t.Errorf("pages after rescan = %d, want 1", len(pages))
+	}
+
+	writeCBZ(t, filepath.Join(titleDir, "Ch 2.cbz"), "01.jpg")
+	res, err = s.Scan(ctx)
+	if err != nil {
+		t.Fatalf("third scan: %v", err)
+	}
+	if res.ChaptersAdded != 1 {
+		t.Errorf("third scan ChaptersAdded = %d, want 1 (new file picked up)", res.ChaptersAdded)
 	}
 }
 

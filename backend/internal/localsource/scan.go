@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"os"
 	"path/filepath"
@@ -202,6 +203,11 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 		}
 		sort.Sort(naturalSort(names))
 
+		stamp := titleStamp(titleDir, names)
+		if prev, err := s.q.GetLocalTitleStamp(ctx, titleDir); err == nil && stamp != "" && prev == stamp {
+			continue
+		}
+		failed := false
 		for idx, chapName := range names {
 			chapPath := filepath.Join(titleDir, chapName)
 			var (
@@ -232,12 +238,19 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 			}
 			if err != nil {
 				log.Printf("local source: skipping chapter %q/%q: %v", title, chapName, err)
+				failed = true
 				continue
 			}
 			if created {
 				res.ChaptersAdded++
 			}
 			res.FilesLinked += linked
+		}
+		// A title with a failed chapter keeps no stamp, so the next scan tries it again.
+		if !failed && stamp != "" {
+			if err := s.q.SetLocalTitleStamp(ctx, sqlcgen.SetLocalTitleStampParams{Path: titleDir, MediaID: media.ID, Stamp: stamp}); err != nil {
+				log.Printf("local source: recording scan of %q: %v", title, err)
+			}
 		}
 	}
 	return nil
@@ -507,6 +520,14 @@ func (s *Scanner) prune(ctx context.Context) (int, error) {
 	}
 	p := newPruner(root)
 
+	if stamps, err := s.q.ListLocalTitleStampPaths(ctx); err == nil {
+		for _, path := range stamps {
+			if _, err := os.Stat(path); os.IsNotExist(err) {
+				_ = s.q.DeleteLocalTitleStamp(ctx, path)
+			}
+		}
+	}
+
 	pages, err := s.q.ListAllMangaPagePaths(ctx)
 	if err != nil {
 		return n, err
@@ -650,4 +671,17 @@ func leadingDigits(s string) (int64, string) {
 	}
 	v, _ := strconv.ParseInt(s[:i], 10, 64)
 	return v, s[i:]
+}
+
+// titleStamp sums up a title folder's chapter files by name, size and modification time; "" when one can't be read.
+func titleStamp(dir string, names []string) string {
+	h := fnv.New64a()
+	for _, n := range names {
+		fi, err := os.Stat(filepath.Join(dir, n))
+		if err != nil {
+			return ""
+		}
+		fmt.Fprintf(h, "%s|%d|%d\n", n, fi.Size(), fi.ModTime().UnixNano())
+	}
+	return strconv.FormatUint(h.Sum64(), 16)
 }
