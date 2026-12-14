@@ -816,8 +816,7 @@ func (r *mutationResolver) UpdateReadingProgress(ctx context.Context, mediaID st
 		return nil, err
 	}
 	if page != nil && *page > 0 {
-		if _, err := r.DB.ExecContext(ctx, `INSERT INTO reading_pages (chapter_id, page) VALUES (?, ?)
-			ON CONFLICT(chapter_id) DO UPDATE SET page = excluded.page`, chID, *page); err != nil {
+		if err := r.Q.SetReadingPage(ctx, sqlcgen.SetReadingPageParams{ChapterID: chID, Page: int64(*page)}); err != nil {
 			return nil, err
 		}
 	}

@@ -302,6 +302,21 @@ func (q *Queries) RecordReadingProgress(ctx context.Context, arg RecordReadingPr
 	return i, err
 }
 
+const setReadingPage = `-- name: SetReadingPage :exec
+INSERT INTO reading_pages (chapter_id, page) VALUES (?, ?)
+ON CONFLICT(chapter_id) DO UPDATE SET page = excluded.page
+`
+
+type SetReadingPageParams struct {
+	ChapterID int64 `json:"chapter_id"`
+	Page      int64 `json:"page"`
+}
+
+func (q *Queries) SetReadingPage(ctx context.Context, arg SetReadingPageParams) error {
+	_, err := q.db.ExecContext(ctx, setReadingPage, arg.ChapterID, arg.Page)
+	return err
+}
+
 const upsertReadingProgress = `-- name: UpsertReadingProgress :one
 INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
 VALUES (?, ?, ?, ?, ?, ?)

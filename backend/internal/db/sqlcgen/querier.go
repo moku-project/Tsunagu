@@ -258,6 +258,7 @@ type Querier interface {
 	SetMediaMetadataSearchFailed(ctx context.Context, id int64) error
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
+	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error
 	SetSetting(ctx context.Context, arg SetSettingParams) error
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
 	TouchMediaViewed(ctx context.Context, id int64) error

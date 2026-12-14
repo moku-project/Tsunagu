@@ -66,3 +66,7 @@ WHERE reading_progress.completed = 0;
 -- Progress on one source's chapters, mirrored copies included.
 SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE c.source_id = ? ORDER BY rp.updated_at DESC;
+
+-- name: SetReadingPage :exec
+INSERT INTO reading_pages (chapter_id, page) VALUES (?, ?)
+ON CONFLICT(chapter_id) DO UPDATE SET page = excluded.page;
