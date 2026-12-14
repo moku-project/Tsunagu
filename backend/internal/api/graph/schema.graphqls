@@ -519,7 +519,8 @@ type Query {
   latestUpdates(extensionId: ID!, page: Int): SearchResponse!
   localSourceSearch(query: String, page: Int): SearchResponse!
   downloadStatus(mediaId: ID!, chapterId: ID!): Download
-  downloadQueue: [Download!]!
+  "With doneLimit, only that many of the most recently finished downloads come back."
+  downloadQueue(doneLimit: Int): [Download!]!
   downloaderStatus: DownloaderStatus!
   recentChapters(since: Time, limit: Int): [RecentChapter!]!
 

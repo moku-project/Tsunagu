@@ -116,8 +116,8 @@ func (c *segCache) removeLocked(el *list.Element) {
 
 // Default in-memory cache sizes for a desktop or standalone server.
 const (
-	DefaultMangaImageCacheBytes = 384 << 20
-	DefaultStreamCacheBytes     = 256 << 20
+	DefaultMangaImageCacheBytes = 128 << 20
+	DefaultStreamCacheBytes     = 96 << 20
 )
 
 const (

@@ -502,7 +502,7 @@ type ComplexityRoot struct {
 		CloudflareSolver         func(childComplexity int) int
 		ContentFilterRules       func(childComplexity int) int
 		DatabaseBackups          func(childComplexity int) int
-		DownloadQueue            func(childComplexity int) int
+		DownloadQueue            func(childComplexity int, doneLimit *int32) int
 		DownloadStatus           func(childComplexity int, mediaID string, chapterID string) int
 		DownloaderStatus         func(childComplexity int) int
 		DownloadsMoveJob         func(childComplexity int) int
@@ -1052,7 +1052,7 @@ type QueryResolver interface {
 	LatestUpdates(ctx context.Context, extensionID string, page *int32) (*model.SearchResponse, error)
 	LocalSourceSearch(ctx context.Context, query *string, page *int32) (*model.SearchResponse, error)
 	DownloadStatus(ctx context.Context, mediaID string, chapterID string) (*model.Download, error)
-	DownloadQueue(ctx context.Context) ([]*model.Download, error)
+	DownloadQueue(ctx context.Context, doneLimit *int32) ([]*model.Download, error)
 	DownloaderStatus(ctx context.Context) (*model.DownloaderStatus, error)
 	RecentChapters(ctx context.Context, since *time.Time, limit *int32) ([]*model.RecentChapter, error)
 	ChapterUpdates(ctx context.Context, since *time.Time, limit *int32) ([]*model.RecentChapter, error)
@@ -3723,7 +3723,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			break
 		}
 
-		return e.ComplexityRoot.Query.DownloadQueue(childComplexity), true
+		args, err := ec.field_Query_downloadQueue_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.DownloadQueue(childComplexity, args["doneLimit"].(*int32)), true
 	case "Query.downloadStatus":
 		if e.ComplexityRoot.Query.DownloadStatus == nil {
 			break
@@ -8742,6 +8747,20 @@ func (ec *executionContext) field_Query_chapters_args(ctx context.Context, rawAr
 		return nil, err
 	}
 	args["externalId"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_downloadQueue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "doneLimit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["doneLimit"] = arg0
 	return args, nil
 }
 
@@ -20683,7 +20702,8 @@ func (ec *executionContext) _Query_downloadQueue(ctx context.Context, field grap
 			return ec.fieldContext_Query_downloadQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().DownloadQueue(ctx)
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().DownloadQueue(ctx, fc.Args["doneLimit"].(*int32))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.Download) graphql.Marshaler {
@@ -20693,7 +20713,7 @@ func (ec *executionContext) _Query_downloadQueue(ctx context.Context, field grap
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Query_downloadQueue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_downloadQueue(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
@@ -20702,6 +20722,17 @@ func (ec *executionContext) fieldContext_Query_downloadQueue(_ context.Context, 
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Download(ctx, field)
 		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_downloadQueue_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
