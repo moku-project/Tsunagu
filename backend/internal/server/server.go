@@ -328,6 +328,7 @@ func Start(opts Options) (*Server, error) {
 		return d
 	}
 	localScanner := localsource.New(q, absMediaDir)
+	localScanner.SetDB(conn)
 	s.local = localScanner
 	localScanner.SetEnricher(metadataMgr)
 	localScanner.SetLocalDir(resolveLocalSourceDir())
