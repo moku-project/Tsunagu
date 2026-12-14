@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"hash/fnv"
 	"log"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -174,7 +176,32 @@ func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 	return nil
 }
 
+// Bump rankVersion when blockRank changes, so stored ranks are redone once.
+const (
+	rankVersion   = 1
+	keyRankedWith = "content_filter_ranked_with"
+)
+
+func rulesStamp(rules []Rule) string {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "v%d", rankVersion)
+	for _, r := range rules {
+		fmt.Fprintf(h, "|%d,%s,%s,%s,%d,%d,%t", r.ID, r.Category, r.Field, r.Keyword, r.MinWeight, r.BlockLevel, r.IsDefault)
+	}
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
+// RecomputeIfStale re-ranks every title only when the rules changed since the last finished pass.
+func (mgr *Manager) RecomputeIfStale(ctx context.Context) error {
+	_, rules := mgr.snapshot()
+	if v, err := mgr.q.GetSetting(ctx, keyRankedWith); err == nil && v == rulesStamp(rules) {
+		return nil
+	}
+	return mgr.RecomputeAll(ctx)
+}
+
 func (mgr *Manager) recomputePass(ctx context.Context) error {
+	_, rules := mgr.snapshot()
 	ids, err := mgr.q.ListRecomputableMediaIDs(ctx)
 	if err != nil {
 		return err
@@ -188,7 +215,7 @@ func (mgr *Manager) recomputePass(ctx context.Context) error {
 		}
 	}
 	log.Printf("content filter: recomputed %d media", len(ids))
-	return nil
+	return mgr.q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: keyRankedWith, Value: rulesStamp(rules)})
 }
 
 func (mgr *Manager) BrowseAllowed(title string, genres []string) bool {

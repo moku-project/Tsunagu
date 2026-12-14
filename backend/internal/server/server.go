@@ -341,7 +341,7 @@ func Start(opts Options) (*Server, error) {
 	if cfg.MetadataBackfill {
 		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
 	}
-	s.goBG(func() { cfMgr.RecomputeAll(life) })
+	s.goBG(func() { cfMgr.RecomputeIfStale(life) })
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -356,18 +356,7 @@ func Start(opts Options) (*Server, error) {
 	})
 
 	if h := cfg.TrackerPollHours; h > 0 {
-		s.goBG(func() {
-			t := time.NewTicker(time.Duration(h) * time.Hour)
-			defer t.Stop()
-			for {
-				trackerMgr.PollAll(life)
-				select {
-				case <-life.Done():
-					return
-				case <-t.C:
-				}
-			}
-		})
+		s.goBG(func() { trackerMgr.RunPolls(life, time.Duration(h)*time.Hour) })
 	}
 
 	if h := cfg.BackupIntervalHours; h > 0 {

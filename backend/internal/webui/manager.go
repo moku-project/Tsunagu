@@ -27,6 +27,7 @@ const (
 	assetPrefix   = "moku-webui-"
 	assetSuffix   = ".zip"
 	currentFile   = "current"
+	checkedFile   = "last-check" // when releases were last checked, so a restart doesn't check again
 	checkInterval = 24 * time.Hour
 	retryInterval = time.Hour
 
@@ -101,12 +102,17 @@ func New(opt Options) *Manager {
 		} else {
 			m.served.Store(s)
 		}
-	} else if v, err := os.ReadFile(filepath.Join(opt.Root, currentFile)); err == nil {
-		version := strings.TrimSpace(string(v))
-		if m.compatible(version) {
-			if s, err := openSite(filepath.Join(opt.Root, version), version); err == nil {
-				m.served.Store(s)
-				m.st.Version = version
+	} else {
+		if b, err := os.ReadFile(filepath.Join(opt.Root, checkedFile)); err == nil {
+			m.st.LastChecked, _ = time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
+		}
+		if v, err := os.ReadFile(filepath.Join(opt.Root, currentFile)); err == nil {
+			version := strings.TrimSpace(string(v))
+			if m.compatible(version) {
+				if s, err := openSite(filepath.Join(opt.Root, version), version); err == nil {
+					m.served.Store(s)
+					m.st.Version = version
+				}
 			}
 		}
 	}
@@ -180,6 +186,9 @@ func (m *Manager) Update(ctx context.Context) (Status, error) {
 	defer m.update.Unlock()
 	m.setStatus(func(s *Status) { s.Updating = true })
 	err := m.updateLocked(ctx)
+	if err == nil {
+		_ = os.WriteFile(filepath.Join(m.opt.Root, checkedFile), []byte(time.Now().Format(time.RFC3339)), 0o644)
+	}
 	m.setStatus(func(s *Status) {
 		s.Updating = false
 		s.LastChecked = time.Now()
