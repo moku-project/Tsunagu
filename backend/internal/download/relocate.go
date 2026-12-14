@@ -50,6 +50,16 @@ type RelocateOptions struct {
 
 var downloadSubdirs = []string{"manga", "anime", "novels"}
 
+// DownloadFolders are the folders under the downloads folder that hold downloaded chapters.
+func (m *Manager) DownloadFolders() []string {
+	root := m.DownloadsDir()
+	out := make([]string, len(downloadSubdirs))
+	for i, sub := range downloadSubdirs {
+		out[i] = filepath.Join(root, sub)
+	}
+	return out
+}
+
 // SetDB gives the manager the database handle it needs for transactions.
 func (m *Manager) SetDB(db *sql.DB) { m.db = db }
 

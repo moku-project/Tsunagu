@@ -286,15 +286,28 @@ func (m *Manager) Link(ctx context.Context, mediaID int64) (*sqlcgen.MetadataLin
 	return &link, nil
 }
 
-var malCache sync.Map
+// malCache expires so a relinked tracker or metadata match is picked up.
+var malCache sync.Map // media id -> malEntry
+
+type malEntry struct {
+	id int
+	at time.Time
+}
+
+const malCacheTTL = time.Hour
+
+func rememberMal(mediaID int64, id int) {
+	malCache.Store(mediaID, malEntry{id, time.Now()})
+}
+
 var malGroup singleflight.Group
 
 // malWait caps how long a caller waits for a (possibly live, rate-limited) MAL lookup.
 const malWait = 400 * time.Millisecond
 
 func (m *Manager) MalID(ctx context.Context, mediaID int64) (int, error) {
-	if v, ok := malCache.Load(mediaID); ok {
-		return v.(int), nil
+	if v, ok := malCache.Load(mediaID); ok && time.Since(v.(malEntry).at) < malCacheTTL {
+		return v.(malEntry).id, nil
 	}
 
 	key := strconv.FormatInt(mediaID, 10)
@@ -339,7 +352,7 @@ func (m *Manager) fetchMalID(ctx context.Context, mediaID int64) (int, error) {
 					id = id[i+1:]
 				}
 				if n, err := strconv.Atoi(id); err == nil && n > 0 {
-					malCache.Store(mediaID, n)
+					rememberMal(mediaID, n)
 					return n, nil
 				}
 			case "anilist":
@@ -361,7 +374,7 @@ func (m *Manager) fetchMalID(ctx context.Context, mediaID int64) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	malCache.Store(mediaID, mal)
+	rememberMal(mediaID, mal)
 	return mal, nil
 }
 
