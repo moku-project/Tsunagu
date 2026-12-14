@@ -198,14 +198,18 @@ func isSubpath(parent, child string) bool {
 }
 
 func (m *Manager) rewritePathsTx(ctx context.Context, oldRoot, newRoot string) error {
+	return m.inTx(ctx, func(q *sqlcgen.Queries) error { return m.rewritePaths(ctx, q, oldRoot, newRoot) })
+}
+
+func (m *Manager) inTx(ctx context.Context, fn func(*sqlcgen.Queries) error) error {
 	if m.db == nil {
-		return m.rewritePaths(ctx, m.q, oldRoot, newRoot)
+		return fn(m.q)
 	}
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := m.rewritePaths(ctx, m.q.WithTx(tx), oldRoot, newRoot); err != nil {
+	if err := fn(m.q.WithTx(tx)); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
