@@ -407,12 +407,12 @@ func Start(opts Options) (*Server, error) {
 			log.Printf("moku-sync: other devices can't reach this one: %v", err)
 		}
 	}
-	go syncEngine.Run(syncCtx, nil, 2*time.Second, time.Minute)
+	s.goBG(func() { syncEngine.Run(syncCtx, nil, 2*time.Second, time.Minute) })
 	registerRoutes(mux, authMgr)
 	webUI := newWebUI(store, opts.Version)
 	webCtx, stopWebUI := context.WithCancel(life)
 	s.cleanups = append(s.cleanups, stopWebUI)
-	go webUI.Run(webCtx)
+	s.goBG(func() { webUI.Run(webCtx) })
 	mux.Handle("/", webUI)
 	registerGraphQL(mux, &graph.Resolver{
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,

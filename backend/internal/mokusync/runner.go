@@ -53,6 +53,12 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 			log.Printf("moku-sync: list peers: %v", err)
 			continue
 		}
+		// With nothing paired there is no one to push to, so local changes are gathered at the idle pace.
+		if len(peers) == 0 {
+			tick.Reset(idle)
+		} else {
+			tick.Reset(interval)
+		}
 		live := map[string]bool{}
 		for i, p := range peers {
 			if e.yields(nodes[i]) {

@@ -186,6 +186,9 @@ func (e *Engine) acceptPairing(ctx context.Context, req pairRequest, host string
 	_, err := e.db.ExecContext(ctx, `INSERT INTO sync_peers (node, name, token_hash, dial_token, address) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(node) DO UPDATE SET name = excluded.name, token_hash = excluded.token_hash,
 		dial_token = excluded.dial_token, address = excluded.address`, req.Node, req.Name, hashSecret(token), req.Token, address)
+	if err == nil {
+		e.Wake()
+	}
 	return token, err
 }
 
@@ -337,6 +340,9 @@ func (e *Engine) ConnectAny(ctx context.Context, client *http.Client, address st
 	_, err = e.db.ExecContext(ctx, `INSERT INTO sync_peers (node, name, address, dial_token, token_hash) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(node) DO UPDATE SET name = excluded.name, address = excluded.address, dial_token = excluded.dial_token,
 		token_hash = excluded.token_hash`, resp.Node, resp.Name, address, resp.Token, hashSecret(back))
+	if err == nil {
+		e.Wake()
+	}
 	return resp.Node, err
 }
 
