@@ -128,7 +128,17 @@ func (s *Serving) Candidates(ctx context.Context, chapterID int64) ([]Fetch, err
 	if len(out) == 0 {
 		return nil, fmt.Errorf("chapter %d: %w", chapterID, ErrNoSource)
 	}
-	return out, nil
+	// The remembered source is also the chapter's own or one of its alternates; each is tried once.
+	seen := make(map[[3]string]bool, len(out))
+	uniq := out[:0]
+	for _, f := range out {
+		k := [3]string{f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID}
+		if !seen[k] {
+			seen[k] = true
+			uniq = append(uniq, f)
+		}
+	}
+	return uniq, nil
 }
 
 // Current is how a chapter is being fetched now: the source serving it instead of its own, else its own.
