@@ -81,6 +81,14 @@ func (c *segCache) setMax(maxBytes int64) {
 }
 
 // clear drops every entry but keeps the size limit.
+func (c *segCache) drop(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.m[key]; ok {
+		c.removeLocked(el)
+	}
+}
+
 func (c *segCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
