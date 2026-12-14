@@ -1,10 +1,4 @@
-// Package titles keeps titles and their sources. A title is a media row; its sources are media_sources
-// rows in order, the first (priority 0) being the active one. A title's chapter list and details come
-// from its active source; the other sources are kept with what they say about the entry. Folders,
-// trackers and history belong to the title, so adding, switching or removing sources leaves them alone.
-//
-// Package functions take a sqlcgen.Queries the caller may have bound to a transaction; Store runs each
-// operation in a transaction of its own.
+// Package titles keeps titles and their ordered sources; the first source is the active one.
 package titles
 
 import (
@@ -47,8 +41,6 @@ var (
 
 func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
-// ForSource returns the title an entry belongs to and the entry's source, creating both when the entry
-// is new. The source always takes the listing; the title takes it only from its active source.
 func ForSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	src, err := q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{
 		PackageName: l.Extension.PackageName, ExternalID: l.ExternalID,
@@ -128,8 +120,6 @@ func sourceParams(mediaID int64, l Listing, priority int64) sqlcgen.CreateMediaS
 	}
 }
 
-// freeKey returns key unless a title already answers to it, as a title split away from the one first
-// added from this source would: it gets no key rather than be mistaken for the original elsewhere.
 func freeKey(ctx context.Context, q *sqlcgen.Queries, key string) (string, error) {
 	taken, err := q.SyncKeyTaken(ctx, sql.NullString{String: key, Valid: true})
 	if err != nil {

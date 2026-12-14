@@ -306,8 +306,7 @@ func (e *Engine) ConnectTo(ctx context.Context, client *http.Client, address, co
 	return e.ConnectAny(ctx, client, address, nil, code, node)
 }
 
-// ConnectAny is ConnectTo for a device known by several addresses, like the ones in a QR code: it pairs at the
-// first that answers. Only that one gets the code, since pairing spends it.
+// ConnectAny pairs at the first address that answers; only it gets the code.
 func (e *Engine) ConnectAny(ctx context.Context, client *http.Client, address string, addresses []string, code, node string) (string, error) {
 	if !e.Named() {
 		return "", ErrUnnamed

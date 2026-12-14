@@ -16,17 +16,7 @@ type RelocateResult struct {
 	NewPath    string
 }
 
-// Relocate points the scanner at a new local-source directory, optionally
-// copying existing files over first. Unlike downloads, there's no separate
-// DB-path rewrite step needed — a rescan (left to the caller) regenerates
-// every manga_pages/novel_chapter_content/anime_episode_streams row from the
-// new location (chapters keep their rows, keyed by name). Rows of chapters
-// that weren't moved keep pointing at the old folder until rescanned there.
-//
-// The old and new folders are compared on disk, not by string, so the same
-// folder reached through a symlink or another spelling is a no-op instead of
-// a copy onto itself followed by a delete. Only files whose copy was checked
-// are removed from the old folder.
+// Relocate points the scanner at a new local-source directory, optionally copying files.
 func (s *Scanner) Relocate(newPath string, migrate bool) (RelocateResult, error) {
 	trimmed := strings.TrimSpace(newPath)
 	if trimmed == "" {

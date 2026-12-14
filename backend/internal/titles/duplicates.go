@@ -9,9 +9,6 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// Duplicates are library titles that look like the same work as another title. They are only ever
-// suggested: the user merges them or dismisses the suggestion.
-
 // SuggestScore is how alike two titles' names must be to suggest them as duplicates.
 const SuggestScore = 0.85
 
@@ -24,9 +21,6 @@ type Duplicate struct {
 	Score float64
 }
 
-// Duplicates lists library titles of the same content type that look like the same work as a title:
-// those matched to the same metadata entry, then those with a name alike enough, closest first. Titles
-// matched to a different entry, and pairs the user dismissed, are left out.
 func Duplicates(ctx context.Context, q *sqlcgen.Queries, mediaID int64, limit int) ([]Duplicate, error) {
 	title, err := q.GetMedia(ctx, mediaID)
 	if err != nil {
@@ -123,9 +117,6 @@ type DuplicatePair struct {
 	Certain bool
 }
 
-// LibraryDuplicates lists pairs of library titles that are matched to the same metadata entry or share
-// a name exactly, certain pairs first. Across the whole library only exact names are compared; near
-// names are found per title by Duplicates.
 func LibraryDuplicates(ctx context.Context, q *sqlcgen.Queries, limit int) ([]DuplicatePair, error) {
 	rows, err := q.ListLibraryDuplicatePairs(ctx, int64(limit))
 	if err != nil {

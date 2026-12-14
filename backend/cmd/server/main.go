@@ -59,9 +59,7 @@ func main() {
 	}
 
 	setupFileLog(*dataDir)
-	// Without a limit the Go heap may grow to twice what is live before collecting, which on top of the
-	// page and video caches is more than a small NAS wants to give. A soft limit makes the collector work
-	// harder near it instead; GOMEMLIMIT still overrides it.
+	// Soft limit keeps the heap near live size on small hosts; GOMEMLIMIT overrides.
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetMemoryLimit(softMemoryLimit)
 	}
@@ -80,8 +78,7 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	// Opt-in only: under systemd or Docker stdin is often closed or /dev/null
-	// from the start, and a standalone server must not exit there.
+	// Opt-in: under systemd or Docker stdin may be closed from the start.
 	var stdinClosed <-chan struct{}
 	if os.Getenv("TSUNAGU_EXIT_WITH_STDIN") == "1" {
 		stdinClosed = watchStdin(os.Stdin)
@@ -100,11 +97,7 @@ func main() {
 	}
 }
 
-// watchStdin returns a channel closed once r reaches EOF or fails to read.
-// An app that runs the server as a child process keeps a pipe to its stdin
-// open and sets TSUNAGU_EXIT_WITH_STDIN=1; the pipe closes when the app
-// exits, even if it crashed, so the server shuts down instead of being left
-// orphaned (Windows and macOS have no parent-death signal).
+// watchStdin closes the channel at EOF; Windows and macOS have no parent-death signal.
 func watchStdin(r io.Reader) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {

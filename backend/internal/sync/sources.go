@@ -24,24 +24,14 @@ func listingFromDetails(ext sqlcgen.Extension, d *sandboxv1.EntryDetails) titles
 	}
 }
 
-// isActiveSource reports whether src is the source a title's details come from. The title mirrors its
-// active source, so comparing the two is enough.
 func isActiveSource(m sqlcgen.Medium, src sqlcgen.MediaSource) bool {
 	return m.ExtensionID == src.ExtensionID && m.ExternalID == src.ExternalID
 }
 
-// MigrateMedia switches a title to another source. The title stays the same title: the new source
-// becomes the active one and the old one stays attached, so folders, trackers, history and downloads
-// stay where they are and the switch can be undone. Read state carries over to the new source's
-// matching chapters, as a migration always did.
 func (s *Syncer) MigrateMedia(ctx context.Context, c *sandbox.Client, fromMediaID int64, toPackageName, toExternalID string) (sqlcgen.Medium, error) {
 	return s.AttachSource(ctx, c, fromMediaID, toPackageName, toExternalID, true, false)
 }
 
-// AttachSource adds a source's entry to a title, merging in the title the entry already belongs to,
-// if any, and fetches the entry's chapters. With makeActive the entry becomes the active source: the
-// title takes its details and chapter list, and read state carries over to its matching chapters.
-// Merging in a title matched to a different work is refused unless force is set.
 func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID int64, packageName, externalID string, makeActive, force bool) (sqlcgen.Medium, error) {
 	if _, err := s.q.GetMedia(ctx, mediaID); err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("get media %d: %w", mediaID, err)
@@ -78,8 +68,6 @@ func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID in
 	return s.q.GetMedia(ctx, mediaID)
 }
 
-// SetActiveSource makes one of a title's sources the active one: the title's chapter list becomes that
-// source's, and read state on the previous active source carries over to its matching chapters.
 func (s *Syncer) SetActiveSource(ctx context.Context, sourceID int64) (sqlcgen.Medium, error) {
 	src, err := s.q.GetMediaSource(ctx, sourceID)
 	if err != nil {
@@ -100,8 +88,6 @@ func (s *Syncer) SetActiveSource(ctx context.Context, sourceID int64) (sqlcgen.M
 	return s.q.GetMedia(ctx, src.MediaID)
 }
 
-// ReorderSources sets the order of a title's sources; the first is the active one, and read state
-// carries over to it as in SetActiveSource when that changes.
 func (s *Syncer) ReorderSources(ctx context.Context, mediaID int64, order []int64) (sqlcgen.Medium, error) {
 	previous, err := s.activeSource(ctx, mediaID)
 	if err != nil {
@@ -118,8 +104,6 @@ func (s *Syncer) ReorderSources(ctx context.Context, mediaID int64, order []int6
 	return s.q.GetMedia(ctx, mediaID)
 }
 
-// RemoveSource detaches a source and its chapters from a title; deleteDownloads removes the files of
-// any of its chapters that were downloaded.
 func (s *Syncer) RemoveSource(ctx context.Context, sourceID int64, deleteDownloads titles.DeleteDownloads) (sqlcgen.Medium, error) {
 	mediaID, err := s.titles.Remove(ctx, sourceID, deleteDownloads)
 	if err != nil {
@@ -153,10 +137,6 @@ func (s *Syncer) activeSource(ctx context.Context, mediaID int64) (int64, error)
 	return sources[0].ID, nil
 }
 
-// carryReadState copies what was read and bookmarked on one source's chapters onto the matching
-// chapters of another source of the title, once, when the title switches to it. Chapters the new source
-// already has progress on keep theirs. Matching is the migration's: number, and scanlator where both
-// sources list several versions of a chapter.
 func (s *Syncer) carryReadState(ctx context.Context, mediaID, fromSource, toSource int64) error {
 	from, err := s.q.ListChaptersBySource(ctx, fromSource)
 	if err != nil {

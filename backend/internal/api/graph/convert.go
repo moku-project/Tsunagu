@@ -856,9 +856,6 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	results := make([]*model.Media, 0, len(found))
 	for i, f := range found {
 		res, row, src := kept[i], f.Title, f.Source
-		// A result that is already a source of a title, active or not, belongs to that title: its id is the
-		// title's, so it shows as in the library. The rest describes the entry that was found, so opening
-		// or migrating to it uses this source and this entry rather than the title's active source.
 		m := toMedia(row, r.MediaDir)
 		if src.Priority != 0 {
 			extID := strconv.FormatInt(ext.ID, 10)

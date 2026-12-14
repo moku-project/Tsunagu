@@ -428,14 +428,6 @@ func (s *Scanner) maybeEnrich(mediaID int64) {
 	})
 }
 
-// pruner decides which rows point at local files that are really gone.
-//
-// Rows of downloaded chapters share these tables, so only paths inside the
-// local source folder are considered; a downloads folder on a drive that
-// isn't mounted must not lose its rows to a library scan. A path counts as
-// gone only when the file is missing: any other error (a permission
-// problem, a disk that went away mid-scan, an archive that can't be read
-// right now) keeps the row. Each archive is read once per prune.
 type pruner struct {
 	root     string
 	archives map[string]archiveState
@@ -491,9 +483,7 @@ func (p *pruner) gone(path string) bool {
 func (s *Scanner) prune(ctx context.Context) (int, error) {
 	n := 0
 	root := s.LocalDir()
-	// A missing root is far more likely an unmounted drive or a typo than a
-	// library the user deleted; dropping every row would lose all progress
-	// links the moment the drive is back.
+	// A missing root is likely an unmounted drive; don't prune every row.
 	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
 		return 0, nil
 	}

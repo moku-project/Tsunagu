@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// Prefixes that belong to the API. Paths under them never fall back to the WebUI, so a mistyped
-// endpoint still answers 404 instead of an HTML page, and they stay behind auth.
+// API prefixes never fall back to the WebUI, so they stay behind auth.
 var apiPrefixes = []string{"/api/", "/content/", "/proxy/", "/internal/"}
 
 func IsAPIPath(p string) bool {
@@ -23,14 +22,11 @@ func IsAPIPath(p string) bool {
 	return false
 }
 
-// IsPageRequest is true for requests the WebUI answers. They skip auth: the files are the same
-// public build for everyone, and the app signs in through /api/auth like any client.
+// IsPageRequest skips auth: the WebUI is the same public build for everyone.
 func IsPageRequest(r *http.Request) bool {
 	return (r.Method == http.MethodGet || r.Method == http.MethodHead) && !IsAPIPath(r.URL.Path)
 }
 
-// ServeHTTP serves the current build. Files that exist are served as-is; other paths without an
-// extension get index.html so client-side routes survive a reload.
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !IsPageRequest(r) {
 		http.NotFound(w, r)

@@ -24,13 +24,9 @@ func (w *logWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// defaultReadyTimeout bounds how long a starting sandbox may take to answer.
-// A JVM loading many extensions on a slow disk can take well over half a
-// minute, and killing it then only starts the same slow boot over.
+// A JVM loading many extensions on a slow disk can take over half a minute.
 const defaultReadyTimeout = 3 * time.Minute
 
-// sandboxMainClass is the JVM entry point, which also identifies a sandbox
-// process by its command line.
 const sandboxMainClass = "tsunagu.MainKt"
 
 type SupervisedClient struct {
@@ -50,9 +46,7 @@ type SupervisedClient struct {
 	buildCmd     func(port int) (*exec.Cmd, error)
 	readyTimeout time.Duration
 
-	// life is the sandbox's own lifetime. A start runs on it, not on the
-	// context of whichever request happened to trigger it, so a request that
-	// gives up doesn't abandon (and later kill) a JVM that is still booting.
+	// life outlives requests so one giving up doesn't kill a still-booting JVM.
 	life     context.Context
 	stopLife context.CancelFunc
 
@@ -116,9 +110,6 @@ func NewSupervised(cfg SupervisedConfig) *SupervisedClient {
 	return sc
 }
 
-// Ensure returns a client for a running sandbox, starting one if needed. The
-// start itself carries on in the background if ctx ends first; the next call
-// joins it instead of starting over.
 func (sc *SupervisedClient) Ensure(ctx context.Context) (*Client, error) {
 	sc.mu.Lock()
 	sc.lastAccess = time.Now()
@@ -176,8 +167,6 @@ func (sc *SupervisedClient) runStart(b *start) {
 	close(b.done)
 }
 
-// bringUp connects to the external host, adopts a sandbox already listening at
-// the configured address, or spawns one, and waits until it answers.
 func (sc *SupervisedClient) bringUp() (*Client, bool, error) {
 	ctx, cancel := context.WithTimeout(sc.life, sc.readyTimeout)
 	defer cancel()
@@ -222,8 +211,7 @@ func (sc *SupervisedClient) bringUp() (*Client, bool, error) {
 		}
 	}
 
-	// A process that is still alive (and booting) is waited on, never killed
-	// and respawned: that would only restart the same slow boot.
+	// Never kill a live, booting process; a respawn restarts the same slow boot.
 	sc.mu.Lock()
 	cmd, exited, addr := sc.cmd, sc.exited, sc.addr
 	sc.mu.Unlock()
@@ -234,8 +222,6 @@ func (sc *SupervisedClient) bringUp() (*Client, bool, error) {
 	}
 	sc.mu.Lock()
 	if sc.cmd == cmd && cmd != nil && sc.life.Err() == nil {
-		// Only a sandbox that never answered within readyTimeout, or that
-		// died, is cleaned up here.
 		sc.killLocked()
 	}
 	sc.mu.Unlock()
@@ -307,8 +293,7 @@ func (sc *SupervisedClient) killStalePid() {
 	if err != nil || pid <= 0 {
 		return
 	}
-	// The pid may have been reused by an unrelated program since the file was
-	// written; only a process that is a sandbox JVM is killed.
+	// The pid may have been reused; only kill an actual sandbox JVM.
 	if isSandboxProcess(pid) {
 		if p, err := os.FindProcess(pid); err == nil {
 			log.Printf("sandbox: killing leftover sandbox process %d", pid)
@@ -337,10 +322,6 @@ func freePort() (int, error) {
 	return ln.Addr().(*net.TCPAddr).Port, nil
 }
 
-// pickPortLocked returns the configured port when it is free, or else any free
-// loopback port, and points addr at it. Something else holding the configured
-// port (it didn't answer as a sandbox when adoption was tried) used to make
-// every start fail its wait and respawn forever.
 func (sc *SupervisedClient) pickPortLocked() int {
 	port := sc.port
 	if port <= 0 || !portFree(port) {
@@ -375,9 +356,6 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		"-Djava.net.preferIPv4Stack=true",
 		fmt.Sprintf("-Xmx%dm", heap),
 		"-XX:+UseSerialGC",
-		// Give freed heap back to the system: a small floor (the default is 1/64 of RAM), shrinking to
-		// what is live in one go rather than in steps, after the full collection the sandbox runs when it
-		// goes idle (IdleHeapTrimmer).
 		fmt.Sprintf("-Xms%dm", min(32, heap)),
 		"-XX:MinHeapFreeRatio=10",
 		"-XX:MaxHeapFreeRatio=30",
@@ -415,9 +393,6 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 // outOfMemoryExitCode is the status the JVM exits with under -XX:+ExitOnOutOfMemoryError.
 const outOfMemoryExitCode = 3
 
-// describeExit says why a sandbox the server didn't stop exited, in terms a user can act on. Until it
-// did, the log only said the process "exited unexpectedly", which left a kill by the system's
-// out-of-memory killer, a crash and an extension stuck in a loop looking the same.
 func describeExit(state *os.ProcessState, heapMB int, storageDir string) string {
 	if heapMB <= 0 {
 		heapMB = 1024
@@ -441,8 +416,7 @@ func describeExit(state *os.ProcessState, heapMB int, storageDir string) string 
 	}
 }
 
-// runawayExitCode is the status the sandbox exits with when an extension won't stop using CPU (RUNAWAY_EXIT_CODE in
-// sandbox/src/main/kotlin/tsunagu/Main.kt).
+// runawayExitCode must match RUNAWAY_EXIT_CODE in sandbox Main.kt.
 const runawayExitCode = 75
 
 func (sc *SupervisedClient) spawnLocked() error {

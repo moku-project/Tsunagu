@@ -15,16 +15,6 @@ import java.util.concurrent.TimeUnit
 
 private val logger = KotlinLogging.logger {}
 
-/**
- * Stops extension work the server has given up on.
- *
- * Extension code runs on gRPC's worker threads and nothing used to stop it when the server's deadline passed or
- * the caller went away, so a source stuck in a loop (a regex backtracking over an unexpected page, a parser
- * spinning on a Cloudflare or error page) kept a core busy forever, and each new look at a title from it added
- * another. When a call is cancelled this interrupts its thread, which ends `runBlocking`, coroutine waits and
- * interruptible I/O. Pure CPU loops ignore interrupts, so [Watchdog] measures what abandoned calls keep burning,
- * names the extension in the log and, if [onRunaway] is set, gives up on the process.
- */
 class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
 
     override fun <Req, Resp> interceptCall(

@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// segCache keeps recently fetched pages or video segments in memory, least recently used first out.
-// Entries nobody has asked for in maxIdle are dropped too, so a cache that filled up during a reading
-// or watching session gives its memory back afterwards instead of holding it until the server stops.
 type segCache struct {
 	mu      sync.Mutex
 	max     int64
@@ -63,8 +60,6 @@ func (c *segCache) put(key string, data []byte, ct string) {
 	c.evictLocked()
 }
 
-// sweep drops the entries nobody has asked for in maxIdle. They sit at the back of the list, so it
-// stops at the first one still in use.
 func (c *segCache) sweep() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -78,8 +73,6 @@ func (c *segCache) sweep() {
 	}
 }
 
-// setMax changes the cache's size, evicting the least recently used entries
-// to fit. A size of 0 empties it and keeps it empty.
 func (c *segCache) setMax(maxBytes int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -119,23 +112,16 @@ const (
 	DefaultStreamCacheBytes     = 256 << 20
 )
 
-// How long a cached page or video segment is kept once nobody asks for it: long enough to page back
-// and forth or rewind, short enough that the memory comes back soon after the session ends.
 const (
 	mangaImageIdle    = 10 * time.Minute
 	streamSegmentIdle = 5 * time.Minute
 )
 
-// SweepCaches drops cached pages and video segments nobody has asked for in a while. The server runs
-// it every minute.
 func SweepCaches() {
 	mangaImages.sweep()
 	streamSegments.sweep()
 }
 
-// SetCacheLimits sizes the in-memory caches of manga pages and video
-// segments, in bytes. A value <= 0 leaves that cache as it is. Embedders on
-// small devices set them low.
 func SetCacheLimits(mangaImageBytes, streamBytes int64) {
 	if mangaImageBytes > 0 {
 		mangaImages.setMax(mangaImageBytes)
@@ -145,8 +131,6 @@ func SetCacheLimits(mangaImageBytes, streamBytes int64) {
 	}
 }
 
-// TrimCaches empties the in-memory caches, for when the system asks the app
-// to give memory back.
 func TrimCaches() {
 	mangaImages.clear()
 	streamSegments.clear()

@@ -13,12 +13,8 @@ import (
 	"tsunagu/backend/internal/download"
 )
 
-// downloadsMoveTimeout bounds a whole downloads move; copying a large
-// library to a slow disk takes a long time, but not forever.
 const downloadsMoveTimeout = 12 * time.Hour
 
-// downloadsMoves runs downloads-folder moves in the background, like
-// migrations: one at a time, the last staying readable until the next.
 type downloadsMoves struct {
 	mu  sync.Mutex
 	job *model.DownloadsMoveJob
@@ -59,8 +55,6 @@ func phaseModel(p download.RelocatePhase) model.DownloadsMovePhase {
 	}
 }
 
-// startDownloadsMove starts a move and returns its job and a channel closed
-// when it ends.
 func (r *Resolver) startDownloadsMove(newPath string, migrate bool) (*model.DownloadsMoveJob, <-chan struct{}, error) {
 	jobs := r.downloadsMoveJobs()
 	jobs.mu.Lock()
@@ -98,8 +92,7 @@ func (r *Resolver) runDownloadsMove(jobs *downloadsMoves, done chan struct{}, ne
 			jobs.job.MovedFiles, jobs.job.MovedBytes = int32(p.MovedFiles), float64(p.MovedBytes)
 			jobs.mu.Unlock()
 		},
-		// Runs while downloading is still paused, so no chapter starts in
-		// the old folder after the switch.
+		// Runs while downloading is paused so no chapter starts in the old folder.
 		Commit: func(resolved string) error {
 			persist := resolved
 			if abs, aerr := filepath.Abs(r.MediaDir); aerr == nil && abs == resolved {
@@ -131,9 +124,7 @@ func (r *Resolver) runDownloadsMove(jobs *downloadsMoves, done chan struct{}, ne
 	close(done)
 }
 
-// relocateDownloads keeps the original blocking mutation working for older
-// apps: it starts a move and waits for it. If the request ends first the move
-// carries on, and its outcome is in downloadsMoveJob.
+// relocateDownloads is the blocking mutation kept for older apps.
 func (r *Resolver) relocateDownloads(ctx context.Context, newPath string, migrate bool) (*model.RelocateDownloadsResult, error) {
 	_, done, err := r.startDownloadsMove(newPath, migrate)
 	if err != nil {

@@ -88,8 +88,7 @@ class CallGuardTest {
             runCatching {
                 watchdog.guard("GetDetails", "ext.slow", ctx) {
                     started.countDown()
-                    // A blocking socket read that ignores interrupts: idle, not burning CPU. (parkNanos returns at
-                    // once while the interrupt flag is set, so clear it to stay idle.)
+                    // parkNanos returns at once while interrupted, so clear the flag to stay idle.
                     while (!stop.get()) { Thread.interrupted(); LockSupport.parkNanos(ms(20)) }
                 }
             }

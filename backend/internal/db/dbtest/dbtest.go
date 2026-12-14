@@ -7,9 +7,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// AttachMissingSources gives every title that has no source the one its own columns describe, numbered
-// like the title, and the sync key it would have been created with. It is what migration 0026 does
-// for titles that existed before sources, for databases tests fill with raw inserts.
+// AttachMissingSources does what migration 0026 does, for tests using raw inserts.
 func AttachMissingSources(ctx context.Context, db sqlcgen.DBTX) error {
 	if _, err := db.ExecContext(ctx, `INSERT INTO media_sources (id, media_id, kind, extension_id, extension_name, package_name, external_id, title)
 		SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END,

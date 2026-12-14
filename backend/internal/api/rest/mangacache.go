@@ -12,8 +12,7 @@ import (
 var (
 	mangaImages     = newSegCache(DefaultMangaImageCacheBytes, mangaImageIdle)
 	mangaImageGroup singleflight.Group
-	// Background prefetches take at most 4 of the extension host's 8 image slots (MAX_IMAGE_FETCHES), so a
-	// page someone is looking at always finds one free.
+	// Half the extension host's 8 image slots, so a page being read finds one free.
 	prefetchSem = make(chan struct{}, 4)
 )
 
@@ -34,11 +33,7 @@ func fetchMangaImage(ctx context.Context, client *sandbox.Client, extensionID, u
 	})
 }
 
-// sharedImageFetch fetches a page once for every caller asking for it at the
-// same time. The fetch runs on its own context, not the first caller's: a
-// reader that scrolled past (or a prefetch that timed out) used to cancel the
-// fetch for everyone else waiting on the same page. Each caller still stops
-// waiting when its own context ends.
+// sharedImageFetch uses its own context so one caller cancelling doesn't fail the rest.
 func sharedImageFetch(ctx context.Context, key string, fetch func(context.Context) ([]byte, string, error)) ([]byte, string, error) {
 	if data, ct, ok := mangaImages.get(key); ok {
 		return data, ct, nil
@@ -72,10 +67,7 @@ func sharedImageFetch(ctx context.Context, key string, fetch func(context.Contex
 	}
 }
 
-// prefetchMangaImages warms the image cache for the given upstream URLs in the background, in order,
-// at most cap(prefetchSem) at a time. URLs waiting their turn queue rather than being dropped (a busy
-// prefetch used to skip the rest, so warming the next chapter while pages were being read ahead mostly
-// did nothing), up to prefetchQueueWait. Already-cached URLs are skipped cheaply.
+// prefetchMangaImages warms the image cache in the background, in order.
 func prefetchMangaImages(client *sandbox.Client, extensionID string, urls []string) {
 	var todo []string
 	for _, u := range urls {
@@ -108,6 +100,4 @@ func prefetchMangaImages(client *sandbox.Client, extensionID string, urls []stri
 	}()
 }
 
-// prefetchQueueWait bounds how long prefetched pages wait for a turn; past it the reader has likely
-// moved on and asks for what it needs itself.
 const prefetchQueueWait = time.Minute

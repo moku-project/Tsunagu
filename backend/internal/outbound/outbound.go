@@ -1,8 +1,3 @@
-// Package outbound is the HTTP client for long downloads from the internet:
-// episode segments, playlists, extension packages. It has no overall
-// deadline, since a large file can take a long time, but every stage that can
-// hang has one: connecting, the TLS handshake, waiting for headers, and any
-// gap between reads of the body.
 package outbound
 
 import (
@@ -25,8 +20,6 @@ const (
 // Client is shared by every long outbound download.
 var Client = NewClient(IdleRead)
 
-// NewClient returns a client whose connections fail a read after idle
-// without data.
 func NewClient(idle time.Duration) *http.Client {
 	dialer := &net.Dialer{Timeout: DialTimeout, KeepAlive: 30 * time.Second}
 	return &http.Client{Transport: &http.Transport{
@@ -48,8 +41,6 @@ func NewClient(idle time.Duration) *http.Client {
 	}}
 }
 
-// idleConn pushes its read deadline forward before every read, so a stalled
-// transfer fails after idle instead of hanging forever.
 type idleConn struct {
 	net.Conn
 	idle time.Duration
@@ -62,9 +53,6 @@ func (c *idleConn) Read(p []byte) (int, error) {
 	return c.Conn.Read(p)
 }
 
-// DownloadFile fetches url to dest. It writes dest+".part" and renames it
-// into place only once the whole body has arrived, so dest is never a
-// truncated file.
 func DownloadFile(ctx context.Context, client *http.Client, url, dest string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

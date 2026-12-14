@@ -78,8 +78,7 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, fmt.Sprintf("invalid backup file: %v", err), http.StatusBadRequest)
 		return
 	}
-	// Not the request's context: an app that gives up waiting must not cut
-	// the import off between batches.
+	// Not the request's context: a client giving up must not cut the import off.
 	ictx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), importTimeout)
 	defer cancel()
 	res, err := backup.ImportDB(ictx, h.DB, b)
@@ -99,8 +98,7 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// DatabaseRestoreHandler stages a Tsunagu database snapshot, such as one made on another device, to replace
-// this server's database on its next start. Apps restart their bundled or embedded server afterwards.
+// DatabaseRestoreHandler stages a database snapshot to replace this one on next start.
 type DatabaseRestoreHandler struct {
 	Cfg *config.Store
 }

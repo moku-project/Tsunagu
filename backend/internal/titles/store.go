@@ -68,9 +68,6 @@ func (s *Store) ForSources(ctx context.Context, listings []Listing) ([]Found, er
 	return out, err
 }
 
-// Attach adds an entry as a source of a title, after its current sources. An entry that already
-// belongs to another title brings that title along: the two are merged, which force allows even when
-// they are matched to different works.
 func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing, force bool) (src sqlcgen.MediaSource, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx, q *sqlcgen.Queries) error {
 		title, err := q.GetMedia(ctx, mediaID)
@@ -108,8 +105,6 @@ func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing, force bool
 	return src, err
 }
 
-// SetActive makes a source the one its title's chapters and details come from; the previous active
-// source moves to second.
 func (s *Store) SetActive(ctx context.Context, sourceID int64) (mediaID int64, err error) {
 	err = s.tx(ctx, func(_ *sql.Tx, q *sqlcgen.Queries) error {
 		src, err := q.GetMediaSource(ctx, sourceID)
@@ -126,8 +121,7 @@ func (s *Store) SetActive(ctx context.Context, sourceID int64) (mediaID int64, e
 	return mediaID, err
 }
 
-// setOrder gives the sources priorities 0, 1, 2... in the given order. Each title's priorities are
-// unique, so the sources step out of the way first.
+// setOrder moves sources aside first since priorities are unique per title.
 func setOrder(ctx context.Context, q *sqlcgen.Queries, order []int64) error {
 	for i, id := range order {
 		if err := q.SetMediaSourcePriority(ctx, sqlcgen.SetMediaSourcePriorityParams{Priority: int64(len(order) + i), ID: id}); err != nil {
@@ -215,8 +209,7 @@ func (s *Store) Remove(ctx context.Context, sourceID int64, deleteDownloads Dele
 	return src.MediaID, err
 }
 
-// detach deletes a source and its chapters. Download rows don't cascade (they point at chapters by
-// themselves), so they go first.
+// detach deletes download rows first since they don't cascade.
 func detach(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) error {
 	q := sqlcgen.New(tx)
 	src, err := q.GetMediaSource(ctx, sourceID)
@@ -232,23 +225,15 @@ func detach(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) error {
 	return q.DeleteMediaSource(ctx, sourceID)
 }
 
-// dropAlias forgets that a source's key leads to its title, once the source leaves the title. A merged
-// title's key stays as an alias of the title it merged into; left behind after the source is removed or
-// split off, it went on answering for that title, and a title later made from the entry got no key of
-// its own and never synced.
 func dropAlias(ctx context.Context, tx sqlcgen.DBTX, src sqlcgen.MediaSource) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM media_sync_aliases WHERE key = ? AND media_id = ?`,
 		Key(src.PackageName, src.ExternalID), src.MediaID)
 	return err
 }
 
-// SplitSuffix marks the key of a title split off with the source its original title was first added
-// from: that source's own key stays with the original title.
 const SplitSuffix = "\x1fsplit"
 
-// SplitKey is the key a title split off from title from takes: its source's own key, or that key marked
-// with SplitSuffix when the original title keeps it. Every device derives the same key, so a split on one
-// device is the same split on the others.
+// SplitKey is deterministic so every device derives the same key for a split.
 func SplitKey(from sqlcgen.Medium, src sqlcgen.MediaSource) string {
 	k := Key(src.PackageName, src.ExternalID)
 	if from.SyncKey.Valid && from.SyncKey.String == k {
@@ -257,8 +242,6 @@ func SplitKey(from sqlcgen.Medium, src sqlcgen.MediaSource) string {
 	return k
 }
 
-// Split moves a source and its chapters out into a title of its own, for an entry that turned out to
-// be a different work. Its chapters keep their downloads, bookmarks and progress.
 func (s *Store) Split(ctx context.Context, sourceID int64) (newTitle sqlcgen.Medium, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx, _ *sqlcgen.Queries) error {
 		newTitle, err = split(ctx, tx, sourceID)
@@ -292,8 +275,7 @@ func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	// The title mirrors its active source's identity. If the leaving source is the active one, the next
-	// source takes over first; otherwise the split title, made from the same entry, would collide with it.
+	// Hand off active first, or the split title would collide with this one.
 	if _, err := tx.ExecContext(ctx, `UPDATE media_sources SET priority = 1 << 30 WHERE id = ?`, sourceID); err != nil {
 		return sqlcgen.Medium{}, err
 	}
@@ -335,9 +317,7 @@ func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium
 	}); err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	// Moving the source recorded its arrival at the new title, which is all a merge needs (the old title
-	// goes away). Here the old title stays, so other devices are told it left, which is how they know to
-	// split it off too.
+	// Record the departure so other devices split the source off too.
 	if from.SyncKey.Valid {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
 			VALUES ('title_source', ?, ?, 'remove', CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))`,
@@ -357,10 +337,6 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-// Merge folds one title into another: its sources go after into's, and its folders, trackers, names
-// and history join into's. Each source keeps its own chapters and their reading state. The merged title
-// is deleted. Titles matched to different metadata entries are refused with ErrDifferentWorks unless
-// force is set.
 func (s *Store) Merge(ctx context.Context, intoID, fromID int64, force bool) error {
 	return s.tx(ctx, func(tx *sql.Tx, _ *sqlcgen.Queries) error {
 		return merge(ctx, tx, intoID, fromID, force)

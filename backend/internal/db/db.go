@@ -95,9 +95,7 @@ var migration0027 string
 //go:embed migrations/0028_scanlator_names.sql
 var migration0028 string
 
-// rebuildsTables lists migrations that rebuild a table other tables reference. They run with foreign
-// keys off, so dropping the old table doesn't cascade into the rows that point at it, and with legacy
-// rename so renaming the new table into place doesn't trip over views it dropped and recreates.
+// rebuildsTables run with foreign keys off so dropping the old table doesn't cascade.
 var rebuildsTables = map[string]bool{
 	"0026_title_sources.sql": true,
 }
@@ -221,9 +219,7 @@ func migrate(conn *sql.DB) error {
 	return nil
 }
 
-// migrateRebuild applies a migration that rebuilds a referenced table, following SQLite's procedure for
-// schema changes ALTER TABLE can't make: foreign keys off on one connection (it can't change inside a
-// transaction), the rebuild in a transaction, and a foreign key check before committing.
+// migrateRebuild toggles foreign keys outside the transaction; SQLite ignores it inside one.
 func migrateRebuild(conn *sql.DB, name, script string) (err error) {
 	ctx := context.Background()
 	c, err := conn.Conn(ctx)

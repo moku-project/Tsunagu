@@ -13,11 +13,6 @@ import java.util.UUID
 
 class Dex2JarConversionException(message: String) : Exception(message)
 
-/**
- * Turns an extension's APK into a jar the JVM can load. Converting is slow and takes a lot of memory for a
- * moment, so converted jars are kept in [cacheDir] by the APK's contents and this sandbox build: an
- * extension is converted once, not on every start of the sandbox.
- */
 object Dex2JarConverter {
     private val logger = KotlinLogging.logger {}
 

@@ -81,15 +81,10 @@ const (
 	snapshotLayout = "20060102-150405"
 )
 
-// isSnapshot reports whether name is one of the server's own snapshots
-// (tsunagu-<time>.db). Other .db files in the folder, such as the
-// pre-restore-*.db kept to undo a restore, are not.
 func isSnapshot(name string) bool {
 	return strings.HasPrefix(name, snapshotPrefix) && strings.HasSuffix(name, ".db")
 }
 
-// snapshotTime is when a snapshot was taken, from its name, falling back to
-// the file's modification time.
 func snapshotTime(i Info) time.Time {
 	stamp := strings.TrimSuffix(strings.TrimPrefix(i.Name, snapshotPrefix), ".db")
 	if t, err := time.ParseInLocation(snapshotLayout, stamp, time.Local); err == nil {
@@ -98,10 +93,7 @@ func snapshotTime(i Info) time.Time {
 	return i.CreatedAt
 }
 
-// SnapshotDue reports whether the newest snapshot in dir is older than
-// interval, or there is none. Scheduling by the newest snapshot rather than by
-// a timer started at boot means a server that never runs for a whole interval
-// at a time (a desktop app, a phone) still gets its backups.
+// SnapshotDue reports whether the newest snapshot in dir is older than interval.
 func SnapshotDue(dir string, interval time.Duration, now time.Time) (bool, error) {
 	all, err := List(dir)
 	if err != nil {
@@ -119,9 +111,7 @@ func SnapshotDue(dir string, interval time.Duration, now time.Time) (bool, error
 	return newest.IsZero() || now.Sub(newest) >= interval, nil
 }
 
-// PruneSnapshots keeps the newest keep snapshots and deletes older ones. It
-// only ever deletes tsunagu-*.db; a restore's undo copy (pre-restore-*.db)
-// and anything else in the folder are left alone.
+// PruneSnapshots keeps the newest keep snapshots; it never deletes pre-restore-*.db.
 func PruneSnapshots(dir string, keep int) error {
 	if keep <= 0 {
 		return nil
@@ -148,8 +138,6 @@ func PruneSnapshots(dir string, keep int) error {
 	return nil
 }
 
-// RunScheduled takes a snapshot whenever the newest one is older than
-// interval, checking at once and then every check, until ctx ends.
 func RunScheduled(ctx context.Context, db *sql.DB, dir string, interval, check time.Duration, keep int) {
 	t := time.NewTicker(check)
 	defer t.Stop()

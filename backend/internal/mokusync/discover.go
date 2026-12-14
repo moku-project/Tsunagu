@@ -61,8 +61,6 @@ func (e *Engine) Nearby(ctx context.Context) ([]NearbyDevice, error) {
 	return out, rows.Err()
 }
 
-// rediscover moves dialed peers to the address they now advertise, for when DHCP gave them a new one. A peer
-// advertising several addresses moves to the first that answers as that peer.
 func (e *Engine) rediscover(ctx context.Context) (int, error) {
 	if e.discover == nil {
 		return 0, nil
@@ -105,8 +103,6 @@ func replaceable(address string) bool {
 	return net.ParseIP(host) != nil || strings.HasSuffix(strings.ToLower(host), ".local")
 }
 
-// Addresses lists where other devices can reach this instance's sync port, the likeliest first: the address the
-// default route uses, then other LAN ones, then VPN and overlay ones like Tailscale, then virtual adapters.
 func (e *Engine) Addresses() []string {
 	port := e.syncPort.Load()
 	if port == 0 {

@@ -9,10 +9,6 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// A title's names are kept in media_titles: one per source (what that source calls the entry) and the
-// names its metadata match lists. A source's name goes with the source when it is split off or removed;
-// metadata names go with the metadata link.
-
 // Name origins.
 const (
 	OriginSource   = "source"
@@ -67,8 +63,6 @@ func addName(ctx context.Context, q *sqlcgen.Queries, mediaID int64, name string
 	return nil
 }
 
-// BackfillNames records the name of every source that has none recorded: all of them, the first time a
-// server with names starts on an existing library. It does nothing once they are all recorded.
 func BackfillNames(ctx context.Context, conn *sql.DB) (int, error) {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {

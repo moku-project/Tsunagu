@@ -14,14 +14,6 @@ import (
 	tdb "tsunagu/backend/internal/db"
 )
 
-// Restoring a snapshot replaces this server's database with another Tsunagu's, such as moving a PC's library
-// to a phone. The library comes over whole; what belongs to the device stays: its settings (paths, password,
-// WebUI), its extensions and repositories, and a fresh sync identity. Downloads and cached files are left
-// behind, since their files are on the other device.
-//
-// A database can't be swapped under the open connection, so a restore is staged next to the database and
-// applied the next time the server starts, before it opens it.
-
 var (
 	ErrNotTsunagu = errors.New("this isn't a Tsunagu database")
 	ErrNewer      = errors.New("this database comes from a newer Tsunagu; update this server first")
@@ -108,8 +100,6 @@ func StageSnapshot(ctx context.Context, dbPath, dir, name string) error {
 	return Stage(ctx, dbPath, f)
 }
 
-// ApplyPending swaps in a staged restore, if there is one, before the server opens dbPath. The database it
-// replaces is kept in dir as pre-restore-<time>.db. It reports whether a restore was applied.
 func ApplyPending(ctx context.Context, dbPath, dir string) (bool, error) {
 	pending := PendingPath(dbPath)
 	if _, err := os.Stat(pending); err != nil {
@@ -167,8 +157,6 @@ func ApplyPending(ctx context.Context, dbPath, dir string) (bool, error) {
 	return true, nil
 }
 
-// adopt rewrites the restored database for this device. With current, the device's own settings, extensions
-// and repositories come from the database at dbPath.
 func adopt(ctx context.Context, conn *sql.DB, dbPath string, current bool) error {
 	c, err := conn.Conn(ctx) // ATTACH and TEMP tables belong to one connection
 	if err != nil {
@@ -230,8 +218,6 @@ func adopt(ctx context.Context, conn *sql.DB, dbPath string, current bool) error
 		exec(`DELETE FROM repositories`)
 		copyTable("repositories")
 		copyTable("extensions")
-		// A title whose extension this device lacks keeps it, listed but not installed, with the repository it
-		// came from. Its sync key stays the same and the app can offer to install it.
 		exec(`INSERT INTO repositories (index_url, name, content_type, added_at, last_synced_at)
 			SELECT index_url, name, content_type, added_at, last_synced_at FROM restore_repos s
 			WHERE NOT EXISTS (SELECT 1 FROM repositories r WHERE r.index_url = s.index_url)
@@ -267,9 +253,7 @@ func adopt(ctx context.Context, conn *sql.DB, dbPath string, current bool) error
 	exec(`UPDATE novel_chapter_content SET local_path = NULL`)
 	exec(`UPDATE anime_episode_streams SET local_path = NULL`)
 
-	// Sync last, since the writes above queue sync changes. Clearing it gives this device a fresh identity on
-	// the next start, which records the restored library as its own; keeping the other device's would make it
-	// impersonate that device. Its name stays, and it pairs again with other devices.
+	// Sync last, since the writes above queue sync changes.
 	if err == nil {
 		var tables []string
 		rows, qerr := tx.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'sync\_%' ESCAPE '\'`)

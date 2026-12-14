@@ -10,16 +10,11 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// A title can be read from several sources. Which ones, and in what order, is shared so a source added,
-// switched to or removed on one device is on every device.
 const (
 	KindTitleSource = "title_source" // set keyed by title key, elements are source keys
 	KindTitleOrder  = "title_order"  // key: title key; field "order", a JSON list of source keys, active first
 )
 
-// resolveMedia finds the local title a title key names: the title created under that key, a title it
-// was merged into, the title that has the key's source, or the title that has any source the key's
-// title is known to have.
 func resolveMedia(ctx context.Context, q querier, key string) (int64, bool, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `SELECT id FROM media WHERE sync_key = ?1
@@ -75,9 +70,6 @@ func resolveChapter(ctx context.Context, q querier, key string) (chapterID, medi
 	return chapterID, mediaID, err == nil, err
 }
 
-// titleSourceKeys lists the sources other devices say a title key has, active first. The shared order
-// names every source, including the one the key itself names; sources added since the order was last
-// shared follow it, and ones removed since are left out.
 func titleSourceKeys(ctx context.Context, q querier, key string) ([]string, error) {
 	var order []string
 	if v, _, ok, err := register(ctx, q, KindTitleOrder, key, "order"); err != nil {
@@ -136,8 +128,6 @@ func setElements(ctx context.Context, q querier, kind, key string) ([]string, er
 	return out, rows.Err()
 }
 
-// projectTitleSource attaches or detaches one source of a title as another device has it. Attaching a
-// source that is a separate title here merges that title in, as on the device it came from.
 func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	p, ok := splitKey(t.field, 2)
 	if !ok {
@@ -175,9 +165,7 @@ func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error)
 	return true, nil
 }
 
-// splitIfMovedOut splits a source off the title it is on here when another device split it off: it
-// arrived at the title its split key names (titles.SplitKey) and left the title it is on here. Removing it
-// instead would delete its chapters and their progress on this device. Reports whether it split.
+// Splitting rather than removing keeps the source's chapters and progress.
 func splitIfMovedOut(ctx context.Context, tx *sql.Tx, pkg, ext string) (bool, error) {
 	var sourceID int64
 	var ownerKey sql.NullString

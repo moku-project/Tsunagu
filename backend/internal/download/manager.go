@@ -192,8 +192,6 @@ func (m *Manager) processOne() {
 	if jobCtx.Err() != nil {
 		m.discardPartial(job.ChapterID)
 		if m.baseCtx.Err() != nil || requeue() {
-			// Shutting down: the next start requeues it. Interrupted by a
-			// downloads move: the move requeues it when done.
 			log.Printf("download: job %d (chapter %d) interrupted by shutdown; will resume on next start", job.ID, job.ChapterID)
 			return
 		}
@@ -226,9 +224,7 @@ func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
 		return fmt.Errorf("resolving chapter context: %w", titles.ErrNoSource)
 	}
 	dctx := candidates[0]
-	// A chapter with files on record is never downloaded over: the new copy
-	// would replace a good one. Enqueue refuses these too; this catches a
-	// retried job whose chapter was downloaded some other way meanwhile.
+	// Never download over a chapter with files on record.
 	if has, err := m.hasLocalContent(ctx, chapterID, dctx.ContentType); err != nil {
 		return err
 	} else if has {
@@ -694,8 +690,7 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 		"-fflags", "+genpts+igndts+discardcorrupt",
 		"-err_detect", "ignore_err",
 	)
-	// Without it a stalled connection blocks ffmpeg forever; -reconnect only
-	// helps once a read has failed. Microseconds.
+	// Microseconds; without it a stalled connection blocks ffmpeg forever.
 	inputArgs = append(inputArgs, "-rw_timeout", strconv.FormatInt(int64(outbound.IdleRead/time.Microsecond), 10))
 	inputArgs = append(inputArgs, "-i", streamURL)
 
@@ -1188,9 +1183,7 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 	return nil
 }
 
-// discardPartial removes what a failed or cancelled job left behind: only its
-// staging folder and unfinished archive. The chapter's final folder and its
-// rows are never touched, so a copy that was already there survives.
+// discardPartial removes only the job's staging folder and unfinished archive.
 func (m *Manager) discardPartial(chapterID int64) {
 	dctx, err := m.serving().Current(context.Background(), chapterID)
 	if err != nil {
@@ -1225,9 +1218,6 @@ func newStage(chapterDir string) (string, error) {
 	return stage, nil
 }
 
-// commitStage moves a complete download into place. Whatever was at
-// chapterDir has no rows (enqueue refuses chapters that do), so it is a
-// leftover and is replaced.
 func commitStage(stage, chapterDir string) error {
 	if err := os.RemoveAll(chapterDir); err != nil {
 		return fmt.Errorf("replacing %s: %w", chapterDir, err)
