@@ -222,6 +222,9 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 		return
 	}
 
+	if r.URL.Query().Has("fresh") {
+		mangaImages.drop(mangaImageKey(dctx.ExtensionPackageName, urls[pageNumber-1]))
+	}
 	data, ct, err := fetchMangaImage(ctx, client, dctx.ExtensionPackageName, urls[pageNumber-1])
 	if err != nil {
 		http.Error(w, "fetching image failed", http.StatusBadGateway)
