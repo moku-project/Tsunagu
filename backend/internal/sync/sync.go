@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/chapternum"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -33,7 +35,8 @@ type Syncer struct {
 	mediaDir string
 
 	installMu sync.Mutex
-	locks     map[string]*sync.Mutex
+	locks     map[string]*sync.Mutex // one per extension package
+	fetches   singleflight.Group
 
 	updateMu   sync.Mutex
 	updateProg LibraryUpdateProgress
@@ -1066,18 +1069,7 @@ func (s *Syncer) EnsureHydrated(ctx context.Context, sc *sandbox.SupervisedClien
 		return m, nil
 	}
 
-	lk := s.lockFor(fmt.Sprintf("hydrate:%d", id))
-	if lk.TryLock() {
-		done := make(chan struct{})
-		go func() {
-			defer lk.Unlock()
-			defer close(done)
-			s.hydrateNow(context.Background(), sc, id)
-		}()
-		waitFor(done, hydrateWait)
-	} else {
-		waitForLock(lk, hydrateWait)
-	}
+	s.runShared(fmt.Sprintf("hydrate:%d", id), func() { s.hydrateNow(context.Background(), sc, id) })
 
 	if fresh, err := s.q.GetMedia(ctx, id); err == nil {
 		return fresh, nil
@@ -1085,22 +1077,16 @@ func (s *Syncer) EnsureHydrated(ctx context.Context, sc *sandbox.SupervisedClien
 	return m, nil
 }
 
-func waitFor(done <-chan struct{}, timeout time.Duration) {
+// runShared runs fn once for all concurrent callers of key, waiting at most hydrateWait while it finishes in the background.
+func (s *Syncer) runShared(key string, fn func()) {
+	done := s.fetches.DoChan(key, func() (any, error) {
+		fn()
+		return nil, nil
+	})
 	select {
 	case <-done:
-	case <-time.After(timeout):
+	case <-time.After(hydrateWait):
 	}
-}
-
-// waitForLock waits for lk to become available without taking it.
-func waitForLock(lk *sync.Mutex, timeout time.Duration) {
-	done := make(chan struct{})
-	go func() {
-		lk.Lock()
-		lk.Unlock()
-		close(done)
-	}()
-	waitFor(done, timeout)
 }
 
 func (s *Syncer) hydrateNow(ctx context.Context, sc *sandbox.SupervisedClient, id int64) {
@@ -1137,18 +1123,7 @@ func (s *Syncer) EnsureChapters(ctx context.Context, sc *sandbox.SupervisedClien
 		return s.q.ListChaptersByMedia(ctx, id)
 	}
 
-	lk := s.lockFor(fmt.Sprintf("chapters:%d", id))
-	if lk.TryLock() {
-		done := make(chan struct{})
-		go func() {
-			defer lk.Unlock()
-			defer close(done)
-			s.syncChaptersNow(context.Background(), sc, id)
-		}()
-		waitFor(done, hydrateWait)
-	} else {
-		waitForLock(lk, hydrateWait)
-	}
+	s.runShared(fmt.Sprintf("chapters:%d", id), func() { s.syncChaptersNow(context.Background(), sc, id) })
 	return s.q.ListChaptersByMedia(ctx, id)
 }
 

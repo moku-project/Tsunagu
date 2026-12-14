@@ -128,6 +128,7 @@ const (
 func SweepCaches() {
 	mangaImages.sweep()
 	streamSegments.sweep()
+	sweepWarmed()
 }
 
 func SetCacheLimits(mangaImageBytes, streamBytes int64) {
