@@ -1182,6 +1182,8 @@ func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (
 	if err != nil {
 		return nil, err
 	}
+	// Imported titles arrive unranked, and an unranked title passes every content filter.
+	go func() { _ = r.Cf.RecomputeAll(context.Background()) }()
 	return &model.BackupImportResult{
 		MangaImported:      int32(res.MangaImported),
 		MangaSkipped:       int32(res.MangaSkipped),
@@ -2095,18 +2097,11 @@ func (r *queryResolver) DownloadStatus(ctx context.Context, mediaID string, chap
 }
 
 func (r *queryResolver) DownloadQueue(ctx context.Context, doneLimit *int32) ([]*model.Download, error) {
-	var rows []sqlcgen.ListAllDownloadsRow
-	var err error
-	if doneLimit == nil {
-		rows, err = r.Q.ListAllDownloads(ctx)
-	} else {
-		var recent []sqlcgen.ListDownloadsWithRecentDoneRow
-		recent, err = r.Q.ListDownloadsWithRecentDone(ctx, int64(*doneLimit))
-		rows = make([]sqlcgen.ListAllDownloadsRow, len(recent))
-		for i, d := range recent {
-			rows[i] = sqlcgen.ListAllDownloadsRow(d)
-		}
+	limit := int64(-1)
+	if doneLimit != nil {
+		limit = int64(*doneLimit)
 	}
+	rows, err := r.Q.ListDownloadsWithRecentDone(ctx, limit)
 	if err != nil {
 		return nil, err
 	}

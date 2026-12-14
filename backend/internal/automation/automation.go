@@ -65,25 +65,24 @@ func New(q *sqlcgen.Queries, dm *download.Manager, sy *syncpkg.Syncer, sc *sandb
 	return m
 }
 
-func (m *Manager) Start(ctx context.Context) {
-	go func() {
-		// Give the sandbox and extension reload a moment after server start.
+// Run ticks until ctx ends; the caller runs it in its own goroutine.
+func (m *Manager) Run(ctx context.Context) {
+	// Give the sandbox and extension reload a moment after server start.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(2 * time.Minute):
+	}
+	t := time.NewTicker(tickEvery)
+	defer t.Stop()
+	for {
+		m.tick(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(2 * time.Minute):
+		case <-t.C:
 		}
-		t := time.NewTicker(tickEvery)
-		defer t.Stop()
-		for {
-			m.tick(ctx)
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-			}
-		}
-	}()
+	}
 }
 
 func (m *Manager) tick(ctx context.Context) {

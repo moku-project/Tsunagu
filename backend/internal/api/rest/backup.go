@@ -24,6 +24,8 @@ type BackupImportHandler struct {
 	Q   *sqlcgen.Queries
 	DB  *sql.DB
 	Cfg *config.Store
+	// Rerank runs after an import; imported titles arrive unranked, and an unranked title passes every content filter.
+	Rerank func()
 }
 
 func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +84,9 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		os.Remove(dest)
 		http.Error(w, fmt.Sprintf("import failed: %v", err), http.StatusInternalServerError)
 		return
+	}
+	if h.Rerank != nil {
+		h.Rerank()
 	}
 
 	w.Header().Set("Content-Type", "application/json")
