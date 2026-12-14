@@ -318,6 +318,27 @@ func (m *Manager) SyncMediaProgress(ctx context.Context, mediaID int64) {
 	}
 }
 
+const keyLastPoll = "tracker_last_poll"
+
+// RunPolls reconciles every tracked title each interval, counting from the last poll so restarts don't poll again.
+func (m *Manager) RunPolls(ctx context.Context, every time.Duration) {
+	for {
+		var last time.Time
+		if v, err := m.q.GetSetting(ctx, keyLastPoll); err == nil {
+			last, _ = time.Parse(time.RFC3339, v)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Until(last.Add(every))):
+		}
+		m.PollAll(ctx)
+		if ctx.Err() == nil {
+			_ = m.q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: keyLastPoll, Value: time.Now().Format(time.RFC3339)})
+		}
+	}
+}
+
 func (m *Manager) PollAll(ctx context.Context) {
 	ids, err := m.q.ListMediaIDsWithTrackerLinks(ctx)
 	if err != nil {

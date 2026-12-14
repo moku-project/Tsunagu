@@ -811,7 +811,7 @@ func (r *mutationResolver) UpdateReadingProgress(ctx context.Context, mediaID st
 	if completed != nil {
 		comp = *completed
 	}
-	prog, err := r.Sy.RecordProgress(ctx, mID, chID, progress, comp, positionSeconds, durationSeconds)
+	prog, finished, err := r.Sy.RecordProgress(ctx, mID, chID, progress, comp, positionSeconds, durationSeconds)
 	if err != nil {
 		return nil, err
 	}
@@ -821,7 +821,7 @@ func (r *mutationResolver) UpdateReadingProgress(ctx context.Context, mediaID st
 			return nil, err
 		}
 	}
-	if comp {
+	if finished {
 		r.afterChaptersMarked(mID, []int64{chID}, true)
 		go r.Tk.SyncMediaProgress(context.Background(), mID)
 	}
@@ -837,12 +837,14 @@ func (r *mutationResolver) MarkChapterRead(ctx context.Context, mediaID string, 
 	if err != nil {
 		return nil, err
 	}
-	prog, err := r.Sy.MarkChapterRead(ctx, mID, chID)
+	prog, finished, err := r.Sy.MarkChapterRead(ctx, mID, chID)
 	if err != nil {
 		return nil, err
 	}
-	r.afterChaptersMarked(mID, []int64{chID}, true)
-	go r.Tk.SyncMediaProgress(context.Background(), mID)
+	if finished {
+		r.afterChaptersMarked(mID, []int64{chID}, true)
+		go r.Tk.SyncMediaProgress(context.Background(), mID)
+	}
 	return toReadingProgress(prog), nil
 }
 

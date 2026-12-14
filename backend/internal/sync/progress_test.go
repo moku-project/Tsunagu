@@ -26,11 +26,14 @@ func TestRecordProgressKeepsCompleted(t *testing.T) {
 	s := New(conn, q, dir, dir)
 	ctx := context.Background()
 
-	if _, err := s.MarkChapterRead(ctx, 1, 1); err != nil {
-		t.Fatal(err)
+	if _, finished, err := s.MarkChapterRead(ctx, 1, 1); err != nil || !finished {
+		t.Fatalf("first mark: finished=%v err=%v, want finished", finished, err)
+	}
+	if _, finished, err := s.MarkChapterRead(ctx, 1, 1); err != nil || finished {
+		t.Fatalf("second mark: finished=%v err=%v, want it to count once", finished, err)
 	}
 	// Re-reading or re-watching reports a partial position without completed.
-	rp, err := s.RecordProgress(ctx, 1, 1, 0.2, false, nil, nil)
+	rp, _, err := s.RecordProgress(ctx, 1, 1, 0.2, false, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
