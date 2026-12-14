@@ -673,15 +673,30 @@ func leadingDigits(s string) (int64, string) {
 	return v, s[i:]
 }
 
-// titleStamp sums up a title folder's chapter files by name, size and modification time; "" when one can't be read.
+// titleStamp sums up a title's chapter files and chapter folders' files by name, size and mtime; "" if one can't be read.
 func titleStamp(dir string, names []string) string {
 	h := fnv.New64a()
 	for _, n := range names {
-		fi, err := os.Stat(filepath.Join(dir, n))
+		path := filepath.Join(dir, n)
+		fi, err := os.Stat(path)
 		if err != nil {
 			return ""
 		}
 		fmt.Fprintf(h, "%s|%d|%d\n", n, fi.Size(), fi.ModTime().UnixNano())
+		if !fi.IsDir() {
+			continue
+		}
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return ""
+		}
+		for _, e := range entries {
+			info, err := e.Info()
+			if err != nil {
+				return ""
+			}
+			fmt.Fprintf(h, " %s|%d|%d\n", e.Name(), info.Size(), info.ModTime().UnixNano())
+		}
 	}
 	return strconv.FormatUint(h.Sum64(), 16)
 }
