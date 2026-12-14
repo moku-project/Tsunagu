@@ -32,9 +32,12 @@ object NovelJsBridge {
     }
 
     const val REQUIRE_GLUE = """
+        // Plugins bundle their own copy of these and fall back to it when require returns nothing.
+        var __optionalModules = { "@libs/pluginError": true };
         function __require(name) {
             var mod = __hostRequire(name);
             if (mod === null || mod === undefined) {
+                if (__optionalModules[name]) return undefined;
                 throw new Error("novel plugin requires unsupported module: " + name);
             }
             return name === "@libs/aes" ? __wrapAes(mod) : mod;
