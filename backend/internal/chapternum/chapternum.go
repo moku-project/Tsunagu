@@ -28,11 +28,7 @@ func FromTitle(title string) float64 {
 	return 0
 }
 
-// Round constrains a chapter/episode number to 2 decimal places. Extension
-// data crosses a Kotlin Float -> Double widening on its way in (see the
-// sandbox's gRPC layer), which turns clean values like 19.1 into noise like
-// 19.100000381469727; this is the single point every number passes through
-// before being persisted, so rounding here fixes it everywhere downstream.
+// Undoes Kotlin Float->Double noise (19.1 -> 19.100000381...) before persisting.
 func Round(num float64) float64 {
 	return math.Round(num*100) / 100
 }

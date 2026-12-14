@@ -112,8 +112,7 @@ class ExtensionRegistry(
         val target = targetFile(extensionId, ext)
         val upToDate = target.exists() &&
             (target.canonicalFile == sourceFile.canonicalFile || target.length() == sourceFile.length())
-        // The backend re-installs every extension on startup; closing a loader that is
-        // serving a request breaks it mid-call, so keep the one already loaded.
+        // Closing a loader mid-request breaks the call, so keep an up-to-date one.
         if (upToDate) get(extensionId)?.let { return it }
         evict(extensionId)
         if (!upToDate) {
@@ -129,8 +128,7 @@ class ExtensionRegistry(
         pendingFiles.remove(extensionId)
     }
 
-    // Windows refuses to replace or delete a jar while any handle to it is open, and
-    // handles from a just-closed classloader can take a moment to be released.
+    // Windows keeps jars locked briefly after their classloader closes.
     private fun retryWhileLocked(target: File, write: () -> Unit) {
         var lastErr: Throwable? = null
         repeat(8) { attempt ->

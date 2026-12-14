@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// staleAfter drops a device that hasn't been heard from out of the deletion-record check, so a lost phone can't
-// keep every deletion forever. If it does come back, titles removed while it was away can reappear.
+// Ignores silent devices; if one returns, titles deleted meanwhile can reappear.
 var staleAfter = 60 * 24 * time.Hour
 
 // mergeSeen records what node just said it holds, and what it relayed about other devices.
@@ -88,8 +87,6 @@ func (e *Engine) seenMatrix(ctx context.Context, q querier) (map[string]Seen, er
 	return out, rows.Err()
 }
 
-// Compact drops deletion records every device has already applied. Each one only exists to cancel an add that
-// some device might still send; once all have the deletion, no device holds that add any more.
 func (e *Engine) Compact(ctx context.Context) (int, error) {
 	dropped := 0
 	err := e.write(ctx, func(tx *sql.Tx) error {

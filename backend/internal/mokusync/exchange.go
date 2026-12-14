@@ -12,8 +12,6 @@ import (
 // batchLimit caps the ops in one exchange; a bigger backlog continues in further rounds.
 var batchLimit = 5000
 
-// ExchangeRequest carries the caller's version vector and the ops it believes the receiver lacks.
-// Base is the receiver's version vector those ops were chosen against.
 type ExchangeRequest struct {
 	Node     string        `json:"node"`
 	Name     string        `json:"name"`

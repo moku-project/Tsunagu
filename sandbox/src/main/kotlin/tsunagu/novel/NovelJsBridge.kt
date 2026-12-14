@@ -23,7 +23,6 @@ import org.jsoup.nodes.TextNode
 
 object NovelJsBridge {
 
-    /** The client every source uses, so plugins share cookies, Cloudflare handling and solved User-Agents. */
     internal val client: OkHttpClient by lazy {
         org.koin.core.context.GlobalContext.getOrNull()?.get<eu.kanade.tachiyomi.network.NetworkHelper>()?.client
             ?: OkHttpClient.Builder()
@@ -59,8 +58,6 @@ object NovelJsBridge {
         }
     """
 
-    // Web globals plugins expect from React Native that GraalJS lacks. Calls run synchronously,
-    // so timers sleep on the host and fire as a microtask.
     const val WEB_GLUE = """
         (function (g) {
             function enc(s) { return encodeURIComponent(s).replace(/%20/g, '+'); }
@@ -262,8 +259,7 @@ object NovelJsBridge {
             TextDecoder.prototype.encoding = 'utf-8';
             TextDecoder.prototype.decode = function (b) { return utf8Decode(b); };
 
-            // Timers queue up and are drained by the host (NovelPlugin.callMethod) only
-            // while a call is still pending, so sleeps and timeout races both behave.
+            // The host drains timers only while a call is still pending.
             var timers = [], timerId = 0;
             g.setTimeout = function (fn, ms) {
                 var id = ++timerId;
@@ -316,7 +312,6 @@ object NovelJsBridge {
         })(globalThis);
     """
 
-    /** Backs setTimeout's delay; capped so a plugin can't stall a gRPC call indefinitely. */
     val hostSleep: ProxyExecutable = ProxyExecutable { args ->
         val ms = args.getOrNull(0)?.takeIf { it.isNumber }?.asDouble()?.toLong() ?: 0L
         if (ms > 0) Thread.sleep(ms.coerceAtMost(10_000))

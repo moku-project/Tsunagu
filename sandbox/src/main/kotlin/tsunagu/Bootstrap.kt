@@ -14,7 +14,6 @@ import tsunagu.novel.PluginStorage
 import tsunagu.registry.ExtensionRegistry
 import tsunagu.source.GetSource
 
-/** Setup shared by the standalone sandbox ([main]) and the in-app one ([Embedded]). */
 internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Boolean): ExtensionRegistry {
     // Cached JarFile handles keep extension jars locked on Windows after unload, breaking updates.
     URLConnection.setDefaultUseCaches("jar", false)
@@ -29,7 +28,7 @@ internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Bool
     return registry
 }
 
-/** What extensions look up through Koin; anything missing here fails an extension as it loads. */
+// Extensions resolve these through Koin; a missing binding fails them at load.
 @OptIn(ExperimentalSerializationApi::class)
 internal fun extensionModule(storageDir: File) = module {
     // explicitNulls = false lets absent nullable keys decode; some extensions rely on it.

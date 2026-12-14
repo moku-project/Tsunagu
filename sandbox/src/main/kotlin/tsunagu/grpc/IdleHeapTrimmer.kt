@@ -14,7 +14,6 @@ class IdleHeapTrimmer(
 ) {
     private var trimmedAfter = 0L
 
-    /** Collects once if calls have finished since the last trim and none has run for [idleNanos]. */
     fun check(): Boolean {
         val last = watchdog.lastFinishedAt
         if (last == 0L || last == trimmedAfter || watchdog.activeCount() > 0) return false

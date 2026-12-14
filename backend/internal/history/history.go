@@ -87,8 +87,6 @@ func clean(ctx context.Context, q interface {
 	return s, nil
 }
 
-// Import takes in history an app kept on its own. Sessions for titles this server lacks are skipped. When the
-// app also sends its per-day totals, those carry the stats and the imported sessions only fill the history list.
 func Import(ctx context.Context, db *sql.DB, source string, sessions []Session, days []Day) (imported, skipped int, err error) {
 	if source == "" {
 		return 0, 0, errors.New("import needs a source")

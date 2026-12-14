@@ -37,7 +37,6 @@ import com.google.protobuf.UnsafeByteOperations
 import java.io.File
 import java.util.concurrent.Semaphore
 
-/** Images fetched at once; more wait their turn. Covers and pages are a few MB at most, so this bounds them. */
 private const val MAX_IMAGE_FETCHES = 8
 
 private val RUNTIME_PACKAGES = listOf("java.", "javax.", "jdk.", "sun.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "io.grpc.", "com.google.", "android.", "org.jsoup.")
@@ -94,8 +93,6 @@ class ExtensionServiceImpl(
         responseObserver: StreamObserver<Sandbox.ExtensionList>,
     ) {
         try {
-            // File copies (and their Windows AV-scan/lock overhead) dominate this call, so
-            // load extensions concurrently instead of one at a time.
             val dispatcher = Dispatchers.IO.limitedParallelism(8)
             val results = runBlocking {
                 request.extensionsList.map { toLoad ->
@@ -887,7 +884,6 @@ class ExtensionServiceImpl(
             Sandbox.SubtitleTrack.newBuilder().setUrl(it.url).setLang(it.lang).build()
         }
 
-    /** Headers to fetch [video] as the source would: its own, plus its cookies and solved User-Agent, which many hosts require. */
     private fun headerMap(video: Video, source: AnimeHttpSource): Map<String, String> {
         val headers = (video.headers?.let { h -> h.names().associateWith { h[it] ?: "" } } ?: emptyMap()).toMutableMap()
         val url = video.videoUrl.toHttpUrlOrNull() ?: return headers

@@ -1,7 +1,3 @@
-// Package automation applies the library's download/update rules on the
-// server: delete-after-read, download-ahead, max-kept chapters, auto-download
-// of new chapters, and scheduled/app-open library updates. Clients only edit
-// the rules; nothing here depends on a client being open.
 package automation
 
 import (
@@ -58,8 +54,7 @@ type Manager struct {
 	// startUpdate syncs the given series in the background; swapped out in tests.
 	startUpdate func(ids []int64) bool
 
-	// Serializes rule application so concurrent read marks for one series
-	// don't both enqueue or delete the same chapters.
+	// Serializes rules so concurrent read marks don't enqueue/delete the same chapters.
 	mu sync.Mutex
 }
 
@@ -70,8 +65,6 @@ func New(q *sqlcgen.Queries, dm *download.Manager, sy *syncpkg.Syncer, sc *sandb
 	return m
 }
 
-// Start runs the scheduler: due delete-after-read jobs and interval-based
-// library updates. It returns immediately.
 func (m *Manager) Start(ctx context.Context) {
 	go func() {
 		// Give the sandbox and extension reload a moment after server start.
@@ -100,8 +93,6 @@ func (m *Manager) tick(ctx context.Context) {
 	}
 }
 
-// RulesFor resolves a series' effective rules from the global settings and its
-// overrides (nil when it has none).
 func RulesFor(s sqlcgen.AutomationSetting, ov *sqlcgen.MediaAutomation) Rules {
 	r := Rules{
 		AutoDownload:     s.AutoDownload != 0,
@@ -159,8 +150,6 @@ func (m *Manager) Effective(ctx context.Context, mediaID int64) (Rules, error) {
 	return RulesFor(s, &ov), nil
 }
 
-// ChaptersRead applies on-read rules after chapters were marked read. Safe to
-// call from a goroutine; failures are logged.
 func (m *Manager) ChaptersRead(ctx context.Context, mediaID int64, chapterIDs []int64) {
 	if len(chapterIDs) == 0 {
 		return
@@ -270,8 +259,6 @@ func (m *Manager) ChaptersRead(ctx context.Context, mediaID int64, chapterIDs []
 	m.enqueue(ctx, toQueue)
 }
 
-// ChaptersUnread cancels pending delete-after-read jobs for chapters that were
-// marked unread again.
 func (m *Manager) ChaptersUnread(ctx context.Context, chapterIDs []int64) {
 	if len(chapterIDs) == 0 {
 		return
@@ -379,9 +366,6 @@ func intervalDuration(interval string) time.Duration {
 	return 0
 }
 
-// StartLibraryUpdate starts a library update for the given trigger, applying
-// pause/interval rules. It returns false when nothing was started (already
-// running, disabled, on cooldown, or nothing due).
 func (m *Manager) StartLibraryUpdate(ctx context.Context, folderID *int64, trigger Trigger) (bool, error) {
 	if m.sy.LibraryUpdateStatus().Running {
 		return false, nil

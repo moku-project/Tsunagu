@@ -444,8 +444,6 @@ func (m *Manager) downloadMangaCBZ(ctx context.Context, jobID int64, client *san
 
 		entryName := fmt.Sprintf("%03d%s", i+1, extFromContentType(img.GetContentType()))
 		entries[i] = entryName
-		// Images are already compressed formats, so deflating them again just
-		// burns CPU for no space savings; store them uncompressed instead.
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: entryName, Method: zip.Store})
 		if err == nil {
 			_, err = w.Write(img.GetData())
@@ -1066,8 +1064,6 @@ func (m *Manager) Reorder(ctx context.Context, chapterID int64, newPosition int6
 	return nil
 }
 
-// DeleteChapters cancels any in-flight download for each chapter, removes its
-// files and drops its download rows.
 func (m *Manager) DeleteChapters(ctx context.Context, chapterIDs []int64) error {
 	if len(chapterIDs) == 0 {
 		return nil

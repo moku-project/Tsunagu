@@ -41,8 +41,6 @@ type Syncer struct {
 	enricher  Enricher
 	recompute Recomputer
 
-	// onChecked runs after a library update syncs one series, with the IDs of
-	// chapters that were new; onFinished runs once the whole update is done.
 	onChecked  func(ctx context.Context, mediaID int64, newChapterIDs []int64)
 	onFinished func(ctx context.Context)
 
@@ -94,8 +92,6 @@ func (s *Syncer) LibraryUpdateStatus() LibraryUpdateProgress {
 	return p
 }
 
-// LibraryUpdateTargets lists the series a library update covers: a folder's
-// members, or every series in an update-enabled folder or no folder at all.
 func (s *Syncer) LibraryUpdateTargets(ctx context.Context, folderID *int64) ([]int64, error) {
 	if folderID == nil {
 		return s.q.ListUpdateTargetMediaIDs(ctx)
@@ -111,8 +107,6 @@ func (s *Syncer) LibraryUpdateTargets(ctx context.Context, folderID *int64) ([]i
 	return ids, nil
 }
 
-// StartLibraryUpdate syncs chapters for the given series in the background.
-// It returns false without starting if an update is already running.
 func (s *Syncer) StartLibraryUpdate(sc *sandbox.SupervisedClient, ids []int64) bool {
 	s.updateMu.Lock()
 	if s.updateProg.Running {
@@ -194,8 +188,6 @@ func (s *Syncer) runLibraryUpdate(sc *sandbox.SupervisedClient, ids []int64) {
 	}
 }
 
-// newChapterIDs returns chapters not known before. A first sync returns none (that's a backlog, not releases),
-// and neither does a chapter that only replaced a known one under a new ID.
 func newChapterIDs(before, after []sqlcgen.Chapter) []int64 {
 	if len(before) == 0 {
 		return nil
@@ -601,8 +593,6 @@ func (s *Syncer) ExtensionLanguages(ctx context.Context, q ExtensionQuery) ([]st
 }
 
 func extensionDownloadTarget(ext sqlcgen.Extension, preferAPK bool) (url string, fileExt string, err error) {
-	// LNReader plugins keep their .js source in jar_url; Tsundoku-format novel
-	// extensions are ordinary jars and fall through.
 	if ext.ContentType == "novel" && strings.HasSuffix(ext.JarUrl.String, ".js") {
 		return ext.JarUrl.String, "js", nil
 	}
@@ -1036,8 +1026,6 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 	return entry, nil
 }
 
-// Only library titles are matched; browsing would otherwise fire a metadata search per result.
-// enrichTimeout bounds one background metadata match.
 const enrichTimeout = 15 * time.Second
 
 func (s *Syncer) maybeEnrich(ctx context.Context, mediaID int64) {

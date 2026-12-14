@@ -40,8 +40,7 @@ type advert struct {
 	port                       uint16
 }
 
-// newAdvert ends the instance label with part of the node ID: DNS-SD keys records by that label, so two
-// devices given the same name would otherwise overwrite each other and one would vanish from the list.
+// Node ID suffix stops same-named devices overwriting each other in DNS-SD.
 func newAdvert(node, name string, port int) advert {
 	label := strings.TrimSpace(strings.ReplaceAll(name, ".", " "))
 	if label == "" {
@@ -70,8 +69,6 @@ const (
 
 func sameName(a, b string) bool { return strings.EqualFold(a, b) }
 
-// answer builds the reply to a query, or nil when it asks nothing about this instance. A legacy query
-// comes from a port other than 5353 and wants a plain unicast DNS reply.
 func (ad advert) answer(query []byte, ips [][4]byte, legacy bool) []byte {
 	var p dnsmessage.Parser
 	h, err := p.Start(query)

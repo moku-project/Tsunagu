@@ -8,8 +8,7 @@ import (
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
 
-// Android's x86_64 seccomp filter kills the process on the legacy syscalls
-// modernc's translated libc makes, so Android links SQLite through cgo.
+// Android's seccomp kills modernc's legacy syscalls, so Android uses cgo SQLite.
 const driverName = "sqlite3_tsunagu"
 
 // Take the write lock at BEGIN; upgrading a read transaction fails with SQLITE_BUSY without waiting.

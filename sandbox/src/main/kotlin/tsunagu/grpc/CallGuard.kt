@@ -43,9 +43,7 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
     }
 
     class Watchdog(
-        /** How long an abandoned call may keep burning CPU before it counts as a runaway. */
         private val graceNanos: Long = TimeUnit.SECONDS.toNanos(30),
-        /** How long a runaway may go on before [onRunaway] runs. */
         private val limitNanos: Long = TimeUnit.MINUTES.toNanos(2),
         private val onRunaway: ((Runaway) -> Unit)? = null,
         private val nanoTime: () -> Long = System::nanoTime,
@@ -62,7 +60,6 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
         private val threads = ManagementFactory.getThreadMXBean()
         private val active = ConcurrentHashMap.newKeySet<Active>()
 
-        /** When the last call finished, by [nanoTime]; 0 before any has. */
         @Volatile var lastFinishedAt = 0L
             private set
         private val direct = Executor { it.run() }
@@ -94,7 +91,6 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
             }
         }
 
-        /** Checks abandoned calls once; [start] runs this every few seconds. */
         fun check() {
             val now = nanoTime()
             for (a in active) {

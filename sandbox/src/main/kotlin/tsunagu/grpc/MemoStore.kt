@@ -6,9 +6,6 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
-// Extensions keep private state in SManga/SChapter/SAnime/SEpisode.memo (series
-// ids, slugs) and need it back on later calls; Tsunagu only stores urls, so the
-// memos are kept here, one append-only JSON-lines file per extension.
 object MemoStore {
     @Serializable
     private data class Line(val k: String, val u: String, val m: JsonObject)

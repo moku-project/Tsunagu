@@ -30,8 +30,6 @@ func (r syncResolver) Resolve(ctx context.Context, packageName, externalID strin
 	return err
 }
 
-// listenForPeers serves pairing and sync on addr, apart from the rest of the API, and advertises it over mDNS
-// unless the embedder advertises it natively.
 func (s *Server) listenForPeers(ctx context.Context, e *mokusync.Engine, addr string, advertise bool) error {
 	if !strings.Contains(addr, ":") {
 		addr = ":" + addr

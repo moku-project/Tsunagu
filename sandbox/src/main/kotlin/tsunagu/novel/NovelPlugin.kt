@@ -114,10 +114,7 @@ class NovelPlugin(
         toValueList(callMethod("popularNovels", pageNo, defaultOptionsValue())).map(::toNovelItem)
     }
 
-    // Plugins destructure `filters.<key>.value` assuming the host passes back
-    // their own declared filter defaults (LNReader's app does this by cloning
-    // `plugin.filters`) - passing a bare `{}` leaves every key undefined and
-    // throws inside the plugin's own code the moment it reads e.g. `filters.sort.value`.
+    // Plugins read filters.<key>.value, so a bare {} throws inside them.
     private fun defaultOptionsValue(): Value =
         defaultOptionsBuilder.execute(pluginValue)
 

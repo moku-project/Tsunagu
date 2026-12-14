@@ -36,16 +36,8 @@ func New(q *sqlcgen.Queries, mediaDir string) *Scanner {
 	return &Scanner{q: q, mediaDir: mediaDir}
 }
 
-// SetEnricher wires a metadata provider that newly-discovered local titles
-// get auto-matched against (by folder/title name) right after ingestion, so
-// they pick up a cover/synopsis without the user having to open the
-// Metadata panel manually. Manual re-match via the panel always works
-// regardless of whether this is set.
 func (s *Scanner) SetEnricher(e Enricher) { s.enricher = e }
 
-// LocalDir returns the directory currently scanned for local media —
-// {mediaDir}/local by default, or the relocated directory set via
-// SetLocalDir/Relocate.
 func (s *Scanner) LocalDir() string {
 	s.dirMu.RLock()
 	defer s.dirMu.RUnlock()
@@ -55,8 +47,6 @@ func (s *Scanner) LocalDir() string {
 	return filepath.Join(s.mediaDir, "local")
 }
 
-// SetLocalDir changes the directory Scan() reads from. Pass "" to revert to
-// the default {mediaDir}/local.
 func (s *Scanner) SetLocalDir(dir string) {
 	s.dirMu.Lock()
 	s.localDir = strings.TrimSpace(dir)
@@ -77,8 +67,6 @@ var dirKind = map[string]string{
 	"novel":  "novel",
 }
 
-// ParseLocalExternalID extracts the content type from a local-source
-// external_id, e.g. "local:manga/Title" -> "manga".
 func ParseLocalExternalID(externalID string) (contentType string, ok bool) {
 	rest, found := strings.CutPrefix(externalID, "local:")
 	if !found {
@@ -156,8 +144,6 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 		}
 		res.MediaTouched++
 
-		// A chapter is either a subfolder of loose files, or — for manga —
-		// a single .cbz/.zip archive sitting directly in the title folder.
 		entries, _ := os.ReadDir(titleDir)
 		names := make([]string, 0, len(entries))
 		for _, e := range entries {
@@ -247,9 +233,6 @@ func (s *Scanner) upsertChapterRowNamed(ctx context.Context, mediaID int64, medi
 	return ch, created, err
 }
 
-// ingestArchiveChapter treats a single .cbz/.zip file as one chapter, reading
-// its image entries directly (no extraction to disk) — mirrors ingestChapter
-// but sources pages from inside the archive instead of a folder.
 func (s *Scanner) ingestArchiveChapter(ctx context.Context, mediaID int64, mediaExternalID, chapName, archivePath string, idx int) (created bool, linked int, err error) {
 	names, err := listArchiveImageNames(archivePath)
 	if err != nil {
@@ -418,8 +401,6 @@ func (s *Scanner) upsertMedia(ctx context.Context, externalID, ct, title, cover 
 	})
 }
 
-// maybeEnrich runs a best-effort metadata auto-match for a newly-discovered
-// local title in the background, so scanning doesn't block on network calls.
 func (s *Scanner) maybeEnrich(mediaID int64) {
 	anilistrl.Go(15*time.Second, func(ctx context.Context) {
 		if err := s.enricher.AutoEnrich(ctx, mediaID); err != nil {

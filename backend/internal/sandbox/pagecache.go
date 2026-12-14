@@ -65,9 +65,6 @@ func InvalidatePageList(extensionID, sourceEntryID, sourceChapterID string) {
 	pageListMu.Unlock()
 }
 
-// GetPageURLs returns the source image URLs for a chapter, memoized for
-// pageListTTL and coalesced so concurrent readers of the same chapter issue a
-// single sandbox call. Callers get the raw upstream image URLs, not proxy paths.
 func (c *Client) GetPageURLs(ctx context.Context, extensionID, sourceEntryID, sourceChapterID string) ([]string, error) {
 	key := pageListKey(extensionID, sourceEntryID, sourceChapterID)
 	if urls, ok := pageListGet(key); ok {
