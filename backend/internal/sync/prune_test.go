@@ -24,10 +24,14 @@ func TestPruneBrowsedKeepsAnythingUsed(t *testing.T) {
 			(2, 'fresh', 'manga', 'Browsed recently', NULL, CURRENT_TIMESTAMP),
 			(3, 'read', 'manga', 'Browsed and read', NULL, ` + old + `),
 			(4, 'stale', 'manga', 'Only browsed', NULL, ` + old + `),
-			(5, 'local:manga/x', 'manga', 'Local', NULL, ` + old + `);
+			(5, 'local:manga/x', 'manga', 'Local', NULL, ` + old + `),
+			(6, 'kept-files', 'manga', 'Downloads cleared, files kept', NULL, ` + old + `);
 		INSERT INTO media_sources (id, media_id, kind, package_name, external_id) VALUES (3, 3, 'extension', 'p', 'read');
 		INSERT INTO chapters (id, media_id, source_id, external_id, source_order) VALUES (1, 3, 3, 'c1', 1);
 		INSERT INTO reading_progress (media_id, chapter_id, progress, completed) VALUES (3, 1, 0.5, 0);
+		INSERT INTO media_sources (id, media_id, kind, package_name, external_id) VALUES (6, 6, 'extension', 'p', 'kept-files');
+		INSERT INTO chapters (id, media_id, source_id, external_id, source_order) VALUES (2, 6, 6, 'c1', 1);
+		INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (2, 1, '/dl/001.jpg');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +63,8 @@ func TestPruneBrowsedKeepsAnythingUsed(t *testing.T) {
 		left = append(left, id)
 	}
 	rows.Close()
-	if len(left) != 4 || left[3] != 5 || left[2] != 3 {
-		t.Fatalf("left %v, want 1, 2, 3 and 5", left)
+	if len(left) != 5 || left[2] != 3 || left[3] != 5 || left[4] != 6 {
+		t.Fatalf("left %v, want 1, 2, 3, 5 and 6", left)
 	}
 	if _, err := os.Stat(cover); !os.IsNotExist(err) {
 		t.Fatalf("cover of the pruned title still on disk")

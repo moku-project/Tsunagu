@@ -596,6 +596,9 @@ DELETE FROM media WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM media_sync_aliases x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)
       AND NOT EXISTS (SELECT 1 FROM chapters c JOIN downloads d ON d.chapter_id = c.id WHERE c.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM chapters c JOIN manga_pages x ON x.chapter_id = c.id WHERE c.media_id = m.id AND x.local_path != '')
+      AND NOT EXISTS (SELECT 1 FROM chapters c JOIN novel_chapter_content x ON x.chapter_id = c.id WHERE c.media_id = m.id AND x.local_path != '')
+      AND NOT EXISTS (SELECT 1 FROM chapters c JOIN anime_episode_streams x ON x.chapter_id = c.id WHERE c.media_id = m.id AND x.local_path != '')
     LIMIT 500
 )
 RETURNING id
