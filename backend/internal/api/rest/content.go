@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -258,7 +259,27 @@ const readAhead = 3
 const chapterPrefetchPages = 6
 
 // warmNextChapter warms the first pages of the chapter after chapterID, as the reader nears its end.
+// warmed records chapters whose next chapter was warmed, since every page request near the end asks again.
+var warmed sync.Map // chapter id -> time.Time
+
+const warmEvery = 10 * time.Minute
+
+func sweepWarmed() {
+	warmed.Range(func(k, v any) bool {
+		if time.Since(v.(time.Time)) >= warmEvery {
+			warmed.Delete(k)
+		}
+		return true
+	})
+}
+
 func (h *ContentHandler) warmNextChapter(chapterID int64, pages int) {
+	if v, loaded := warmed.LoadOrStore(chapterID, time.Now()); loaded {
+		if time.Since(v.(time.Time)) < warmEvery {
+			return
+		}
+		warmed.Store(chapterID, time.Now())
+	}
 	next, err := h.Q.GetNextChapterID(context.Background(), chapterID)
 	if err != nil {
 		return

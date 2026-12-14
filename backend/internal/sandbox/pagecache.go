@@ -9,6 +9,7 @@ import (
 )
 
 const pageListTTL = 15 * time.Minute
+const pageListTimeout = time.Minute
 
 type pageListEntry struct {
 	urls []string
@@ -74,6 +75,9 @@ func (c *Client) GetPageURLs(ctx context.Context, extensionID, sourceEntryID, so
 		if urls, ok := pageListGet(key); ok {
 			return urls, nil
 		}
+		// Shared by every waiter, so one caller giving up must not fail the rest.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pageListTimeout)
+		defer cancel()
 		pl, err := c.GetPages(ctx, extensionID, sourceEntryID, sourceChapterID)
 		if err != nil {
 			return nil, err
