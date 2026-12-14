@@ -80,7 +80,7 @@ func (c *segCache) setMax(maxBytes int64) {
 	c.evictLocked()
 }
 
-// clear drops every entry but keeps the size limit.
+// drop removes one entry.
 func (c *segCache) drop(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -89,6 +89,7 @@ func (c *segCache) drop(key string) {
 	}
 }
 
+// clear drops every entry but keeps the size limit.
 func (c *segCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

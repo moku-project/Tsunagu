@@ -102,10 +102,6 @@ SET installed = FALSE, jar_path = NULL, installed_version = NULL, installed_at =
 WHERE id = ?
 RETURNING *;
 
--- name: SetExtensionEnabled :one
-UPDATE extensions SET enabled = ? WHERE id = ?
-RETURNING *;
-
 -- name: UpdateExtensionIconLocalPath :exec
 UPDATE extensions SET icon_local_path = ? WHERE id = ?;
 
@@ -119,9 +115,6 @@ RETURNING *;
 -- name: UpdateExtensionSourceID :one
 UPDATE extensions SET source_id = ? WHERE id = ?
 RETURNING *;
-
--- name: GetExtensionBySourceID :one
-SELECT * FROM extensions WHERE source_id = ? AND source_id != 0 LIMIT 1;
 
 -- name: ListInstalledExtensionsWithSourceID :many
 SELECT * FROM extensions WHERE installed = TRUE AND source_id != 0 ORDER BY name;

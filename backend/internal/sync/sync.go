@@ -423,7 +423,7 @@ func (s *Syncer) InstallExternalExtension(ctx context.Context, c *sandbox.Client
 	if err != nil {
 		return sqlcgen.Extension{}, err
 	}
-	if err := downloadFile(ctx, url, tempPath); err != nil {
+	if err := outbound.DownloadFile(ctx, outbound.Client, url, tempPath); err != nil {
 		return sqlcgen.Extension{}, fmt.Errorf("downloading %s: %w", url, err)
 	}
 	defer os.Remove(tempPath)
@@ -468,10 +468,6 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 		JarPath: sql.NullString{String: "", Valid: false},
 		ID:      saved.ID,
 	})
-}
-
-func downloadFile(ctx context.Context, url, destPath string) error {
-	return outbound.DownloadFile(ctx, outbound.Client, url, destPath)
 }
 
 func (s *Syncer) RenameRepository(ctx context.Context, id int64, name string) (sqlcgen.Repository, error) {
@@ -1053,10 +1049,6 @@ func nonEmpty(s []string) []string {
 	return out
 }
 
-func (s *Syncer) GetMedia(ctx context.Context, id int64) (sqlcgen.Medium, error) {
-	return s.q.GetMedia(ctx, id)
-}
-
 // hydrateWait caps the wait for a never-hydrated entry; past it the DB copy is served and the fetch keeps running.
 const hydrateWait = 400 * time.Millisecond
 
@@ -1538,4 +1530,27 @@ func (s *Syncer) replaceGenres(ctx context.Context, mediaID int64, genres []stri
 		}
 	}
 	return tx.Commit()
+}
+
+// PruneBrowsed deletes titles that were only ever browsed, with their cached covers, so browsing doesn't grow the database for good.
+func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		ids, err := s.q.PruneBrowsedMedia(ctx)
+		if err != nil {
+			return total, err
+		}
+		for _, id := range ids {
+			for _, pattern := range []string{"%d.*", "%d-original.*"} {
+				matches, _ := filepath.Glob(filepath.Join(s.mediaDir, "covers", fmt.Sprintf(pattern, id)))
+				for _, p := range matches {
+					_ = os.Remove(p)
+				}
+			}
+		}
+		total += len(ids)
+		if len(ids) == 0 || ctx.Err() != nil {
+			return total, nil
+		}
+	}
 }

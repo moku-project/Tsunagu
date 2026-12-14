@@ -20,38 +20,6 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 	return value, err
 }
 
-const listSettings = `-- name: ListSettings :many
-SELECT key, value FROM app_settings
-`
-
-type ListSettingsRow struct {
-	Key   string `json:"key"`
-	Value string `json:"value"`
-}
-
-func (q *Queries) ListSettings(ctx context.Context) ([]ListSettingsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listSettings)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSettingsRow{}
-	for rows.Next() {
-		var i ListSettingsRow
-		if err := rows.Scan(&i.Key, &i.Value); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const setSetting = `-- name: SetSetting :exec
 INSERT INTO app_settings (key, value, updated_at)
 VALUES (?, ?, CURRENT_TIMESTAMP)

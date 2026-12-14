@@ -136,3 +136,23 @@ DELETE FROM media WHERE id = ?;
 
 -- name: RenameLocalMedia :one
 UPDATE media SET title = ?, external_id = ? WHERE id = ? RETURNING *;
+
+-- name: PruneBrowsedMedia :many
+-- Titles that were only ever browsed: outside the library, nothing recorded against them, untouched for 30 days.
+DELETE FROM media WHERE id IN (
+    SELECT m.id FROM media m
+    WHERE m.added_at IS NULL
+      AND m.external_id NOT LIKE 'local:%'
+      AND COALESCE(m.last_viewed_at, m.updated_at) < datetime('now', '-30 days')
+      AND NOT EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM reading_sessions x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM tracker_links x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM metadata_links x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM media_folders x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM media_automation x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM media_sync_aliases x WHERE x.media_id = m.id)
+      AND NOT EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)
+      AND NOT EXISTS (SELECT 1 FROM chapters c JOIN downloads d ON d.chapter_id = c.id WHERE c.media_id = m.id)
+    LIMIT 500
+)
+RETURNING id;

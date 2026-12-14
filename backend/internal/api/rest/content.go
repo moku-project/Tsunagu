@@ -3,7 +3,6 @@ package rest
 import (
 	"bufio"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -656,7 +655,7 @@ func hlsContentCheck(ctx context.Context, rawURL string, headers map[string]stri
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		abs := resolveMaybeRelative(resp.Request.URL, line)
+		abs := resolveRef(resp.Request.URL, line)
 		if strings.Contains(strings.ToLower(abs), ".m3u8") {
 			nested = append(nested, abs)
 			continue
@@ -982,8 +981,6 @@ func resolveRef(base *url.URL, ref string) string {
 	}
 	return ref
 }
-
-func resolveMaybeRelative(base *url.URL, ref string) string { return resolveRef(base, ref) }
 
 func proxiedRef(abs, hdrParam string) string {
 	u := base64.RawURLEncoding.EncodeToString([]byte(abs))
@@ -1514,5 +1511,3 @@ func serveZipEntry(w http.ResponseWriter, archivePath, entryName string) bool {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}, archivePath, entryName)
 }
-
-var _ = sql.ErrNoRows

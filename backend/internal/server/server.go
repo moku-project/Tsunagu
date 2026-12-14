@@ -342,6 +342,7 @@ func Start(opts Options) (*Server, error) {
 		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
 	}
 	s.goBG(func() { cfMgr.RecomputeIfStale(life) })
+	s.goBG(func() { pruneBrowsedDaily(life, syncer) })
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -518,4 +519,22 @@ func (s *Server) runCleanups() {
 		s.cleanups[i]()
 	}
 	s.cleanups = nil
+}
+
+// pruneBrowsedDaily runs a while after startup, so it never slows the first screens, then once a day.
+func pruneBrowsedDaily(ctx context.Context, syncer *sync.Syncer) {
+	wait := 10 * time.Minute
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = 24 * time.Hour
+		if n, err := syncer.PruneBrowsed(ctx); err != nil {
+			log.Printf("prune browsed titles: %v", err)
+		} else if n > 0 {
+			log.Printf("prune browsed titles: removed %d", n)
+		}
+	}
 }
