@@ -18,8 +18,9 @@ type Manager struct {
 	m     *matcher
 	rules []Rule
 
-	level       atomic.Int32
-	recomputing atomic.Bool
+	level        atomic.Int32
+	recomputing  atomic.Bool
+	recomputeDue atomic.Bool
 }
 
 func New(q *sqlcgen.Queries) (*Manager, error) {
@@ -157,12 +158,23 @@ func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	return mgr.q.SetMediaContentBlockRank(ctx, sqlcgen.SetMediaContentBlockRankParams{ContentBlockRank: nr, ID: mediaID})
 }
 
+// A call during a pass makes it go round again, since titles it already ranked used the old rules.
 func (mgr *Manager) RecomputeAll(ctx context.Context) error {
-	if !mgr.recomputing.CompareAndSwap(false, true) {
-		return nil
+	mgr.recomputeDue.Store(true)
+	for mgr.recomputing.CompareAndSwap(false, true) {
+		var err error
+		for err == nil && mgr.recomputeDue.Swap(false) {
+			err = mgr.recomputePass(ctx)
+		}
+		mgr.recomputing.Store(false)
+		if err != nil || !mgr.recomputeDue.Load() {
+			return err
+		}
 	}
-	defer mgr.recomputing.Store(false)
+	return nil
+}
 
+func (mgr *Manager) recomputePass(ctx context.Context) error {
 	ids, err := mgr.q.ListRecomputableMediaIDs(ctx)
 	if err != nil {
 		return err
@@ -177,10 +189,6 @@ func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 	}
 	log.Printf("content filter: recomputed %d media", len(ids))
 	return nil
-}
-
-func (mgr *Manager) TitleAllowed(title string) bool {
-	return mgr.BrowseAllowed(title, nil)
 }
 
 func (mgr *Manager) BrowseAllowed(title string, genres []string) bool {

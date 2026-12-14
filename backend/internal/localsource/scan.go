@@ -25,6 +25,7 @@ type Enricher interface {
 
 type Scanner struct {
 	q        *sqlcgen.Queries
+	db       *sql.DB // for transactions; see SetDB
 	mediaDir string
 	enricher Enricher
 
@@ -37,6 +38,31 @@ func New(q *sqlcgen.Queries, mediaDir string) *Scanner {
 }
 
 func (s *Scanner) SetEnricher(e Enricher) { s.enricher = e }
+
+func (s *Scanner) SetDB(db *sql.DB) { s.db = db }
+
+func (s *Scanner) inTx(ctx context.Context, fn func(*sqlcgen.Queries) error) error {
+	if s.db == nil {
+		return fn(s.q)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(s.q.WithTx(tx)); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// chapterWriter writes one local title's chapter rows.
+type chapterWriter struct {
+	q          *sqlcgen.Queries
+	mediaID    int64
+	sourceID   int64
+	externalID string
+}
 
 func (s *Scanner) LocalDir() string {
 	s.dirMu.RLock()
@@ -126,11 +152,11 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 }
 
 func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct string, res *Result) error {
-	titles, err := os.ReadDir(kindDir)
+	dirs, err := os.ReadDir(kindDir)
 	if err != nil {
 		return err
 	}
-	for _, td := range titles {
+	for _, td := range dirs {
 		if !td.IsDir() {
 			continue
 		}
@@ -138,9 +164,18 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 		titleDir := filepath.Join(kindDir, title)
 		externalID := "local:" + strings.ToLower(kindSegment) + "/" + title
 
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		media, err := s.upsertMedia(ctx, externalID, ct, title, findCover(titleDir))
 		if err != nil {
-			return fmt.Errorf("local media %q: %w", title, err)
+			log.Printf("local source: skipping %q: %v", title, err)
+			continue
+		}
+		src, err := titles.EnsureLocalSource(ctx, s.q, media)
+		if err != nil {
+			log.Printf("local source: skipping %q: %v", title, err)
+			continue
 		}
 		res.MediaTouched++
 
@@ -175,19 +210,29 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 				err     error
 			)
 			ext := strings.ToLower(filepath.Ext(chapName))
-			switch {
-			case ct == "manga" && archiveExts[ext]:
-				name := strings.TrimSuffix(chapName, filepath.Ext(chapName))
-				created, linked, err = s.ingestArchiveChapter(ctx, media.ID, externalID, name, chapPath, idx)
-			case ct == "novel" && ext == ".epub":
-				created, linked, err = s.ingestEpubBook(ctx, media.ID, externalID, chapPath, idx)
-			case ct == "novel" && ext == ".docx":
-				created, linked, err = s.ingestDocxBook(ctx, media.ID, externalID, chapPath, idx)
-			default:
-				created, linked, err = s.ingestChapter(ctx, media.ID, ct, externalID, chapName, chapPath, idx)
+			// One transaction per chapter: a bad file rolls back only itself and the scan goes on.
+			err = s.inTx(ctx, func(q *sqlcgen.Queries) error {
+				w := chapterWriter{q: q, mediaID: media.ID, sourceID: src.ID, externalID: externalID}
+				var err error
+				switch {
+				case ct == "manga" && archiveExts[ext]:
+					name := strings.TrimSuffix(chapName, filepath.Ext(chapName))
+					created, linked, err = w.ingestArchiveChapter(ctx, name, chapPath, idx)
+				case ct == "novel" && ext == ".epub":
+					created, linked, err = w.ingestEpubBook(ctx, chapPath, idx)
+				case ct == "novel" && ext == ".docx":
+					created, linked, err = w.ingestDocxBook(ctx, chapPath, idx)
+				default:
+					created, linked, err = w.ingestChapter(ctx, ct, chapName, chapPath, idx)
+				}
+				return err
+			})
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
 			if err != nil {
-				return fmt.Errorf("local chapter %q/%q: %w", title, chapName, err)
+				log.Printf("local source: skipping chapter %q/%q: %v", title, chapName, err)
+				continue
 			}
 			if created {
 				res.ChaptersAdded++
@@ -198,22 +243,14 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 	return nil
 }
 
-func (s *Scanner) upsertChapterRow(ctx context.Context, mediaID int64, mediaExternalID, chapName string, idx int) (sqlcgen.Chapter, bool, error) {
-	return s.upsertChapterRowNamed(ctx, mediaID, mediaExternalID, chapName, chapName, idx)
+func (w chapterWriter) upsertChapterRow(ctx context.Context, chapName string, idx int) (sqlcgen.Chapter, bool, error) {
+	return w.upsertChapterRowNamed(ctx, chapName, chapName, idx)
 }
 
-func (s *Scanner) upsertChapterRowNamed(ctx context.Context, mediaID int64, mediaExternalID, key, title string, idx int) (sqlcgen.Chapter, bool, error) {
-	chExternalID := mediaExternalID + "/" + key
-	m, err := s.q.GetMedia(ctx, mediaID)
-	if err != nil {
-		return sqlcgen.Chapter{}, false, err
-	}
-	src, err := titles.EnsureLocalSource(ctx, s.q, m)
-	if err != nil {
-		return sqlcgen.Chapter{}, false, fmt.Errorf("local source of media %d: %w", mediaID, err)
-	}
-	_, getErr := s.q.GetChapterBySourceAndExternalID(ctx, sqlcgen.GetChapterBySourceAndExternalIDParams{
-		SourceID:   src.ID,
+func (w chapterWriter) upsertChapterRowNamed(ctx context.Context, key, title string, idx int) (sqlcgen.Chapter, bool, error) {
+	chExternalID := w.externalID + "/" + key
+	_, getErr := w.q.GetChapterBySourceAndExternalID(ctx, sqlcgen.GetChapterBySourceAndExternalIDParams{
+		SourceID:   w.sourceID,
 		ExternalID: chExternalID,
 	})
 	created := getErr == sql.ErrNoRows
@@ -222,9 +259,9 @@ func (s *Scanner) upsertChapterRowNamed(ctx context.Context, mediaID int64, medi
 	if num < 0 {
 		num = float64(idx + 1)
 	}
-	ch, err := s.q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
-		MediaID:     mediaID,
-		SourceID:    src.ID,
+	ch, err := w.q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
+		MediaID:     w.mediaID,
+		SourceID:    w.sourceID,
 		ExternalID:  chExternalID,
 		Title:       sql.NullString{String: title, Valid: true},
 		Number:      sql.NullFloat64{Float64: num, Valid: true},
@@ -233,25 +270,25 @@ func (s *Scanner) upsertChapterRowNamed(ctx context.Context, mediaID int64, medi
 	return ch, created, err
 }
 
-func (s *Scanner) ingestArchiveChapter(ctx context.Context, mediaID int64, mediaExternalID, chapName, archivePath string, idx int) (created bool, linked int, err error) {
+func (w chapterWriter) ingestArchiveChapter(ctx context.Context, chapName, archivePath string, idx int) (created bool, linked int, err error) {
 	names, err := listArchiveImageNames(archivePath)
 	if err != nil {
 		return false, 0, err
 	}
 	sort.Sort(naturalSort(names))
 
-	ch, created, err := s.upsertChapterRow(ctx, mediaID, mediaExternalID, chapName, idx)
+	ch, created, err := w.upsertChapterRow(ctx, chapName, idx)
 	if err != nil {
 		return created, 0, err
 	}
 
-	if err := s.q.DeleteMangaPages(ctx, ch.ID); err != nil {
+	if err := w.q.DeleteMangaPages(ctx, ch.ID); err != nil {
 		return created, 0, err
 	}
 	page := 0
 	for _, name := range names {
 		page++
-		if err := s.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
+		if err := w.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
 			ChapterID:  ch.ID,
 			PageNumber: int64(page),
 			LocalPath:  sql.NullString{String: ZipPagePath(archivePath, name), Valid: true},
@@ -263,20 +300,20 @@ func (s *Scanner) ingestArchiveChapter(ctx context.Context, mediaID int64, media
 	return created, linked, nil
 }
 
-func (s *Scanner) ingestEpubBook(ctx context.Context, mediaID int64, mediaExternalID, epubPath string, startIdx int) (created bool, linked int, err error) {
+func (w chapterWriter) ingestEpubBook(ctx context.Context, epubPath string, startIdx int) (created bool, linked int, err error) {
 	chapters, err := ParseEpubSpine(epubPath)
 	if err != nil {
 		return false, 0, err
 	}
 	for i, c := range chapters {
-		ch, chCreated, err := s.upsertChapterRowNamed(ctx, mediaID, mediaExternalID, c.EntryPath, c.Title, startIdx+i)
+		ch, chCreated, err := w.upsertChapterRowNamed(ctx, c.EntryPath, c.Title, startIdx+i)
 		if err != nil {
 			return created, linked, err
 		}
 		if chCreated {
 			created = true
 		}
-		if err := s.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
+		if err := w.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
 			ChapterID: ch.ID,
 			LocalPath: sql.NullString{String: ZipPagePath(epubPath, c.EntryPath), Valid: true},
 		}); err != nil {
@@ -287,14 +324,14 @@ func (s *Scanner) ingestEpubBook(ctx context.Context, mediaID int64, mediaExtern
 	return created, linked, nil
 }
 
-func (s *Scanner) ingestDocxBook(ctx context.Context, mediaID int64, mediaExternalID, docxPath string, idx int) (created bool, linked int, err error) {
+func (w chapterWriter) ingestDocxBook(ctx context.Context, docxPath string, idx int) (created bool, linked int, err error) {
 	key := filepath.Base(docxPath)
 	title := strings.TrimSuffix(key, filepath.Ext(key))
-	ch, created, err := s.upsertChapterRowNamed(ctx, mediaID, mediaExternalID, key, title, idx)
+	ch, created, err := w.upsertChapterRowNamed(ctx, key, title, idx)
 	if err != nil {
 		return created, 0, err
 	}
-	if err := s.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
+	if err := w.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
 		ChapterID: ch.ID,
 		LocalPath: sql.NullString{String: DocxBookPath(docxPath), Valid: true},
 	}); err != nil {
@@ -303,7 +340,7 @@ func (s *Scanner) ingestDocxBook(ctx context.Context, mediaID int64, mediaExtern
 	return created, 1, nil
 }
 
-func (s *Scanner) ingestChapter(ctx context.Context, mediaID int64, ct, mediaExternalID, chapName, chapDir string, idx int) (created bool, linked int, err error) {
+func (w chapterWriter) ingestChapter(ctx context.Context, ct, chapName, chapDir string, idx int) (created bool, linked int, err error) {
 	entries, err := os.ReadDir(chapDir)
 	if err != nil {
 		return false, 0, err
@@ -316,7 +353,7 @@ func (s *Scanner) ingestChapter(ctx context.Context, mediaID int64, ct, mediaExt
 	}
 	sort.Sort(naturalSort(files))
 
-	ch, created, err := s.upsertChapterRow(ctx, mediaID, mediaExternalID, chapName, idx)
+	ch, created, err := w.upsertChapterRow(ctx, chapName, idx)
 	if err != nil {
 		return created, 0, err
 	}
@@ -324,7 +361,7 @@ func (s *Scanner) ingestChapter(ctx context.Context, mediaID int64, ct, mediaExt
 	switch ct {
 	case "manga":
 
-		if err := s.q.DeleteMangaPages(ctx, ch.ID); err != nil {
+		if err := w.q.DeleteMangaPages(ctx, ch.ID); err != nil {
 			return created, 0, err
 		}
 		page := 0
@@ -333,7 +370,7 @@ func (s *Scanner) ingestChapter(ctx context.Context, mediaID int64, ct, mediaExt
 				continue
 			}
 			page++
-			if err := s.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
+			if err := w.q.UpsertMangaPage(ctx, sqlcgen.UpsertMangaPageParams{
 				ChapterID:  ch.ID,
 				PageNumber: int64(page),
 				LocalPath:  sql.NullString{String: filepath.Join(chapDir, f), Valid: true},
@@ -344,7 +381,7 @@ func (s *Scanner) ingestChapter(ctx context.Context, mediaID int64, ct, mediaExt
 		}
 	case "novel":
 		if f := firstMatch(files, textExts); f != "" {
-			if err := s.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
+			if err := w.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
 				ChapterID: ch.ID,
 				LocalPath: sql.NullString{String: filepath.Join(chapDir, f), Valid: true},
 			}); err != nil {
@@ -354,7 +391,7 @@ func (s *Scanner) ingestChapter(ctx context.Context, mediaID int64, ct, mediaExt
 		}
 	case "anime":
 		if f := firstMatch(files, videoExts); f != "" {
-			if err := s.q.UpsertAnimeEpisodeStream(ctx, sqlcgen.UpsertAnimeEpisodeStreamParams{
+			if err := w.q.UpsertAnimeEpisodeStream(ctx, sqlcgen.UpsertAnimeEpisodeStreamParams{
 				ChapterID: ch.ID,
 				StreamUrl: sql.NullString{},
 				LocalPath: sql.NullString{String: filepath.Join(chapDir, f), Valid: true},
