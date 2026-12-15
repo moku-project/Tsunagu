@@ -32,8 +32,7 @@ type Querier interface {
 	CountBookmarkedChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountBookmarkedChaptersByMediaIDsRow, error)
 	// A chapter number counts once however many scanlators released it.
 	CountChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountChaptersByMediaIDsRow, error)
-	// Requires actual current file presence, not just a job row that once said
-	// "done" -- otherwise deleted/relocated downloads stay counted forever.
+	// Counts files actually present, so deleted or moved downloads stop counting.
 	CountDownloadedChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountDownloadedChaptersByMediaIDsRow, error)
 	CountDownloadedPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]CountDownloadedPagesByChapterIDsRow, error)
 	CountDownloadsByStatus(ctx context.Context) ([]CountDownloadsByStatusRow, error)
@@ -73,8 +72,7 @@ type Querier interface {
 	DeleteUserContentFilterRules(ctx context.Context) error
 	DismissDuplicate(ctx context.Context, arg DismissDuplicateParams) error
 	// No row when the chapter is already queued, downloading, or downloaded.
-	// Files on record, whatever the download history says: a new download would
-	// replace (and, failing, used to delete) the copy already there.
+	// Files on record block it whatever the history says, since a new download would replace them.
 	EnqueueDownload(ctx context.Context, chapterID int64) (Download, error)
 	FailDownload(ctx context.Context, arg FailDownloadParams) error
 	GapFillMediaMetadata(ctx context.Context, arg GapFillMediaMetadataParams) (Medium, error)
@@ -82,8 +80,7 @@ type Querier interface {
 	GetAutomationSettings(ctx context.Context) (AutomationSetting, error)
 	GetChapter(ctx context.Context, id int64) (Chapter, error)
 	GetChapterBySourceAndExternalID(ctx context.Context, arg GetChapterBySourceAndExternalIDParams) (Chapter, error)
-	// Unlike GetChapterDownloadContext this works after the series' extension was
-	// removed, so orphaned downloads can still be deleted.
+	// Works after the extension is removed, unlike GetChapterDownloadContext, so orphaned downloads can be deleted.
 	GetChapterContentType(ctx context.Context, id int64) (string, error)
 	GetChapterDownloadContext(ctx context.Context, id int64) (GetChapterDownloadContextRow, error)
 	GetContentFilterInputs(ctx context.Context, id int64) (GetContentFilterInputsRow, error)
@@ -115,8 +112,7 @@ type Querier interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	GetTrackerAccount(ctx context.Context, trackerType string) (TrackerAccount, error)
 	GetTrackerLink(ctx context.Context, id int64) (TrackerLink, error)
-	// A new title, created from its first source. sync_key is set here, not afterwards: the library
-	// trigger reads it when the row is inserted.
+	// A new title from its first source; sync_key is set here because the library trigger reads it on insert.
 	InsertSourceMedia(ctx context.Context, arg InsertSourceMediaParams) (Medium, error)
 	LatestChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
 	LibraryGenreFacets(ctx context.Context, minCount interface{}) ([]LibraryGenreFacetsRow, error)
@@ -127,8 +123,7 @@ type Querier interface {
 	ListAnyDownloadedAnimePathsForMediaIDs(ctx context.Context, mediaIds []int64) ([]ListAnyDownloadedAnimePathsForMediaIDsRow, error)
 	ListAnyDownloadedMangaPathsForMediaIDs(ctx context.Context, mediaIds []int64) ([]ListAnyDownloadedMangaPathsForMediaIDsRow, error)
 	ListAnyDownloadedNovelPathsForMediaIDs(ctx context.Context, mediaIds []int64) ([]ListAnyDownloadedNovelPathsForMediaIDsRow, error)
-	// The same numbered chapter on the title's other sources, best first, for when its own source can't
-	// serve it.
+	// The same numbered chapter on the title's other sources, best first, for when its own source fails.
 	ListChapterAlternates(ctx context.Context, id int64) ([]Chapter, error)
 	// Chapters in reading order with what automation needs to know about each.
 	ListChapterAutomationState(ctx context.Context, mediaID int64) ([]ListChapterAutomationStateRow, error)
@@ -156,9 +151,7 @@ type Querier interface {
 	ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genre, error)
 	ListInstalledExtensions(ctx context.Context) ([]Extension, error)
 	ListInstalledExtensionsWithSourceID(ctx context.Context) ([]Extension, error)
-	// Pairs of library titles of the same content type that are linked to the same metadata entry or share a
-	// normalized name, minus pairs linked to different entries and pairs the user dismissed. Candidates come
-	// from the two indexed joins, so this doesn't compare every pair of titles.
+	// Same-type titles sharing a metadata entry or normalized name, minus conflicting or dismissed pairs, found via indexed joins.
 	ListLibraryDuplicatePairs(ctx context.Context, limit int64) ([]ListLibraryDuplicatePairsRow, error)
 	ListLibraryMediaForExport(ctx context.Context) ([]Medium, error)
 	// The names of every title in the library of one content type, for comparing against.
@@ -187,11 +180,9 @@ type Querier interface {
 	ListRecentChapters(ctx context.Context, arg ListRecentChaptersParams) ([]ListRecentChaptersRow, error)
 	ListRecomputableMediaIDs(ctx context.Context) ([]int64, error)
 	ListRepositories(ctx context.Context) ([]Repository, error)
-	// Page rows of titles from a source. Local-source rows point straight at the
-	// user's own library files, so they're left out.
+	// Page rows of source titles; local rows point at the user's own files, so they're left out.
 	ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error)
-	// Every source of the given titles in order, with whether its extension is installed and how many
-	// chapters it lists, for showing them.
+	// Every source of the given titles in order, with its extension's install state and chapter count.
 	ListSourcesOfTitles(ctx context.Context, mediaIds []int64) ([]ListSourcesOfTitlesRow, error)
 	// Sources whose name isn't recorded yet: every source once, the first time the server starts with names.
 	ListSourcesWithoutNames(ctx context.Context) ([]ListSourcesWithoutNamesRow, error)
@@ -218,8 +209,7 @@ type Querier interface {
 	MarkSourcesExtensionRemoved(ctx context.Context, extensionID sql.NullInt64) error
 	MaxReadChapterNumber(ctx context.Context, mediaID int64) (float64, error)
 	MediaInAutoDownloadFolder(ctx context.Context, mediaID int64) (bool, error)
-	// A provider entry each of two titles is linked to, where they differ; empty when they agree or either
-	// isn't linked.
+	// The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
 	MetadataConflict(ctx context.Context, arg MetadataConflictParams) (MetadataConflictRow, error)
 	MoveChapterBookmark(ctx context.Context, arg MoveChapterBookmarkParams) error
 	MoveChapterDownloads(ctx context.Context, arg MoveChapterDownloadsParams) error
@@ -282,8 +272,7 @@ type Querier interface {
 	UpdateMediaBare(ctx context.Context, arg UpdateMediaBareParams) (Medium, error)
 	UpdateMediaCoverLocalPath(ctx context.Context, arg UpdateMediaCoverLocalPathParams) error
 	UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetailsParams) (Medium, error)
-	// What the source says about its entry; fields a listing leaves out (a search result has no
-	// description) keep what was there.
+	// What the source says about its entry; fields a listing leaves out keep what was there.
 	UpdateMediaSourceListing(ctx context.Context, arg UpdateMediaSourceListingParams) (MediaSource, error)
 	UpdateRepositoryName(ctx context.Context, arg UpdateRepositoryNameParams) (Repository, error)
 	UpdateSourcelessMedia(ctx context.Context, arg UpdateSourcelessMediaParams) (Medium, error)

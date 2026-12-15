@@ -6,8 +6,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM downloads d
     WHERE d.chapter_id = sqlc.arg(chapter_id) AND d.status IN ('queued', 'downloading')
 )
--- Files on record, whatever the download history says: a new download would
--- replace (and, failing, used to delete) the copy already there.
+-- Files on record block it whatever the history says, since a new download would replace them.
 AND NOT EXISTS (SELECT 1 FROM manga_pages mp WHERE mp.chapter_id = sqlc.arg(chapter_id) AND mp.local_path IS NOT NULL AND mp.local_path != '')
 AND NOT EXISTS (SELECT 1 FROM novel_chapter_content nc WHERE nc.chapter_id = sqlc.arg(chapter_id) AND nc.local_path IS NOT NULL AND nc.local_path != '')
 AND NOT EXISTS (SELECT 1 FROM anime_episode_streams a WHERE a.chapter_id = sqlc.arg(chapter_id) AND a.local_path IS NOT NULL AND a.local_path != '')
@@ -78,8 +77,7 @@ DELETE FROM downloads WHERE chapter_id IN (sqlc.slice('chapter_ids'));
 
 -- name: CountDownloadedChaptersByMediaIDs :many
 
--- Requires actual current file presence, not just a job row that once said
--- "done" -- otherwise deleted/relocated downloads stay counted forever.
+-- Counts files actually present, so deleted or moved downloads stop counting.
 SELECT c.media_id AS media_id, COUNT(DISTINCT c.id) AS download_count
 FROM downloads d
 JOIN chapters c ON c.id = d.chapter_id

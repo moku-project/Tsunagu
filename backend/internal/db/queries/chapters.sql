@@ -44,8 +44,7 @@ GROUP BY c.media_id;
 SELECT * FROM chapters WHERE source_id = ? AND external_id = ?;
 
 -- name: ListChapterAlternates :many
--- The same numbered chapter on the title's other sources, best first, for when its own source can't
--- serve it.
+-- The same numbered chapter on the title's other sources, best first, for when its own source fails.
 SELECT o.* FROM chapters c
 JOIN chapters o ON o.media_id = c.media_id AND o.number = c.number AND o.source_id != c.source_id
 JOIN media_sources s ON s.id = o.source_id
@@ -260,8 +259,7 @@ SELECT id, title FROM chapters WHERE number IS NULL OR number <= 0;
 UPDATE chapters SET number = ? WHERE id = ?;
 
 -- name: GetChapterContentType :one
--- Unlike GetChapterDownloadContext this works after the series' extension was
--- removed, so orphaned downloads can still be deleted.
+-- Works after the extension is removed, unlike GetChapterDownloadContext, so orphaned downloads can be deleted.
 SELECT m.content_type FROM chapters c JOIN media m ON m.id = c.media_id WHERE c.id = ?;
 
 -- name: ClearChapterFirstSeen :exec
@@ -314,8 +312,7 @@ WHERE c.media_id IN (sqlc.slice('media_ids')) AND c.bookmarked AND c.source_id I
 GROUP BY c.media_id;
 
 -- name: ListSourceMangaPagePaths :many
--- Page rows of titles from a source. Local-source rows point straight at the
--- user's own library files, so they're left out.
+-- Page rows of source titles; local rows point at the user's own files, so they're left out.
 SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
 JOIN chapters c ON c.id = mp.chapter_id
 JOIN media_sources s ON s.id = c.source_id

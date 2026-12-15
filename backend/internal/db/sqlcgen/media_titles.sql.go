@@ -130,9 +130,7 @@ type ListLibraryDuplicatePairsRow struct {
 	SameMetadata bool  `json:"same_metadata"`
 }
 
-// Pairs of library titles of the same content type that are linked to the same metadata entry or share a
-// normalized name, minus pairs linked to different entries and pairs the user dismissed. Candidates come
-// from the two indexed joins, so this doesn't compare every pair of titles.
+// Same-type titles sharing a metadata entry or normalized name, minus conflicting or dismissed pairs, found via indexed joins.
 func (q *Queries) ListLibraryDuplicatePairs(ctx context.Context, limit int64) ([]ListLibraryDuplicatePairsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryDuplicatePairs, limit)
 	if err != nil {
@@ -421,8 +419,7 @@ type MetadataConflictRow struct {
 	BID      string `json:"b_id"`
 }
 
-// A provider entry each of two titles is linked to, where they differ; empty when they agree or either
-// isn't linked.
+// The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
 func (q *Queries) MetadataConflict(ctx context.Context, arg MetadataConflictParams) (MetadataConflictRow, error) {
 	row := q.db.QueryRowContext(ctx, metadataConflict, arg.MediaID, arg.MediaID_2)
 	var i MetadataConflictRow

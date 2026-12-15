@@ -15,6 +15,9 @@ import (
 
 const createNoWindow = 0x08000000
 
+// The installer adds a rule under the same name.
+const firewallRuleName = "Moku Sync"
+
 // errorCancelled is ERROR_CANCELLED, what the script exits with when the UAC prompt is dismissed.
 const errorCancelled = 1223
 
