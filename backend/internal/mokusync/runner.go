@@ -72,8 +72,8 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 				watchers[key] = stop
 				go e.watch(wctx, p, nodes[i], interval)
 			}
-			// A watcher only learns of remote changes; local ones are pushed right away.
-			if n > 0 {
+			// Local changes are pushed right away; an unreachable peer gets them from its watcher's next exchange.
+			if _, failing := e.failing.Load(nodes[i]); n > 0 && !failing {
 				if err := e.SyncWith(ctx, p, nodes[i]); err != nil && ctx.Err() == nil {
 					log.Printf("moku-sync: push to %s: %v", p.Address, err)
 				}
@@ -153,7 +153,12 @@ func (e *Engine) watch(ctx context.Context, p HTTPPeer, node string, interval ti
 		if err != nil {
 			// Peers are often asleep or away; log once per outage, not on every retry.
 			if !failing {
-				log.Printf("moku-sync: watch %s: %v", p.Address, err)
+				// A paired device being closed or asleep is normal; the pairing screen is where setup advice helps.
+				cause := err
+				if ue := (*unreachableError)(nil); errors.As(err, &ue) {
+					cause = ue.err
+				}
+				log.Printf("moku-sync: %s is offline, syncing when it's back (%v)", p.Address, cause)
 				e.unreachable.Add(1)
 				e.failing.Store(node, true)
 			}
