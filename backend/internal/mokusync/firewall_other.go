@@ -1,4 +1,4 @@
-//go:build !linux && !windows
+//go:build !linux && !windows && !darwin
 
 package mokusync
 
@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-// macOS asks the user itself the first time an app listens.
+// Elsewhere the firewall is left to the user.
 func (e *Engine) checkFirewall(context.Context, int) FirewallStatus { return FirewallStatus{} }
 
 func (e *Engine) allowFirewall(context.Context, int) error {
