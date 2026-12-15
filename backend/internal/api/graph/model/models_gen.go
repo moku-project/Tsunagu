@@ -687,6 +687,15 @@ type SubtitleTrack struct {
 	URL  string `json:"url"`
 }
 
+// Whether this computer's firewall lets other devices on the network start a sync connection to it. Sync still works while blocked when the other device accepts connections.
+type SyncFirewall struct {
+	Blocked bool `json:"blocked"`
+	// allowSyncFirewall can open it from here; the system asks for an admin password first.
+	CanAllow bool `json:"canAllow"`
+	// The firewall is set in the NixOS configuration, where programs.moku.openFirewall = true opens it.
+	Nixos bool `json:"nixos"`
+}
+
 // An extension synced titles need that isn't installed here.
 type SyncMissingExtension struct {
 	PackageName string `json:"packageName"`
@@ -764,7 +773,8 @@ type SyncStatus struct {
 	// The port other devices pair and sync with on this one. Null when it doesn't listen.
 	SyncPort *int32 `json:"syncPort,omitempty"`
 	// Why other devices may fail to reach this one, such as the configured sync port being taken by another program. Null when it listens as configured; show it when set.
-	ListenProblem *string `json:"listenProblem,omitempty"`
+	ListenProblem *string       `json:"listenProblem,omitempty"`
+	Firewall      *SyncFirewall `json:"firewall"`
 }
 
 type TagFacet struct {

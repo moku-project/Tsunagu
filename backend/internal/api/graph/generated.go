@@ -397,6 +397,7 @@ type ComplexityRoot struct {
 		AddMediaSource             func(childComplexity int, mediaID string, extensionID string, externalID string, makeActive *bool, force *bool) int
 		AddMediaToFolder           func(childComplexity int, mediaID string, folderID string) int
 		AddRepository              func(childComplexity int, indexURL string, name *string) int
+		AllowSyncFirewall          func(childComplexity int) int
 		ApplyMetadataMatch         func(childComplexity int, mediaID string, providerID string, provider *string) int
 		BindTrack                  func(childComplexity int, mediaID string, trackerKey string, remoteID string) int
 		CancelMigration            func(childComplexity int) int
@@ -707,6 +708,12 @@ type ComplexityRoot struct {
 		URL  func(childComplexity int) int
 	}
 
+	SyncFirewall struct {
+		Blocked  func(childComplexity int) int
+		CanAllow func(childComplexity int) int
+		Nixos    func(childComplexity int) int
+	}
+
 	SyncMissingExtension struct {
 		Available   func(childComplexity int) int
 		ContentType func(childComplexity int) int
@@ -753,6 +760,7 @@ type ComplexityRoot struct {
 
 	SyncStatus struct {
 		Addresses         func(childComplexity int) int
+		Firewall          func(childComplexity int) int
 		ListenProblem     func(childComplexity int) int
 		MissingExtensions func(childComplexity int) int
 		Name              func(childComplexity int) int
@@ -1019,6 +1027,7 @@ type MutationResolver interface {
 	RemoveSyncPeer(ctx context.Context, node string) (*model.SyncStatus, error)
 	SetSyncDeviceName(ctx context.Context, name string) (*model.SyncStatus, error)
 	SyncNow(ctx context.Context) (*model.SyncStatus, error)
+	AllowSyncFirewall(ctx context.Context) (*model.SyncStatus, error)
 	UpdateWebUI(ctx context.Context) (*model.WebUIStatus, error)
 }
 type QueryResolver interface {
@@ -2710,6 +2719,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.AddRepository(childComplexity, args["indexUrl"].(string), args["name"].(*string)), true
+	case "Mutation.allowSyncFirewall":
+		if e.ComplexityRoot.Mutation.AllowSyncFirewall == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mutation.AllowSyncFirewall(childComplexity), true
 	case "Mutation.applyMetadataMatch":
 		if e.ComplexityRoot.Mutation.ApplyMetadataMatch == nil {
 			break
@@ -4733,6 +4748,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SubtitleTrack.URL(childComplexity), true
 
+	case "SyncFirewall.blocked":
+		if e.ComplexityRoot.SyncFirewall.Blocked == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncFirewall.Blocked(childComplexity), true
+	case "SyncFirewall.canAllow":
+		if e.ComplexityRoot.SyncFirewall.CanAllow == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncFirewall.CanAllow(childComplexity), true
+	case "SyncFirewall.nixos":
+		if e.ComplexityRoot.SyncFirewall.Nixos == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncFirewall.Nixos(childComplexity), true
+
 	case "SyncMissingExtension.available":
 		if e.ComplexityRoot.SyncMissingExtension.Available == nil {
 			break
@@ -4918,6 +4952,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SyncStatus.Addresses(childComplexity), true
+	case "SyncStatus.firewall":
+		if e.ComplexityRoot.SyncStatus.Firewall == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SyncStatus.Firewall(childComplexity), true
 	case "SyncStatus.listenProblem":
 		if e.ComplexityRoot.SyncStatus.ListenProblem == nil {
 			break
@@ -6532,6 +6572,18 @@ func (ec *executionContext) childFields_SubtitleTrack(ctx context.Context, field
 	return nil, fmt.Errorf("no field named %q was found under type SubtitleTrack", field.Name)
 }
 
+func (ec *executionContext) childFields_SyncFirewall(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "blocked":
+		return ec.fieldContext_SyncFirewall_blocked(ctx, field)
+	case "canAllow":
+		return ec.fieldContext_SyncFirewall_canAllow(ctx, field)
+	case "nixos":
+		return ec.fieldContext_SyncFirewall_nixos(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SyncFirewall", field.Name)
+}
+
 func (ec *executionContext) childFields_SyncMissingExtension(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "packageName":
@@ -6638,6 +6690,8 @@ func (ec *executionContext) childFields_SyncStatus(ctx context.Context, field gr
 		return ec.fieldContext_SyncStatus_syncPort(ctx, field)
 	case "listenProblem":
 		return ec.fieldContext_SyncStatus_listenProblem(ctx, field)
+	case "firewall":
+		return ec.fieldContext_SyncStatus_firewall(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SyncStatus", field.Name)
 }
@@ -19461,6 +19515,38 @@ func (ec *executionContext) fieldContext_Mutation_syncNow(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_allowSyncFirewall(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_allowSyncFirewall(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Mutation().AllowSyncFirewall(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SyncStatus) graphql.Marshaler {
+			return ec.marshalNSyncStatus2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐSyncStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_allowSyncFirewall(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SyncStatus(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_updateWebUI(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -23991,6 +24077,75 @@ func (ec *executionContext) fieldContext_SubtitleTrack_url(_ context.Context, fi
 	return graphql.NewScalarFieldContext("SubtitleTrack", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _SyncFirewall_blocked(ctx context.Context, field graphql.CollectedField, obj *model.SyncFirewall) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncFirewall_blocked(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Blocked, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SyncFirewall_blocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncFirewall", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _SyncFirewall_canAllow(ctx context.Context, field graphql.CollectedField, obj *model.SyncFirewall) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncFirewall_canAllow(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CanAllow, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SyncFirewall_canAllow(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncFirewall", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _SyncFirewall_nixos(ctx context.Context, field graphql.CollectedField, obj *model.SyncFirewall) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncFirewall_nixos(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Nixos, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SyncFirewall_nixos(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SyncFirewall", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _SyncMissingExtension_packageName(ctx context.Context, field graphql.CollectedField, obj *model.SyncMissingExtension) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24858,6 +25013,38 @@ func (ec *executionContext) _SyncStatus_listenProblem(ctx context.Context, field
 }
 func (ec *executionContext) fieldContext_SyncStatus_listenProblem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SyncStatus", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _SyncStatus_firewall(ctx context.Context, field graphql.CollectedField, obj *model.SyncStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SyncStatus_firewall(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Firewall, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.SyncFirewall) graphql.Marshaler {
+			return ec.marshalNSyncFirewall2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐSyncFirewall(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SyncStatus_firewall(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SyncStatus",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SyncFirewall(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _TagFacet_id(ctx context.Context, field graphql.CollectedField, obj *model.TagFacet) (ret graphql.Marshaler) {
@@ -32599,6 +32786,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "allowSyncFirewall":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_allowSyncFirewall(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "updateWebUI":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateWebUI(ctx, field)
@@ -34974,6 +35168,54 @@ func (ec *executionContext) _SubtitleTrack(ctx context.Context, sel ast.Selectio
 	return out
 }
 
+var syncFirewallImplementors = []string{"SyncFirewall"}
+
+func (ec *executionContext) _SyncFirewall(ctx context.Context, sel ast.SelectionSet, obj *model.SyncFirewall) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, syncFirewallImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SyncFirewall")
+		case "blocked":
+			out.Values[i] = ec._SyncFirewall_blocked(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "canAllow":
+			out.Values[i] = ec._SyncFirewall_canAllow(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nixos":
+			out.Values[i] = ec._SyncFirewall_nixos(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var syncMissingExtensionImplementors = []string{"SyncMissingExtension"}
 
 func (ec *executionContext) _SyncMissingExtension(ctx context.Context, sel ast.SelectionSet, obj *model.SyncMissingExtension) graphql.Marshaler {
@@ -35334,6 +35576,11 @@ func (ec *executionContext) _SyncStatus(ctx context.Context, sel ast.SelectionSe
 		case "listenProblem":
 			out.Values[i] = ec._SyncStatus_listenProblem(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "firewall":
+			out.Values[i] = ec._SyncStatus_firewall(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -37820,6 +38067,16 @@ func (ec *executionContext) marshalNSubtitleTrack2ᚖtsunaguᚋbackendᚋinterna
 		return graphql.Null
 	}
 	return ec._SubtitleTrack(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNSyncFirewall2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐSyncFirewall(ctx context.Context, sel ast.SelectionSet, v *model.SyncFirewall) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._SyncFirewall(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNSyncMissingExtension2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐSyncMissingExtensionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.SyncMissingExtension) graphql.Marshaler {

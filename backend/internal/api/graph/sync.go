@@ -24,6 +24,7 @@ func (r *Resolver) syncStatus(ctx context.Context) (*model.SyncStatus, error) {
 	if st.ListenProblem != "" {
 		out.ListenProblem = &st.ListenProblem
 	}
+	out.Firewall = &model.SyncFirewall{Blocked: st.Firewall.Blocked, CanAllow: st.Firewall.CanAllow, Nixos: st.Firewall.NixOS}
 	if st.Name != "" {
 		out.Name = &st.Name
 	}

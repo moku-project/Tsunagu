@@ -47,6 +47,7 @@ type Engine struct {
 	// watchers are peers holding exchanges open with this instance; failing are peers this one can't reach.
 	watchers inbound
 	failing  sync.Map
+	firewall firewallCache
 	wake     notifier
 	renamed  notifier
 }
@@ -78,8 +79,11 @@ func (n *notifier) broadcast() {
 // SetResolver lets the runner fetch library titles this instance doesn't have yet.
 func (e *Engine) SetResolver(r Resolver) { e.resolver = r }
 
-// SetSyncPort records the port the peer listener took, for status and the mDNS advert.
-func (e *Engine) SetSyncPort(port int) { e.syncPort.Store(int32(port)) }
+// SetSyncPort records the port the peer listener took and starts the firewall check, so the first status has it.
+func (e *Engine) SetSyncPort(port int) {
+	e.syncPort.Store(int32(port))
+	e.Firewall()
+}
 
 // SyncPort is the port peers reach this instance on, or 0 when it only dials out.
 func (e *Engine) SyncPort() int { return int(e.syncPort.Load()) }

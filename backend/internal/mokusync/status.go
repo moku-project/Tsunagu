@@ -18,7 +18,8 @@ type Status struct {
 	// SyncPort is where the peer listener actually listens, 0 when it doesn't.
 	SyncPort int `json:"syncPort,omitempty"`
 	// ListenProblem says why other devices may fail to reach this one, such as the configured port being taken.
-	ListenProblem string `json:"listenProblem,omitempty"`
+	ListenProblem string         `json:"listenProblem,omitempty"`
+	Firewall      FirewallStatus `json:"firewall"`
 }
 
 func (e *Engine) Status(ctx context.Context) (Status, error) {
@@ -35,7 +36,7 @@ func (e *Engine) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	return Status{Node: e.node, Name: e.Name(), Peers: peers, PendingTitles: pending, Addresses: e.Addresses(), MissingExtensions: missing,
-		SyncPort: e.SyncPort(), ListenProblem: e.ListenProblem()}, nil
+		SyncPort: e.SyncPort(), ListenProblem: e.ListenProblem(), Firewall: e.Firewall()}, nil
 }
 
 // RemovePeer unpairs an instance: its token stops working here, and this one stops dialing it.
