@@ -397,8 +397,7 @@ const getChapterContentType = `-- name: GetChapterContentType :one
 SELECT m.content_type FROM chapters c JOIN media m ON m.id = c.media_id WHERE c.id = ?
 `
 
-// Unlike GetChapterDownloadContext this works after the series' extension was
-// removed, so orphaned downloads can still be deleted.
+// Works after the extension is removed, unlike GetChapterDownloadContext, so orphaned downloads can be deleted.
 func (q *Queries) GetChapterContentType(ctx context.Context, id int64) (string, error) {
 	row := q.db.QueryRowContext(ctx, getChapterContentType, id)
 	var content_type string
@@ -784,8 +783,7 @@ ORDER BY EXISTS (SELECT 1 FROM downloads d WHERE d.chapter_id = o.id AND d.statu
     s.priority, s.id, o.source_order
 `
 
-// The same numbered chapter on the title's other sources, best first, for when its own source can't
-// serve it.
+// The same numbered chapter on the title's other sources, best first, for when its own source fails.
 func (q *Queries) ListChapterAlternates(ctx context.Context, id int64) ([]Chapter, error) {
 	rows, err := q.db.QueryContext(ctx, listChapterAlternates, id)
 	if err != nil {
@@ -1275,8 +1273,7 @@ WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
   AND s.kind = 'extension'
 `
 
-// Page rows of titles from a source. Local-source rows point straight at the
-// user's own library files, so they're left out.
+// Page rows of source titles; local rows point at the user's own files, so they're left out.
 func (q *Queries) ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error) {
 	rows, err := q.db.QueryContext(ctx, listSourceMangaPagePaths)
 	if err != nil {

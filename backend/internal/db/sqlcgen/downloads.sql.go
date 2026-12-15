@@ -93,8 +93,7 @@ type CountDownloadedChaptersByMediaIDsRow struct {
 	DownloadCount int64 `json:"download_count"`
 }
 
-// Requires actual current file presence, not just a job row that once said
-// "done" -- otherwise deleted/relocated downloads stay counted forever.
+// Counts files actually present, so deleted or moved downloads stop counting.
 func (q *Queries) CountDownloadedChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountDownloadedChaptersByMediaIDsRow, error) {
 	query := countDownloadedChaptersByMediaIDs
 	var queryParams []interface{}
@@ -212,8 +211,7 @@ RETURNING id, chapter_id, status, progress, downloaded_bytes, bytes_per_sec, pos
 `
 
 // No row when the chapter is already queued, downloading, or downloaded.
-// Files on record, whatever the download history says: a new download would
-// replace (and, failing, used to delete) the copy already there.
+// Files on record block it whatever the history says, since a new download would replace them.
 func (q *Queries) EnqueueDownload(ctx context.Context, chapterID int64) (Download, error) {
 	row := q.db.QueryRowContext(ctx, enqueueDownload, chapterID)
 	var i Download

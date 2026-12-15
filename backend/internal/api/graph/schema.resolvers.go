@@ -1105,8 +1105,7 @@ func (r *mutationResolver) RelocateLocalSource(ctx context.Context, newPath stri
 	if _, err := r.Cfg.Set(ctx, "local_source_dir", persist); err != nil {
 		return nil, fmt.Errorf("persist local_source_dir: %w", err)
 	}
-	// Re-ingest from the new location so manga_pages/etc. point at fresh
-	// paths and any stale rows from the old location get pruned.
+	// Rescan so page rows point at the new paths and the old location's rows are pruned.
 	if _, err := r.Ls.Scan(ctx); err != nil {
 		return nil, fmt.Errorf("rescan after relocate: %w", err)
 	}

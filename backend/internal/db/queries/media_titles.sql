@@ -40,17 +40,14 @@ JOIN metadata_links o ON o.provider = l.provider AND o.provider_id != l.provider
 WHERE l.media_id = ?;
 
 -- name: MetadataConflict :one
--- A provider entry each of two titles is linked to, where they differ; empty when they agree or either
--- isn't linked.
+-- The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
 SELECT a.provider, a.provider_id AS a_id, b.provider_id AS b_id FROM metadata_links a
 JOIN metadata_links b ON b.provider = a.provider AND b.provider_id != a.provider_id
 WHERE a.media_id = ? AND b.media_id = ?
 LIMIT 1;
 
 -- name: ListLibraryDuplicatePairs :many
--- Pairs of library titles of the same content type that are linked to the same metadata entry or share a
--- normalized name, minus pairs linked to different entries and pairs the user dismissed. Candidates come
--- from the two indexed joins, so this doesn't compare every pair of titles.
+-- Same-type titles sharing a metadata entry or normalized name, minus conflicting or dismissed pairs, found via indexed joins.
 WITH pairs AS (
     SELECT la.media_id AS a, lb.media_id AS b, 1 AS same_metadata FROM metadata_links la
     JOIN metadata_links lb ON lb.provider = la.provider AND lb.provider_id = la.provider_id AND lb.media_id > la.media_id

@@ -1,6 +1,5 @@
 -- name: InsertSourceMedia :one
--- A new title, created from its first source. sync_key is set here, not afterwards: the library
--- trigger reads it when the row is inserted.
+-- A new title from its first source; sync_key is set here because the library trigger reads it on insert.
 INSERT INTO media (
     extension_id, extension_name, external_id, content_type, title, cover_path,
     description, status, author, artist, details_fetched_at, sync_key

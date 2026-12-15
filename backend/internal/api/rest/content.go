@@ -802,8 +802,7 @@ func (h *ContentHandler) writeSegment(w http.ResponseWriter, r *http.Request, ke
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(resp.StatusCode)
 
-	// Deliver bytes immediately. The cache limit limits retained memory, never
-	// the response body: large segments must still reach the player in full.
+	// The cache limit caps retained memory, never the response body.
 	controller := http.NewResponseController(w)
 	var cached []byte
 	var delivered int64
@@ -838,8 +837,7 @@ func (h *ContentHandler) writeSegment(w http.ResponseWriter, r *http.Request, ke
 			return
 		}
 		if readErr != nil {
-			// An interrupted upstream response must not look complete or enter
-			// the cache. net/http closes the stream so the player can retry it.
+			// A cut-off upstream must not look complete or be cached; aborting lets the player retry.
 			panic(http.ErrAbortHandler)
 		}
 	}
@@ -899,8 +897,7 @@ func perSegmentTag(t string) bool {
 		strings.HasPrefix(t, "#EXT-X-BYTERANGE")
 }
 
-// hasContentSegments reports whether any segment survives the ad filter. Some
-// hosts store the whole episode on ad CDNs, so filtering would empty the playlist.
+// hasContentSegments reports whether any segment survives the ad filter; some hosts serve whole episodes from ad CDNs.
 func hasContentSegments(body []byte, base *url.URL) bool {
 	for _, line := range strings.Split(string(body), "\n") {
 		trimmed := strings.TrimSpace(line)

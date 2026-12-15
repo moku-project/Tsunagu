@@ -48,8 +48,7 @@ func NewMAL(cfg MALConfig) *MAL {
 	}
 }
 
-// MAL compares redirect_uri literally against the app registration, which
-// lists http://localhost:6007; a loopback IP is rejected as invalid_client.
+// MAL matches redirect_uri literally against the registered http://localhost:6007 and rejects a loopback IP.
 func loopbackAsLocalhost(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {

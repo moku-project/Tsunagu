@@ -16,9 +16,6 @@ type FirewallStatus struct {
 	NixOS bool `json:"nixos,omitempty"`
 }
 
-// firewallRuleName names the rule on Windows; the installer adds one under the same name.
-const firewallRuleName = "Moku Sync"
-
 // mdnsPort is where devices nearby are found.
 const mdnsPort = 5353
 

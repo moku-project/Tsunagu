@@ -315,8 +315,7 @@ type InsertSourceMediaParams struct {
 	SyncKey       sql.NullString `json:"sync_key"`
 }
 
-// A new title, created from its first source. sync_key is set here, not afterwards: the library
-// trigger reads it when the row is inserted.
+// A new title from its first source; sync_key is set here because the library trigger reads it on insert.
 func (q *Queries) InsertSourceMedia(ctx context.Context, arg InsertSourceMediaParams) (Medium, error) {
 	row := q.db.QueryRowContext(ctx, insertSourceMedia,
 		arg.ExtensionID,
