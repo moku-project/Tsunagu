@@ -7,8 +7,11 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 	"tsunagu/backend/internal/api/graph/model"
+	"tsunagu/backend/internal/mokusync"
 )
 
 func (r *mutationResolver) CreateSyncPairingCode(ctx context.Context) (*model.SyncPairingCode, error) {
@@ -60,6 +63,16 @@ func (r *mutationResolver) SetSyncDeviceName(ctx context.Context, name string) (
 
 func (r *mutationResolver) SyncNow(ctx context.Context) (*model.SyncStatus, error) {
 	if err := r.Ms.SyncNow(ctx, nil); err != nil {
+		return nil, err
+	}
+	return r.syncStatus(ctx)
+}
+
+func (r *mutationResolver) AllowSyncFirewall(ctx context.Context) (*model.SyncStatus, error) {
+	// The admin prompt waits on the user, so a client giving up on the request mustn't kill it.
+	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	if err := r.Ms.AllowFirewall(actx); err != nil && !errors.Is(err, mokusync.ErrFirewallCancelled) {
 		return nil, err
 	}
 	return r.syncStatus(ctx)
