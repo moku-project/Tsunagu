@@ -1134,6 +1134,11 @@ func (s *Syncer) syncChaptersNow(ctx context.Context, sc *sandbox.SupervisedClie
 	}
 }
 
+// chapterUnread holds for chapter c when no copy of its number, from any scanlator, is read; matches CountUnreadChaptersByMediaIDs.
+const chapterUnread = `NOT EXISTS (
+	SELECT 1 FROM chapters r JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
+	WHERE r.media_id = c.media_id AND r.source_id = c.source_id AND (r.id = c.id OR (c.number > 0 AND r.number = c.number)))`
+
 type LibraryQuery struct {
 	ContentType    string
 	InLibrary      *bool
@@ -1205,8 +1210,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	if q.UnreadOnly {
 		where = append(where, `EXISTS (
 			SELECT 1 FROM chapters c
-			LEFT JOIN reading_progress rp ON rp.chapter_id = c.id AND rp.media_id = c.media_id
-			WHERE c.media_id = m.id AND c.source_id IN (SELECT source_id FROM active_sources) AND (rp.completed IS NULL OR rp.completed = 0))`)
+			WHERE c.media_id = m.id AND c.source_id IN (SELECT source_id FROM active_sources) AND `+chapterUnread+`)`)
 	}
 	if q.BookmarkedOnly {
 		where = append(where, `EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)`)
@@ -1238,9 +1242,8 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		orderSQL = "ORDER BY ch.v " + dir
 	case "unread_count":
 		orderJoin = `LEFT JOIN (
-			SELECT c.media_id, COUNT(*) v FROM chapters c
-			LEFT JOIN reading_progress rp2 ON rp2.chapter_id = c.id AND rp2.media_id = c.media_id
-			WHERE c.source_id IN (SELECT source_id FROM active_sources) AND (rp2.completed IS NULL OR rp2.completed = 0)
+			SELECT c.media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.number ELSE -c.id END) v FROM chapters c
+			WHERE c.source_id IN (SELECT source_id FROM active_sources) AND ` + chapterUnread + `
 			GROUP BY c.media_id) uc ON uc.media_id = m.id`
 		orderSQL = "ORDER BY uc.v " + dir
 	default:

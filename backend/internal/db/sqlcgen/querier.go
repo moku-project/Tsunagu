@@ -30,6 +30,7 @@ type Querier interface {
 	ClearMediaCoverPaths(ctx context.Context) error
 	CompleteDownload(ctx context.Context, id int64) error
 	CountBookmarkedChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountBookmarkedChaptersByMediaIDsRow, error)
+	// A chapter number counts once however many scanlators released it.
 	CountChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountChaptersByMediaIDsRow, error)
 	// Requires actual current file presence, not just a job row that once said
 	// "done" -- otherwise deleted/relocated downloads stay counted forever.
@@ -37,6 +38,7 @@ type Querier interface {
 	CountDownloadedPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]CountDownloadedPagesByChapterIDsRow, error)
 	CountDownloadsByStatus(ctx context.Context) ([]CountDownloadsByStatusRow, error)
 	CountExtensions(ctx context.Context, arg CountExtensionsParams) (int64, error)
+	// A chapter number is read once any scanlator's release of it is.
 	CountUnreadChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountUnreadChaptersByMediaIDsRow, error)
 	CreateChapter(ctx context.Context, arg CreateChapterParams) (Chapter, error)
 	CreateContentFilterRule(ctx context.Context, arg CreateContentFilterRuleParams) (ContentFilterRule, error)
