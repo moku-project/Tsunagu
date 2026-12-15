@@ -34,7 +34,8 @@ ORDER BY source_order, number;
 SELECT * FROM chapters WHERE source_id = ? ORDER BY source_order, number;
 
 -- name: CountChaptersByMediaIDs :many
-SELECT c.media_id, COUNT(*) AS chapter_count
+-- A chapter number counts once however many scanlators released it.
+SELECT c.media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.number ELSE -c.id END) AS chapter_count
 FROM chapters c
 WHERE c.media_id IN (sqlc.slice('media_ids')) AND c.source_id IN (SELECT source_id FROM active_sources)
 GROUP BY c.media_id;
@@ -62,15 +63,19 @@ FROM chapters c
 WHERE c.media_id IN (sqlc.slice('media_ids'))
   AND c.source_id IN (SELECT source_id FROM active_sources)
   AND NOT EXISTS (
-    SELECT 1 FROM reading_progress rp
-    WHERE rp.chapter_id = c.id AND rp.completed = TRUE
+    SELECT 1 FROM chapters r
+    JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
+    WHERE r.media_id = c.media_id AND r.source_id = c.source_id
+      AND (r.id = c.id OR (c.number > 0 AND r.number = c.number))
   )
   AND c.id = (
     SELECT c2.id FROM chapters c2
     WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
       AND NOT EXISTS (
-        SELECT 1 FROM reading_progress rp2
-        WHERE rp2.chapter_id = c2.id AND rp2.completed = TRUE
+        SELECT 1 FROM chapters r2
+        JOIN reading_progress rp2 ON rp2.chapter_id = r2.id AND rp2.completed = TRUE
+        WHERE r2.media_id = c2.media_id AND r2.source_id = c2.source_id
+          AND (r2.id = c2.id OR (c2.number > 0 AND r2.number = c2.number))
       )
     ORDER BY c2.source_order, c2.number
     LIMIT 1
@@ -234,13 +239,17 @@ LIMIT ?2;
 
 -- name: CountUnreadChaptersByMediaIDs :many
 
-SELECT c.media_id AS media_id, COUNT(*) AS unread_count
+-- A chapter number is read once any scanlator's release of it is.
+SELECT c.media_id AS media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.number ELSE -c.id END) AS unread_count
 FROM chapters c
-LEFT JOIN reading_progress rp
-    ON rp.chapter_id = c.id AND rp.media_id = c.media_id
 WHERE c.media_id IN (sqlc.slice('media_ids'))
-  AND (rp.completed IS NULL OR rp.completed = FALSE)
   AND c.source_id IN (SELECT source_id FROM active_sources)
+  AND NOT EXISTS (
+    SELECT 1 FROM chapters r
+    JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
+    WHERE r.media_id = c.media_id AND r.source_id = c.source_id
+      AND (r.id = c.id OR (c.number > 0 AND r.number = c.number))
+  )
 GROUP BY c.media_id;
 
 -- name: ListChaptersMissingNumber :many
