@@ -256,6 +256,22 @@ func (r *mediaResolver) ReadingProgress(ctx context.Context, obj *model.Media) (
 	return out, nil
 }
 
+func (r *mediaResolver) LastReadAt(ctx context.Context, obj *model.Media) (*time.Time, error) {
+	id, err := parseID(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	return LoadersFromContext(ctx).LastReadAtByMedia.Load(ctx, id)
+}
+
+func (r *mediaResolver) LatestChapterSeenAt(ctx context.Context, obj *model.Media) (*time.Time, error) {
+	id, err := parseID(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	return LoadersFromContext(ctx).LatestSeenAtByMedia.Load(ctx, id)
+}
+
 func (r *mediaResolver) Tags(ctx context.Context, obj *model.Media) ([]string, error) {
 	id, err := parseID(obj.ID)
 	if err != nil {

@@ -258,42 +258,44 @@ type ComplexityRoot struct {
 	}
 
 	Media struct {
-		AddedAt            func(childComplexity int) int
-		Artist             func(childComplexity int) int
-		Author             func(childComplexity int) int
-		BookmarkedCount    func(childComplexity int) int
-		ChapterCount       func(childComplexity int) int
-		Chapters           func(childComplexity int) int
-		ContentType        func(childComplexity int) int
-		Description        func(childComplexity int) int
-		DetailsFetchedAt   func(childComplexity int) int
-		DownloadFolderPath func(childComplexity int) int
-		DownloadedCount    func(childComplexity int) int
-		ExtensionID        func(childComplexity int) int
-		ExtensionName      func(childComplexity int) int
-		ExtensionRemovedAt func(childComplexity int) int
-		ExternalID         func(childComplexity int) int
-		Folders            func(childComplexity int) int
-		Genres             func(childComplexity int) int
-		HasCoverOverride   func(childComplexity int) int
-		ID                 func(childComplexity int) int
-		InLibrary          func(childComplexity int) int
-		LastViewedAt       func(childComplexity int) int
-		LatestChapter      func(childComplexity int) int
-		Metadata           func(childComplexity int) int
-		Names              func(childComplexity int) int
-		NextUnreadChapter  func(childComplexity int) int
-		ReadingProgress    func(childComplexity int) int
-		ResumePoint        func(childComplexity int) int
-		Source             func(childComplexity int) int
-		SourceName         func(childComplexity int) int
-		Sources            func(childComplexity int) int
-		Status             func(childComplexity int) int
-		Tags               func(childComplexity int) int
-		ThumbnailURL       func(childComplexity int) int
-		Title              func(childComplexity int) int
-		TrackLinks         func(childComplexity int) int
-		UnreadCount        func(childComplexity int) int
+		AddedAt             func(childComplexity int) int
+		Artist              func(childComplexity int) int
+		Author              func(childComplexity int) int
+		BookmarkedCount     func(childComplexity int) int
+		ChapterCount        func(childComplexity int) int
+		Chapters            func(childComplexity int) int
+		ContentType         func(childComplexity int) int
+		Description         func(childComplexity int) int
+		DetailsFetchedAt    func(childComplexity int) int
+		DownloadFolderPath  func(childComplexity int) int
+		DownloadedCount     func(childComplexity int) int
+		ExtensionID         func(childComplexity int) int
+		ExtensionName       func(childComplexity int) int
+		ExtensionRemovedAt  func(childComplexity int) int
+		ExternalID          func(childComplexity int) int
+		Folders             func(childComplexity int) int
+		Genres              func(childComplexity int) int
+		HasCoverOverride    func(childComplexity int) int
+		ID                  func(childComplexity int) int
+		InLibrary           func(childComplexity int) int
+		LastReadAt          func(childComplexity int) int
+		LastViewedAt        func(childComplexity int) int
+		LatestChapter       func(childComplexity int) int
+		LatestChapterSeenAt func(childComplexity int) int
+		Metadata            func(childComplexity int) int
+		Names               func(childComplexity int) int
+		NextUnreadChapter   func(childComplexity int) int
+		ReadingProgress     func(childComplexity int) int
+		ResumePoint         func(childComplexity int) int
+		Source              func(childComplexity int) int
+		SourceName          func(childComplexity int) int
+		Sources             func(childComplexity int) int
+		Status              func(childComplexity int) int
+		Tags                func(childComplexity int) int
+		ThumbnailURL        func(childComplexity int) int
+		Title               func(childComplexity int) int
+		TrackLinks          func(childComplexity int) int
+		UnreadCount         func(childComplexity int) int
 	}
 
 	MediaAutomation struct {
@@ -916,6 +918,8 @@ type MediaResolver interface {
 	NextUnreadChapter(ctx context.Context, obj *model.Media) (*model.Chapter, error)
 	LatestChapter(ctx context.Context, obj *model.Media) (*model.Chapter, error)
 	ReadingProgress(ctx context.Context, obj *model.Media) ([]*model.ReadingProgress, error)
+	LastReadAt(ctx context.Context, obj *model.Media) (*time.Time, error)
+	LatestChapterSeenAt(ctx context.Context, obj *model.Media) (*time.Time, error)
 	Tags(ctx context.Context, obj *model.Media) ([]string, error)
 	Genres(ctx context.Context, obj *model.Media) ([]string, error)
 	Folders(ctx context.Context, obj *model.Media) ([]*model.Folder, error)
@@ -2138,6 +2142,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Media.InLibrary(childComplexity), true
+	case "Media.lastReadAt":
+		if e.ComplexityRoot.Media.LastReadAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Media.LastReadAt(childComplexity), true
 	case "Media.lastViewedAt":
 		if e.ComplexityRoot.Media.LastViewedAt == nil {
 			break
@@ -2150,6 +2160,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Media.LatestChapter(childComplexity), true
+	case "Media.latestChapterSeenAt":
+		if e.ComplexityRoot.Media.LatestChapterSeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Media.LatestChapterSeenAt(childComplexity), true
 	case "Media.metadata":
 		if e.ComplexityRoot.Media.Metadata == nil {
 			break
@@ -6068,6 +6084,10 @@ func (ec *executionContext) childFields_Media(ctx context.Context, field graphql
 		return ec.fieldContext_Media_latestChapter(ctx, field)
 	case "readingProgress":
 		return ec.fieldContext_Media_readingProgress(ctx, field)
+	case "lastReadAt":
+		return ec.fieldContext_Media_lastReadAt(ctx, field)
+	case "latestChapterSeenAt":
+		return ec.fieldContext_Media_latestChapterSeenAt(ctx, field)
 	case "tags":
 		return ec.fieldContext_Media_tags(ctx, field)
 	case "genres":
@@ -13621,6 +13641,52 @@ func (ec *executionContext) fieldContext_Media_readingProgress(_ context.Context
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Media_lastReadAt(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Media_lastReadAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Media().LastReadAt(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Media_lastReadAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Media", field, true, true, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _Media_latestChapterSeenAt(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Media_latestChapterSeenAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Media().LatestChapterSeenAt(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Media_latestChapterSeenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Media", field, true, true, errors.New("field of type Time does not have child fields"))
 }
 
 func (ec *executionContext) _Media_tags(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
@@ -30983,6 +31049,82 @@ func (ec *executionContext) _Media(ctx context.Context, sel ast.SelectionSet, ob
 				}()
 				res = ec._Media_readingProgress(ctx, field, obj)
 				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "lastReadAt":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Media_lastReadAt(ctx, field, obj)
+				if res == graphql.RequiredNull {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "latestChapterSeenAt":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Media_latestChapterSeenAt(ctx, field, obj)
+				if res == graphql.RequiredNull {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
 				return res

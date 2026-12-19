@@ -11,6 +11,60 @@ import (
 	"strings"
 )
 
+const latestReadingProgressByMediaIDs = `-- name: LatestReadingProgressByMediaIDs :many
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp
+WHERE rp.media_id IN (/*SLICE:media_ids*/?)
+  AND rp.id = (
+    SELECT rp2.id FROM reading_progress rp2
+    WHERE rp2.media_id = rp.media_id
+    ORDER BY rp2.updated_at DESC, rp2.id DESC
+    LIMIT 1
+  )
+`
+
+// Newest progress row per title; the same rule as the library's LAST_READ_AT sort.
+func (q *Queries) LatestReadingProgressByMediaIDs(ctx context.Context, mediaIds []int64) ([]ReadingProgress, error) {
+	query := latestReadingProgressByMediaIDs
+	var queryParams []interface{}
+	if len(mediaIds) > 0 {
+		for _, v := range mediaIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:media_ids*/?", strings.Repeat(",?", len(mediaIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:media_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadingProgress{}
+	for rows.Next() {
+		var i ReadingProgress
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.ChapterID,
+			&i.Progress,
+			&i.Completed,
+			&i.PositionSeconds,
+			&i.DurationSeconds,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCompletedChapterTitles = `-- name: ListCompletedChapterTitles :many
 
 SELECT c.number, c.title
