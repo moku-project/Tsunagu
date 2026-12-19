@@ -325,18 +325,22 @@ type Media struct {
 	UnreadCount        int32       `json:"unreadCount"`
 	DownloadedCount    int32       `json:"downloadedCount"`
 	// Chapters of this title the reader bookmarked.
-	BookmarkedCount    int32              `json:"bookmarkedCount"`
-	NextUnreadChapter  *Chapter           `json:"nextUnreadChapter,omitempty"`
-	LatestChapter      *Chapter           `json:"latestChapter,omitempty"`
-	ReadingProgress    []*ReadingProgress `json:"readingProgress"`
-	Tags               []string           `json:"tags"`
-	Genres             []string           `json:"genres"`
-	Folders            []*Folder          `json:"folders"`
-	TrackLinks         []*TrackLink       `json:"trackLinks"`
-	Metadata           *MetadataMatch     `json:"metadata,omitempty"`
-	Source             *Extension         `json:"source,omitempty"`
-	DownloadFolderPath *string            `json:"downloadFolderPath,omitempty"`
-	ResumePoint        *ResumePoint       `json:"resumePoint,omitempty"`
+	BookmarkedCount   int32              `json:"bookmarkedCount"`
+	NextUnreadChapter *Chapter           `json:"nextUnreadChapter,omitempty"`
+	LatestChapter     *Chapter           `json:"latestChapter,omitempty"`
+	ReadingProgress   []*ReadingProgress `json:"readingProgress"`
+	// When any chapter of this title was last read: the same value the LAST_READ_AT library sort uses.
+	LastReadAt *time.Time `json:"lastReadAt,omitempty"`
+	// When the newest chapter of this title was first found on one of its active sources.
+	LatestChapterSeenAt *time.Time     `json:"latestChapterSeenAt,omitempty"`
+	Tags                []string       `json:"tags"`
+	Genres              []string       `json:"genres"`
+	Folders             []*Folder      `json:"folders"`
+	TrackLinks          []*TrackLink   `json:"trackLinks"`
+	Metadata            *MetadataMatch `json:"metadata,omitempty"`
+	Source              *Extension     `json:"source,omitempty"`
+	DownloadFolderPath  *string        `json:"downloadFolderPath,omitempty"`
+	ResumePoint         *ResumePoint   `json:"resumePoint,omitempty"`
 	// Every name the title goes by: its sources' names, then its metadata match's.
 	Names []*TitleName `json:"names"`
 	// Every source the title is read from, active first.
