@@ -133,6 +133,10 @@ type Media {
   nextUnreadChapter: Chapter @goField(forceResolver: true)
   latestChapter: Chapter @goField(forceResolver: true)
   readingProgress: [ReadingProgress!]! @goField(forceResolver: true)
+  "When any chapter of this title was last read: the same value the LAST_READ_AT library sort uses."
+  lastReadAt: Time @goField(forceResolver: true)
+  "When the newest chapter of this title was first found on one of its active sources."
+  latestChapterSeenAt: Time @goField(forceResolver: true)
   tags: [String!]! @goField(forceResolver: true)
   genres: [String!]! @goField(forceResolver: true)
   folders: [Folder!]! @goField(forceResolver: true)

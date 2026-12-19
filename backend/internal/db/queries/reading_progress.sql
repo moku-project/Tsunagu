@@ -37,6 +37,18 @@ SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE rp.media_id IN (sqlc.slice('media_ids')) AND c.source_id IN (SELECT source_id FROM active_sources)
 ORDER BY rp.media_id, rp.updated_at DESC;
 
+-- name: LatestReadingProgressByMediaIDs :many
+-- Newest progress row per title; the same rule as the library's LAST_READ_AT sort.
+SELECT rp.* FROM reading_progress rp
+WHERE rp.id IN (
+  SELECT (
+    SELECT rp2.id FROM reading_progress rp2
+    WHERE rp2.media_id = m.id
+    ORDER BY rp2.updated_at DESC, rp2.id DESC
+    LIMIT 1
+  ) FROM media m WHERE m.id IN (sqlc.slice('media_ids'))
+);
+
 -- name: MaxReadChapterNumber :one
 
 SELECT CAST(COALESCE(MAX(c.number), 0) AS REAL) AS max_number

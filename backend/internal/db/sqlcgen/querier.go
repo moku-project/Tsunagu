@@ -115,6 +115,10 @@ type Querier interface {
 	// A new title from its first source; sync_key is set here because the library trigger reads it on insert.
 	InsertSourceMedia(ctx context.Context, arg InsertSourceMediaParams) (Medium, error)
 	LatestChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
+	// Newest progress row per title; the same rule as the library's LAST_READ_AT sort.
+	LatestReadingProgressByMediaIDs(ctx context.Context, mediaIds []int64) ([]ReadingProgress, error)
+	// Chapter found most recently on an active source of each title.
+	LatestSeenChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
 	LibraryGenreFacets(ctx context.Context, minCount interface{}) ([]LibraryGenreFacetsRow, error)
 	LibraryTagFacets(ctx context.Context, minCount interface{}) ([]LibraryTagFacetsRow, error)
 	ListAllEpisodeStreamPaths(ctx context.Context) ([]ListAllEpisodeStreamPathsRow, error)
