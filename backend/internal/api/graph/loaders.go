@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/vikstrous/dataloadgen"
 
@@ -23,6 +24,8 @@ type Loaders struct {
 	FoldersByMedia         *dataloadgen.Loader[int64, []sqlcgen.Folder]
 	NextUnreadByMedia      *dataloadgen.Loader[int64, *sqlcgen.Chapter]
 	LatestChapterByMedia   *dataloadgen.Loader[int64, *sqlcgen.Chapter]
+	LastReadAtByMedia      *dataloadgen.Loader[int64, *time.Time]
+	LatestSeenAtByMedia    *dataloadgen.Loader[int64, *time.Time]
 	ExtensionByID          *dataloadgen.Loader[int64, *sqlcgen.Extension]
 	MediaByID              *dataloadgen.Loader[int64, *sqlcgen.Medium]
 	TrackLinksByMedia      *dataloadgen.Loader[int64, []sqlcgen.TrackerLink]
@@ -57,6 +60,8 @@ func NewLoaders(q *sqlcgen.Queries) *Loaders {
 		FoldersByMedia:           dataloadgen.NewLoader(foldersByMediaFn(q)),
 		NextUnreadByMedia:        dataloadgen.NewLoader(nextUnreadByMediaFn(q)),
 		LatestChapterByMedia:     dataloadgen.NewLoader(latestChapterByMediaFn(q)),
+		LastReadAtByMedia:        dataloadgen.NewLoader(lastReadAtByMediaFn(q)),
+		LatestSeenAtByMedia:      dataloadgen.NewLoader(latestSeenAtByMediaFn(q)),
 		ExtensionByID:            dataloadgen.NewLoader(extensionByIDBatchFn(q)),
 		MediaByID:                dataloadgen.NewLoader(mediaByIDFn(q)),
 		TrackLinksByMedia:        dataloadgen.NewLoader(trackLinksByMediaFn(q)),
@@ -285,6 +290,48 @@ func latestChapterByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) (
 			if c, ok := m[k]; ok {
 				cc := c
 				out[i] = &cc
+			}
+		}
+		return out, nil
+	}
+}
+
+func lastReadAtByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*time.Time, []error) {
+	return func(ctx context.Context, keys []int64) ([]*time.Time, []error) {
+		rows, err := q.LatestReadingProgressByMediaIDs(ctx, keys)
+		if err != nil {
+			return make([]*time.Time, len(keys)), repeatErr(err, len(keys))
+		}
+		m := make(map[int64]time.Time, len(rows))
+		for _, r := range rows {
+			m[r.MediaID] = r.UpdatedAt
+		}
+		out := make([]*time.Time, len(keys))
+		for i, k := range keys {
+			if t, ok := m[k]; ok {
+				out[i] = &t
+			}
+		}
+		return out, nil
+	}
+}
+
+func latestSeenAtByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*time.Time, []error) {
+	return func(ctx context.Context, keys []int64) ([]*time.Time, []error) {
+		rows, err := q.LatestSeenChapterByMediaIDs(ctx, keys)
+		if err != nil {
+			return make([]*time.Time, len(keys)), repeatErr(err, len(keys))
+		}
+		m := make(map[int64]time.Time, len(rows))
+		for _, r := range rows {
+			if r.FirstSeenAt.Valid {
+				m[r.MediaID] = r.FirstSeenAt.Time
+			}
+		}
+		out := make([]*time.Time, len(keys))
+		for i, k := range keys {
+			if t, ok := m[k]; ok {
+				out[i] = &t
 			}
 		}
 		return out, nil

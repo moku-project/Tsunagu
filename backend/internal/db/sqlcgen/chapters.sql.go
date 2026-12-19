@@ -541,6 +541,65 @@ func (q *Queries) LatestChapterByMediaIDs(ctx context.Context, mediaIds []int64)
 	return items, nil
 }
 
+const latestSeenChapterByMediaIDs = `-- name: LatestSeenChapterByMediaIDs :many
+SELECT c.id, c.media_id, c.source_id, c.external_id, c.title, c.number, c.uploaded_at, c.source_order, c.first_seen_at, c.scanlator, c.bookmarked
+FROM chapters c
+WHERE c.media_id IN (/*SLICE:media_ids*/?)
+  AND c.id = (
+    SELECT c2.id FROM chapters c2
+    WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
+      AND c2.first_seen_at IS NOT NULL
+    ORDER BY c2.first_seen_at DESC, c2.id DESC
+    LIMIT 1
+  )
+`
+
+// Chapter found most recently on an active source of each title.
+func (q *Queries) LatestSeenChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error) {
+	query := latestSeenChapterByMediaIDs
+	var queryParams []interface{}
+	if len(mediaIds) > 0 {
+		for _, v := range mediaIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:media_ids*/?", strings.Repeat(",?", len(mediaIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:media_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Chapter{}
+	for rows.Next() {
+		var i Chapter
+		if err := rows.Scan(
+			&i.ID,
+			&i.MediaID,
+			&i.SourceID,
+			&i.ExternalID,
+			&i.Title,
+			&i.Number,
+			&i.UploadedAt,
+			&i.SourceOrder,
+			&i.FirstSeenAt,
+			&i.Scanlator,
+			&i.Bookmarked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllEpisodeStreamPaths = `-- name: ListAllEpisodeStreamPaths :many
 SELECT chapter_id, local_path FROM anime_episode_streams
 WHERE local_path IS NOT NULL AND local_path != ''
