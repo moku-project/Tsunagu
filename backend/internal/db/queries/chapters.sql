@@ -92,6 +92,19 @@ WHERE c.media_id IN (sqlc.slice('media_ids'))
     LIMIT 1
   );
 
+-- name: LatestSeenChapterByMediaIDs :many
+-- Chapter found most recently on an active source of each title.
+SELECT c.* FROM chapters c
+WHERE c.id IN (
+  SELECT (
+    SELECT c2.id FROM chapters c2
+    WHERE c2.media_id = m.id AND c2.source_id IN (SELECT source_id FROM active_sources)
+      AND c2.first_seen_at IS NOT NULL
+    ORDER BY c2.first_seen_at DESC, c2.id DESC
+    LIMIT 1
+  ) FROM media m WHERE m.id IN (sqlc.slice('media_ids'))
+);
+
 -- name: UpsertMangaPage :exec
 INSERT INTO manga_pages (chapter_id, page_number, local_path)
 VALUES (?, ?, ?)
