@@ -1554,7 +1554,7 @@ func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
 			return total, err
 		}
 		for _, id := range ids {
-			for _, pattern := range []string{"%d.*", "%d-original.*"} {
+			for _, pattern := range []string{"%d.*", "%d-original.*", "%d-w*.*"} {
 				matches, _ := filepath.Glob(filepath.Join(s.mediaDir, "covers", fmt.Sprintf(pattern, id)))
 				for _, p := range matches {
 					_ = os.Remove(p)

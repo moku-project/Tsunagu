@@ -1,10 +1,13 @@
 package rest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	goimage "image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -73,5 +76,35 @@ func TestRemoteImageServedFromFreshCache(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/proxy/img/"+base64.URLEncoding.EncodeToString([]byte(u)), nil))
 	if rec.Code != http.StatusOK || !strings.HasSuffix(rec.Body.String(), "cached") {
 		t.Fatalf("status %d body %q; want the cached copy without fetching", rec.Code, rec.Body.String())
+	}
+}
+
+// ?w= serves a resized copy of a cached cover and keeps the original for full-size requests.
+func TestRemoteImageServedAtRequestedWidth(t *testing.T) {
+	dir := t.TempDir()
+	h := &RemoteCoverProxyHandler{CoverCacheDir: dir, lastPrune: time.Now()}
+	u := "https://images.example.com/big.png"
+	sum := sha256.Sum256([]byte(u))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, goimage.NewGray(goimage.Rect(0, 0, 900, 1200))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, hex.EncodeToString(sum[:])+".png"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get := func(query string) goimage.Config {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/proxy/img/"+base64.URLEncoding.EncodeToString([]byte(u))+query, nil))
+		cfg, _, err := goimage.DecodeConfig(rec.Body)
+		if rec.Code != http.StatusOK || err != nil {
+			t.Fatalf("%s: status %d, %v", query, rec.Code, err)
+		}
+		return cfg
+	}
+	if cfg := get("?w=300"); cfg.Width != 384 || cfg.Height != 512 {
+		t.Fatalf("?w=300 gave %dx%d, want 384x512", cfg.Width, cfg.Height)
+	}
+	if cfg := get(""); cfg.Width != 900 {
+		t.Fatalf("no width gave %d wide, want the 900 wide original", cfg.Width)
 	}
 }
