@@ -14,19 +14,29 @@ import (
 )
 
 type Manager struct {
-	q *sqlcgen.Queries
+	q    *sqlcgen.Queries
+	life context.Context
 
 	mu    sync.RWMutex
 	m     *matcher
 	rules []Rule
 
-	level        atomic.Int32
-	recomputing  atomic.Bool
-	recomputeDue atomic.Bool
+	level atomic.Int32
+
+	passMu  sync.Mutex
+	running bool
+	next    *pass
 }
 
-func New(q *sqlcgen.Queries) (*Manager, error) {
-	mgr := &Manager{q: q}
+// A queued re-rank, shared by every call that arrives before it starts.
+type pass struct {
+	done chan struct{}
+	err  error
+}
+
+// Passes run on life, not a caller's context, so a client that stops waiting doesn't cut one short.
+func New(life context.Context, q *sqlcgen.Queries) (*Manager, error) {
+	mgr := &Manager{q: q, life: life}
 	if err := mgr.reload(context.Background()); err != nil {
 		return nil, err
 	}
@@ -102,11 +112,10 @@ func (mgr *Manager) AddRule(ctx context.Context, category, field, keyword string
 	if err := mgr.reload(ctx); err != nil {
 		return Rule{}, err
 	}
-	go mgr.RecomputeAll(context.Background())
 	return Rule{
 		ID: row.ID, Category: row.Category, Field: row.Field, Keyword: row.Keyword,
 		MinWeight: int(row.MinWeight), BlockLevel: int(row.BlockLevel), IsDefault: row.IsDefault != 0,
-	}, nil
+	}, mgr.RecomputeAll(ctx)
 }
 
 func (mgr *Manager) RemoveRule(ctx context.Context, id int64) error {
@@ -116,8 +125,7 @@ func (mgr *Manager) RemoveRule(ctx context.Context, id int64) error {
 	if err := mgr.reload(ctx); err != nil {
 		return err
 	}
-	go mgr.RecomputeAll(context.Background())
-	return nil
+	return mgr.RecomputeAll(ctx)
 }
 
 func (mgr *Manager) ResetRules(ctx context.Context) error {
@@ -127,8 +135,7 @@ func (mgr *Manager) ResetRules(ctx context.Context) error {
 	if err := mgr.reload(ctx); err != nil {
 		return err
 	}
-	go mgr.RecomputeAll(context.Background())
-	return nil
+	return mgr.RecomputeAll(ctx)
 }
 
 func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
@@ -160,20 +167,38 @@ func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	return mgr.q.SetMediaContentBlockRank(ctx, sqlcgen.SetMediaContentBlockRankParams{ContentBlockRank: nr, ID: mediaID})
 }
 
-// A call during a pass makes it go round again, since titles it already ranked used the old rules.
+// RecomputeAll returns once every title is ranked by the rules as they stood at the call.
+// Calls made during a pass share the next one, run by whichever caller is already running passes.
 func (mgr *Manager) RecomputeAll(ctx context.Context) error {
-	mgr.recomputeDue.Store(true)
-	for mgr.recomputing.CompareAndSwap(false, true) {
-		var err error
-		for err == nil && mgr.recomputeDue.Swap(false) {
-			err = mgr.recomputePass(ctx)
-		}
-		mgr.recomputing.Store(false)
-		if err != nil || !mgr.recomputeDue.Load() {
-			return err
+	mgr.passMu.Lock()
+	if mgr.next == nil {
+		mgr.next = &pass{done: make(chan struct{})}
+	}
+	mine := mgr.next
+	if mgr.running {
+		mgr.passMu.Unlock()
+		select {
+		case <-mine.done:
+			return mine.err
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
-	return nil
+	mgr.running = true
+	mgr.passMu.Unlock()
+	for {
+		mgr.passMu.Lock()
+		p := mgr.next
+		mgr.next = nil
+		if p == nil {
+			mgr.running = false
+			mgr.passMu.Unlock()
+			return mine.err
+		}
+		mgr.passMu.Unlock()
+		p.err = mgr.recomputePass(mgr.life)
+		close(p.done)
+	}
 }
 
 // Bump rankVersion when blockRank changes, so stored ranks are redone once.

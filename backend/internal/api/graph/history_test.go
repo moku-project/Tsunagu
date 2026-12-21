@@ -139,7 +139,7 @@ func TestLibraryCanSkipTheContentFilter(t *testing.T) {
 		}
 	}
 	q := sqlcgen.New(conn)
-	cf, err := contentfilter.New(q)
+	cf, err := contentfilter.New(ctx, q)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -172,7 +172,7 @@ func Start(opts Options) (*Server, error) {
 
 	store := config.NewStore(bootCfg, q, tomlPath, activeKeys)
 
-	cfMgr, err := contentfilter.New(q)
+	cfMgr, err := contentfilter.New(life, q)
 	if err != nil {
 		return nil, fmt.Errorf("content filter: %w", err)
 	}
