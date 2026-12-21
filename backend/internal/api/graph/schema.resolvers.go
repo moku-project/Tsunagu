@@ -645,8 +645,7 @@ func (r *mutationResolver) ResetContentFilterRules(ctx context.Context) (bool, e
 }
 
 func (r *mutationResolver) RecomputeContentFilter(ctx context.Context) (bool, error) {
-	go func() { _ = r.Cf.RecomputeAll(context.Background()) }()
-	return true, nil
+	return true, r.Cf.RecomputeAll(ctx)
 }
 
 func (r *mutationResolver) InstallCloudflareSolver(ctx context.Context) (*model.CloudflareSolver, error) {

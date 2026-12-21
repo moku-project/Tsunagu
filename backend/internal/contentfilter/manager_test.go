@@ -1,0 +1,71 @@
+package contentfilter
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"tsunagu/backend/internal/db"
+	"tsunagu/backend/internal/db/sqlcgen"
+)
+
+func TestRuleChangesReturnOnceTheLibraryIsRanked(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO repositories (index_url, name) VALUES ('https://example.com/index.json', 'Example')`,
+		`INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, apk_url, installed) VALUES (1, 'example.source', 'Example', '1', 'manga', 'en', 'x.apk', 1)`,
+		`INSERT INTO media (id, extension_id, external_id, content_type, title, added_at) VALUES (1, 1, '/a', 'manga', 'Zzblocked Story', CURRENT_TIMESTAMP), (2, 1, '/b', 'manga', 'Fine Story', CURRENT_TIMESTAMP)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mgr, err := New(ctx, sqlcgen.New(conn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rank := func(id int) sql.NullInt64 {
+		var r sql.NullInt64
+		if err := conn.QueryRowContext(ctx, `SELECT content_block_rank FROM media WHERE id = ?`, id).Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	// Concurrent calls share passes; every one must still see its own change applied.
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := mgr.RecomputeAll(ctx); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	rule, err := mgr.AddRule(ctx, "custom", "title", "zzblocked", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	if r := rank(1); !r.Valid || r.Int64 != 2 {
+		t.Fatalf("blocked title ranked %+v right after AddRule", r)
+	}
+	if r := rank(2); r.Valid {
+		t.Fatalf("other title ranked %+v", r)
+	}
+
+	if err := mgr.RemoveRule(ctx, rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := rank(1); r.Valid && r.Int64 == 2 {
+		t.Fatalf("title still blocked right after RemoveRule: %+v", r)
+	}
+}
