@@ -167,8 +167,7 @@ func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	return mgr.q.SetMediaContentBlockRank(ctx, sqlcgen.SetMediaContentBlockRankParams{ContentBlockRank: nr, ID: mediaID})
 }
 
-// RecomputeAll returns once every title is ranked by the rules as they stood at the call.
-// Calls made during a pass share the next one, run by whichever caller is already running passes.
+// RecomputeAll returns once every title is ranked by the rules as they stood at the call; calls made during a pass share the next one.
 func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 	mgr.passMu.Lock()
 	if mgr.next == nil {
