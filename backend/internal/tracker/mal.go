@@ -309,6 +309,7 @@ type malNode struct {
 		NumChaptersRead float64 `json:"num_chapters_read"`
 		NumEpWatched    float64 `json:"num_episodes_watched"`
 		IsRereading     bool    `json:"is_rereading"`
+		IsRewatching    bool    `json:"is_rewatching"`
 		StartDate       string  `json:"start_date"`
 		FinishDate      string  `json:"finish_date"`
 	} `json:"my_list_status"`
@@ -368,12 +369,8 @@ func (m *MAL) Search(ctx context.Context, a Auth, q, contentType string) ([]Sear
 }
 
 func (m *MAL) node(ctx context.Context, token, kind, id string) (malNode, error) {
-	fields := "id,title,num_chapters,status,my_list_status{status,score,num_chapters_read,is_rereading,start_date,finish_date}"
-	if kind == "anime" {
-		fields = "id,title,num_episodes,status,my_list_status{status,score,num_episodes_watched,is_rereading,start_date,finish_date}"
-	}
 	var n malNode
-	err := m.get(ctx, token, fmt.Sprintf("/%s/%s?fields=%s", kind, id, fields), &n)
+	err := m.get(ctx, token, fmt.Sprintf("/%s/%s?fields=%s", kind, id, malNodeFields(kind)), &n)
 	return n, err
 }
 
@@ -395,7 +392,7 @@ func (m *MAL) trackFromNode(kind, id string, n malNode) Track {
 		} else {
 			t.LastChapterRead = s.NumChaptersRead
 		}
-		t.Status = malStatusToCanonical(s.Status, s.IsRereading)
+		t.Status = malStatusToCanonical(s.Status, s.IsRereading || s.IsRewatching)
 		t.StartedAt = parseMALDate(s.StartDate)
 		t.FinishedAt = parseMALDate(s.FinishDate)
 	}
@@ -417,18 +414,7 @@ func (m *MAL) Refresh(ctx context.Context, a Auth, t Track) (Track, error) {
 
 func (m *MAL) Push(ctx context.Context, a Auth, t Track) (Track, error) {
 	kind, id := malSplitID(t.RemoteID)
-	form := url.Values{}
-	form.Set("status", canonicalToMALStatus(t.Status, kind))
-	form.Set("score", strconv.Itoa(int(t.Score+0.5)))
-	if kind == "anime" {
-		form.Set("num_watched_episodes", strconv.Itoa(int(t.LastChapterRead+0.5)))
-	} else {
-		form.Set("num_chapters_read", strconv.Itoa(int(t.LastChapterRead+0.5)))
-	}
-	if t.Status == StatusRereading {
-		form.Set("is_rereading", "true")
-	}
-	if err := m.patch(ctx, a.AccessToken, fmt.Sprintf("/%s/%s/my_list_status", kind, id), form, nil); err != nil {
+	if err := m.patch(ctx, a.AccessToken, fmt.Sprintf("/%s/%s/my_list_status", kind, id), malPushForm(kind, t), nil); err != nil {
 		return Track{}, err
 	}
 	return m.Refresh(ctx, a, t)
@@ -446,6 +432,30 @@ func (m *MAL) ListLibrary(ctx context.Context, a Auth, contentType string, statu
 	return nil, fmt.Errorf("library list not implemented for MyAnimeList yet")
 }
 
+// MAL names the flag is_rewatching on anime and is_rereading on manga.
+func malNodeFields(kind string) string {
+	if kind == "anime" {
+		return "id,title,num_episodes,status,my_list_status{status,score,num_episodes_watched,is_rewatching,start_date,finish_date}"
+	}
+	return "id,title,num_chapters,status,my_list_status{status,score,num_chapters_read,is_rereading,start_date,finish_date}"
+}
+
+// malPushForm always sends the reread flag, so leaving a reread clears it on MAL.
+func malPushForm(kind string, t Track) url.Values {
+	form := url.Values{}
+	form.Set("status", canonicalToMALStatus(t.Status, kind))
+	form.Set("score", strconv.Itoa(int(t.Score+0.5)))
+	rereading := strconv.FormatBool(t.Status == StatusRereading)
+	if kind == "anime" {
+		form.Set("num_watched_episodes", strconv.Itoa(int(t.LastChapterRead+0.5)))
+		form.Set("is_rewatching", rereading)
+	} else {
+		form.Set("num_chapters_read", strconv.Itoa(int(t.LastChapterRead+0.5)))
+		form.Set("is_rereading", rereading)
+	}
+	return form
+}
+
 func malStatusToCanonical(s string, rereading bool) Status {
 	switch s {
 	case "reading", "watching":
@@ -454,6 +464,10 @@ func malStatusToCanonical(s string, rereading bool) Status {
 		}
 		return StatusReading
 	case "completed":
+		// A reread can sit on completed with the flag set.
+		if rereading {
+			return StatusRereading
+		}
 		return StatusCompleted
 	case "on_hold":
 		return StatusOnHold
