@@ -22,7 +22,13 @@ import (
 const (
 	malAuthorize = "https://myanimelist.net/v1/oauth2/authorize"
 	malToken     = "https://myanimelist.net/v1/oauth2/token"
-	malAPI       = "https://api.myanimelist.net/v2"
+)
+
+var malAPI = "https://api.myanimelist.net/v2"
+
+const (
+	malListPage     = 1000
+	malListMaxPages = 100
 )
 
 type MAL struct {
@@ -33,6 +39,7 @@ type MAL struct {
 
 	mu   sync.Mutex
 	pkce map[string]pkceEntry
+	list libraryCache
 }
 
 type pkceEntry struct {
@@ -325,11 +332,14 @@ type malNode struct {
 		Medium string `json:"medium"`
 		Large  string `json:"large"`
 	} `json:"main_picture"`
-	Synopsis     string `json:"synopsis"`
-	NumChapters  int    `json:"num_chapters"`
-	NumEpisodes  int    `json:"num_episodes"`
-	Status       string `json:"status"`
-	MediaType    string `json:"media_type"`
+	Synopsis    string `json:"synopsis"`
+	NumChapters int    `json:"num_chapters"`
+	NumEpisodes int    `json:"num_episodes"`
+	Status      string `json:"status"`
+	MediaType   string `json:"media_type"`
+	AltTitles   struct {
+		En string `json:"en"`
+	} `json:"alternative_titles"`
 	MyListStatus *struct {
 		Status          string  `json:"status"`
 		Score           float64 `json:"score"`
@@ -429,7 +439,85 @@ func (m *MAL) trackFromNode(kind, id string, n malNode) Track {
 	return t
 }
 
+// MAL filters one status at a time and never by rereading, so the list is filtered here.
+func (m *MAL) ListLibrary(ctx context.Context, a Auth, contentType string, statuses []Status) ([]LibraryEntry, error) {
+	kind := "manga"
+	if contentType == "anime" {
+		kind = "anime"
+	}
+	wanted := make(map[Status]bool, len(statuses))
+	for _, s := range statuses {
+		wanted[s] = true
+	}
+	fields := "media_type,alternative_titles,main_picture,num_chapters,list_status"
+	if kind == "anime" {
+		fields = "media_type,alternative_titles,main_picture,num_episodes,list_status"
+	}
+
+	var entries []LibraryEntry
+	for page := 0; page < malListMaxPages; page++ {
+		var out struct {
+			Data []struct {
+				Node       malNode `json:"node"`
+				ListStatus struct {
+					Status          string  `json:"status"`
+					Score           float64 `json:"score"`
+					NumChaptersRead float64 `json:"num_chapters_read"`
+					NumEpWatched    float64 `json:"num_episodes_watched"`
+					IsRereading     bool    `json:"is_rereading"`
+					IsRewatching    bool    `json:"is_rewatching"`
+				} `json:"list_status"`
+			} `json:"data"`
+			Paging struct {
+				Next string `json:"next"`
+			} `json:"paging"`
+		}
+		// nsfw=true: without it MAL leaves adult titles out of the user's own list.
+		p := fmt.Sprintf("/users/@me/%slist?fields=%s&limit=%d&offset=%d&nsfw=true", kind, fields, malListPage, page*malListPage)
+		if err := m.get(ctx, a.AccessToken, p, &out); err != nil {
+			return nil, err
+		}
+		for _, d := range out.Data {
+			n, ls := d.Node, d.ListStatus
+			isNovel := strings.Contains(n.MediaType, "novel")
+			if kind == "manga" && isNovel != (contentType == "novel") {
+				continue
+			}
+			status := malStatusToCanonical(ls.Status, ls.IsRereading || ls.IsRewatching)
+			if len(wanted) > 0 && !wanted[status] {
+				continue
+			}
+			e := LibraryEntry{
+				RemoteID:      malJoinID(kind, strconv.Itoa(n.ID)),
+				Title:         n.Title,
+				TitleRomaji:   n.Title,
+				TitleEnglish:  strings.TrimSpace(n.AltTitles.En),
+				Status:        status,
+				RemoteStatus:  ls.Status,
+				Progress:      ls.NumChaptersRead,
+				Score:         ls.Score,
+				CoverURL:      firstNonEmpty(n.MainPic.Large, n.MainPic.Medium),
+				MediaType:     "MANGA",
+				URL:           fmt.Sprintf("https://myanimelist.net/%s/%d", kind, n.ID),
+				TotalChapters: n.NumChapters,
+			}
+			if kind == "anime" {
+				e.Progress, e.MediaType, e.TotalChapters = ls.NumEpWatched, "ANIME", n.NumEpisodes
+			}
+			entries = append(entries, e)
+		}
+		if out.Paging.Next == "" || len(out.Data) == 0 {
+			break
+		}
+	}
+	m.list.remember(entries)
+	return entries, nil
+}
+
 func (m *MAL) Bind(ctx context.Context, a Auth, remoteID string) (Track, error) {
+	if t, ok := m.list.track(remoteID); ok {
+		return t, nil
+	}
 	kind, id := malSplitID(remoteID)
 	n, err := m.node(ctx, a.AccessToken, kind, id)
 	if err != nil {
@@ -439,7 +527,12 @@ func (m *MAL) Bind(ctx context.Context, a Auth, remoteID string) (Track, error) 
 }
 
 func (m *MAL) Refresh(ctx context.Context, a Auth, t Track) (Track, error) {
-	return m.Bind(ctx, a, t.RemoteID)
+	kind, id := malSplitID(t.RemoteID)
+	n, err := m.node(ctx, a.AccessToken, kind, id)
+	if err != nil {
+		return Track{}, err
+	}
+	return m.trackFromNode(kind, id, n), nil
 }
 
 func (m *MAL) Push(ctx context.Context, a Auth, t Track) (Track, error) {

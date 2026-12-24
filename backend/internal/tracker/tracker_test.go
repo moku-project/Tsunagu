@@ -17,12 +17,17 @@ func TestLegacyStatus(t *testing.T) {
 	}
 }
 
+// noLister hides every method that isn't part of Service.
+type noLister struct{ Service }
+
 func TestCapabilities(t *testing.T) {
 	mal := NewMAL(MALConfig{})
-	if _, ok := Service(mal).(LibraryLister); ok {
-		t.Error("MAL can't list a library yet, so it shouldn't be a LibraryLister")
+	for _, s := range []Service{mal, NewAniList("")} {
+		if _, ok := s.(LibraryLister); !ok {
+			t.Errorf("%s should be a LibraryLister", s.Name())
+		}
 	}
-	if _, ok := Service(NewAniList("")).(LibraryLister); !ok {
-		t.Error("AniList should be a LibraryLister")
+	if _, ok := Service(noLister{mal}).(LibraryLister); ok {
+		t.Error("a tracker without ListLibrary shouldn't be a LibraryLister")
 	}
 }
