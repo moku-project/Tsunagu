@@ -543,7 +543,7 @@ type ComplexityRoot struct {
 		SyncNearby               func(childComplexity int) int
 		SyncStatus               func(childComplexity int) int
 		TrackSearch              func(childComplexity int, trackerKey string, query string, contentType *model.ContentType) int
-		TrackerLibrary           func(childComplexity int, trackerKey string, contentType model.ContentType, statuses []string) int
+		TrackerLibrary           func(childComplexity int, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) int
 		Trackers                 func(childComplexity int) int
 		WebUI                    func(childComplexity int) int
 	}
@@ -828,15 +828,17 @@ type ComplexityRoot struct {
 	}
 
 	Tracker struct {
-		AuthURL       func(childComplexity int) int
-		Configured    func(childComplexity int) int
-		IconURL       func(childComplexity int) int
-		IsLoggedIn    func(childComplexity int) int
-		Key           func(childComplexity int) int
-		Name          func(childComplexity int) int
-		ScoreOptions  func(childComplexity int) int
-		StatusOptions func(childComplexity int) int
-		Username      func(childComplexity int) int
+		AuthURL               func(childComplexity int) int
+		Configured            func(childComplexity int) int
+		ContentTypes          func(childComplexity int) int
+		IconURL               func(childComplexity int) int
+		IsLoggedIn            func(childComplexity int) int
+		Key                   func(childComplexity int) int
+		Name                  func(childComplexity int) int
+		ScoreOptions          func(childComplexity int) int
+		StatusOptions         func(childComplexity int) int
+		SupportsLibraryImport func(childComplexity int) int
+		Username              func(childComplexity int) int
 	}
 
 	TrackerLibraryEntry struct {
@@ -846,6 +848,7 @@ type ComplexityRoot struct {
 		RemoteID      func(childComplexity int) int
 		Score         func(childComplexity int) int
 		Status        func(childComplexity int) int
+		StatusValue   func(childComplexity int) int
 		Title         func(childComplexity int) int
 		TitleEnglish  func(childComplexity int) int
 		TitleRomaji   func(childComplexity int) int
@@ -1074,7 +1077,7 @@ type QueryResolver interface {
 	DatabaseBackups(ctx context.Context) ([]*model.DatabaseBackup, error)
 	Trackers(ctx context.Context) ([]*model.Tracker, error)
 	TrackSearch(ctx context.Context, trackerKey string, query string, contentType *model.ContentType) ([]*model.TrackSearchResult, error)
-	TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string) ([]*model.TrackerLibraryEntry, error)
+	TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) ([]*model.TrackerLibraryEntry, error)
 	SearchMetadata(ctx context.Context, query string, contentType model.ContentType, provider *string) ([]*model.MetadataCandidate, error)
 	SkipTimestamps(ctx context.Context, chapterID string, episodeLengthMs *int32) ([]*model.SkipMarker, error)
 	ReadingSessions(ctx context.Context, limit *int32, before *time.Time, mediaID *string) ([]*model.ReadingSession, error)
@@ -4118,7 +4121,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Query.TrackerLibrary(childComplexity, args["trackerKey"].(string), args["contentType"].(model.ContentType), args["statuses"].([]string)), true
+		return e.ComplexityRoot.Query.TrackerLibrary(childComplexity, args["trackerKey"].(string), args["contentType"].(model.ContentType), args["statuses"].([]string), args["statusValues"].([]int32)), true
 	case "Query.trackers":
 		if e.ComplexityRoot.Query.Trackers == nil {
 			break
@@ -5257,6 +5260,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Tracker.Configured(childComplexity), true
+	case "Tracker.contentTypes":
+		if e.ComplexityRoot.Tracker.ContentTypes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tracker.ContentTypes(childComplexity), true
 	case "Tracker.iconUrl":
 		if e.ComplexityRoot.Tracker.IconURL == nil {
 			break
@@ -5293,6 +5302,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Tracker.StatusOptions(childComplexity), true
+	case "Tracker.supportsLibraryImport":
+		if e.ComplexityRoot.Tracker.SupportsLibraryImport == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tracker.SupportsLibraryImport(childComplexity), true
 	case "Tracker.username":
 		if e.ComplexityRoot.Tracker.Username == nil {
 			break
@@ -5336,6 +5351,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TrackerLibraryEntry.Status(childComplexity), true
+	case "TrackerLibraryEntry.statusValue":
+		if e.ComplexityRoot.TrackerLibraryEntry.StatusValue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TrackerLibraryEntry.StatusValue(childComplexity), true
 	case "TrackerLibraryEntry.title":
 		if e.ComplexityRoot.TrackerLibraryEntry.Title == nil {
 			break
@@ -6836,6 +6857,10 @@ func (ec *executionContext) childFields_Tracker(ctx context.Context, field graph
 		return ec.fieldContext_Tracker_statusOptions(ctx, field)
 	case "iconUrl":
 		return ec.fieldContext_Tracker_iconUrl(ctx, field)
+	case "contentTypes":
+		return ec.fieldContext_Tracker_contentTypes(ctx, field)
+	case "supportsLibraryImport":
+		return ec.fieldContext_Tracker_supportsLibraryImport(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Tracker", field.Name)
 }
@@ -6852,6 +6877,8 @@ func (ec *executionContext) childFields_TrackerLibraryEntry(ctx context.Context,
 		return ec.fieldContext_TrackerLibraryEntry_titleEnglish(ctx, field)
 	case "status":
 		return ec.fieldContext_TrackerLibraryEntry_status(ctx, field)
+	case "statusValue":
+		return ec.fieldContext_TrackerLibraryEntry_statusValue(ctx, field)
 	case "progress":
 		return ec.fieldContext_TrackerLibraryEntry_progress(ctx, field)
 	case "score":
@@ -9447,6 +9474,14 @@ func (ec *executionContext) field_Query_trackerLibrary_args(ctx context.Context,
 		return nil, err
 	}
 	args["statuses"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "statusValues",
+		func(ctx context.Context, v any) ([]int32, error) {
+			return ec.unmarshalOInt2ᚕint32ᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["statusValues"] = arg3
 	return args, nil
 }
 
@@ -21191,7 +21226,7 @@ func (ec *executionContext) _Query_trackerLibrary(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().TrackerLibrary(ctx, fc.Args["trackerKey"].(string), fc.Args["contentType"].(model.ContentType), fc.Args["statuses"].([]string))
+			return ec.Resolvers.Query().TrackerLibrary(ctx, fc.Args["trackerKey"].(string), fc.Args["contentType"].(model.ContentType), fc.Args["statuses"].([]string), fc.Args["statusValues"].([]int32))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*model.TrackerLibraryEntry) graphql.Marshaler {
@@ -26180,6 +26215,52 @@ func (ec *executionContext) fieldContext_Tracker_iconUrl(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Tracker", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _Tracker_contentTypes(ctx context.Context, field graphql.CollectedField, obj *model.Tracker) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tracker_contentTypes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContentTypes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []model.ContentType) graphql.Marshaler {
+			return ec.marshalNContentType2ᚕtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐContentTypeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tracker_contentTypes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tracker", field, false, false, errors.New("field of type ContentType does not have child fields"))
+}
+
+func (ec *executionContext) _Tracker_supportsLibraryImport(ctx context.Context, field graphql.CollectedField, obj *model.Tracker) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tracker_supportsLibraryImport(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SupportsLibraryImport, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tracker_supportsLibraryImport(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tracker", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _TrackerLibraryEntry_remoteId(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26293,6 +26374,29 @@ func (ec *executionContext) _TrackerLibraryEntry_status(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_TrackerLibraryEntry_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _TrackerLibraryEntry_statusValue(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TrackerLibraryEntry_statusValue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StatusValue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TrackerLibraryEntry_statusValue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
 func (ec *executionContext) _TrackerLibraryEntry_progress(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
@@ -36186,6 +36290,16 @@ func (ec *executionContext) _Tracker(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "contentTypes":
+			out.Values[i] = ec._Tracker_contentTypes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "supportsLibraryImport":
+			out.Values[i] = ec._Tracker_supportsLibraryImport(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -36241,6 +36355,11 @@ func (ec *executionContext) _TrackerLibraryEntry(ctx context.Context, sel ast.Se
 			}
 		case "status":
 			out.Values[i] = ec._TrackerLibraryEntry_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "statusValue":
+			out.Values[i] = ec._TrackerLibraryEntry_statusValue(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -38931,6 +39050,41 @@ func (ec *executionContext) marshalOID2ᚖstring(ctx context.Context, sel ast.Se
 	_ = ctx
 	res := graphql.MarshalID(*v)
 	return res
+}
+
+func (ec *executionContext) unmarshalOInt2ᚕint32ᚄ(ctx context.Context, v any) ([]int32, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int32, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNInt2int32(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOInt2ᚕint32ᚄ(ctx context.Context, sel ast.SelectionSet, v []int32) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNInt2int32(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOInt2ᚖint32(ctx context.Context, v any) (*int32, error) {

@@ -183,6 +183,9 @@ type Tracker {
   statusOptions: [TrackStatus!]!
 
   iconUrl: String
+
+  contentTypes: [ContentType!]!
+  supportsLibraryImport: Boolean!
 }
 
 type TrackStatus {
@@ -211,7 +214,8 @@ type TrackerLibraryEntry {
   title: String!
   titleRomaji: String
   titleEnglish: String
-  status: String!
+  status: String! @deprecated(reason: "The tracker's own status word. Use statusValue.")
+  statusValue: Int!
   progress: Float!
   score: Float!
   coverUrl: String
@@ -538,7 +542,12 @@ type Query {
 
   trackSearch(trackerKey: String!, query: String!, contentType: ContentType): [TrackSearchResult!]!
 
-  trackerLibrary(trackerKey: String!, contentType: ContentType!, statuses: [String!]): [TrackerLibraryEntry!]!
+  trackerLibrary(
+    trackerKey: String!
+    contentType: ContentType!
+    statuses: [String!] @deprecated(reason: "AniList status words. Use statusValues.")
+    statusValues: [Int!]
+  ): [TrackerLibraryEntry!]!
 
   searchMetadata(query: String!, contentType: ContentType!, provider: String): [MetadataCandidate!]!
 

@@ -2335,9 +2335,13 @@ func (r *queryResolver) TrackSearch(ctx context.Context, trackerKey string, quer
 	return out, nil
 }
 
-func (r *queryResolver) TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string) ([]*model.TrackerLibraryEntry, error) {
+func (r *queryResolver) TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) ([]*model.TrackerLibraryEntry, error) {
 	ct := contentTypeToString(&contentType)
-	res, err := r.Tk.ListLibrary(ctx, trackerKey, ct, statuses)
+	wanted, err := trackerLibraryStatuses(statuses, statusValues)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.Tk.ListLibrary(ctx, trackerKey, ct, wanted)
 	if err != nil {
 		return nil, err
 	}

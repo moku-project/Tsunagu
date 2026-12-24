@@ -134,6 +134,12 @@ func toTracker(i tracker.Info) *model.Tracker {
 		IsLoggedIn:    i.IsLoggedIn,
 		ScoreOptions:  i.ScoreOptions,
 		StatusOptions: trackStatusOptions(),
+
+		ContentTypes:          make([]model.ContentType, 0, len(i.ContentTypes)),
+		SupportsLibraryImport: i.SupportsLibraryImport,
+	}
+	for _, ct := range i.ContentTypes {
+		m.ContentTypes = append(m.ContentTypes, contentType(ct))
 	}
 	if m.ScoreOptions == nil {
 		m.ScoreOptions = []string{}
@@ -158,6 +164,30 @@ func trackStatusOptions() []*model.TrackStatus {
 		out = append(out, &model.TrackStatus{Value: int32(s), Name: s.String(), AnimeName: s.AnimeString()})
 	}
 	return out
+}
+
+// Prefers canonical status values, falling back to the AniList words older clients send.
+func trackerLibraryStatuses(legacy []string, values []int32) ([]tracker.Status, error) {
+	if values != nil {
+		out := make([]tracker.Status, 0, len(values))
+		for _, v := range values {
+			s := tracker.Status(v)
+			if !s.Valid() {
+				return nil, fmt.Errorf("unknown tracker status %d", v)
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	}
+	out := make([]tracker.Status, 0, len(legacy))
+	for _, k := range legacy {
+		s, ok := tracker.LegacyStatus(k)
+		if !ok {
+			return nil, fmt.Errorf("unknown tracker status %q", k)
+		}
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 func toTrackSearchResult(r tracker.SearchResult) *model.TrackSearchResult {
@@ -190,11 +220,12 @@ func toTrackSearchResult(r tracker.SearchResult) *model.TrackSearchResult {
 
 func toTrackerLibraryEntry(e tracker.LibraryEntry) *model.TrackerLibraryEntry {
 	m := &model.TrackerLibraryEntry{
-		RemoteID: e.RemoteID,
-		Title:    e.Title,
-		Status:   e.Status,
-		Progress: e.Progress,
-		Score:    e.Score,
+		RemoteID:    e.RemoteID,
+		Title:       e.Title,
+		Status:      e.RemoteStatus,
+		StatusValue: int32(e.Status),
+		Progress:    e.Progress,
+		Score:       e.Score,
 	}
 	if e.TitleRomaji != "" {
 		v := e.TitleRomaji

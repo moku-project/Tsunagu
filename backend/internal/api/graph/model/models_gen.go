@@ -848,15 +848,17 @@ type TrackStatus struct {
 }
 
 type Tracker struct {
-	Key           string         `json:"key"`
-	Name          string         `json:"name"`
-	Configured    bool           `json:"configured"`
-	IsLoggedIn    bool           `json:"isLoggedIn"`
-	AuthURL       *string        `json:"authUrl,omitempty"`
-	Username      *string        `json:"username,omitempty"`
-	ScoreOptions  []string       `json:"scoreOptions"`
-	StatusOptions []*TrackStatus `json:"statusOptions"`
-	IconURL       *string        `json:"iconUrl,omitempty"`
+	Key                   string         `json:"key"`
+	Name                  string         `json:"name"`
+	Configured            bool           `json:"configured"`
+	IsLoggedIn            bool           `json:"isLoggedIn"`
+	AuthURL               *string        `json:"authUrl,omitempty"`
+	Username              *string        `json:"username,omitempty"`
+	ScoreOptions          []string       `json:"scoreOptions"`
+	StatusOptions         []*TrackStatus `json:"statusOptions"`
+	IconURL               *string        `json:"iconUrl,omitempty"`
+	ContentTypes          []ContentType  `json:"contentTypes"`
+	SupportsLibraryImport bool           `json:"supportsLibraryImport"`
 }
 
 type TrackerLibraryEntry struct {
@@ -865,6 +867,7 @@ type TrackerLibraryEntry struct {
 	TitleRomaji   *string `json:"titleRomaji,omitempty"`
 	TitleEnglish  *string `json:"titleEnglish,omitempty"`
 	Status        string  `json:"status"`
+	StatusValue   int32   `json:"statusValue"`
 	Progress      float64 `json:"progress"`
 	Score         float64 `json:"score"`
 	CoverURL      *string `json:"coverUrl,omitempty"`
