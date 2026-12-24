@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
@@ -83,5 +84,33 @@ func TestLoopbackAsLocalhost(t *testing.T) {
 		if got := loopbackAsLocalhost(in); got != want {
 			t.Errorf("loopbackAsLocalhost(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestMALRereadFlags(t *testing.T) {
+	cases := []struct {
+		kind, field, other string
+	}{{"manga", "is_rereading", "is_rewatching"}, {"anime", "is_rewatching", "is_rereading"}}
+	for _, c := range cases {
+		f := malPushForm(c.kind, Track{Status: StatusRereading, LastChapterRead: 3})
+		if f.Get(c.field) != "true" || f.Has(c.other) {
+			t.Errorf("%s rereading push = %v", c.kind, f)
+		}
+		if s := f.Get("status"); s != canonicalToMALStatus(StatusReading, c.kind) {
+			t.Errorf("%s rereading status = %q", c.kind, s)
+		}
+		// Leaving a reread has to clear the flag, or MAL keeps reporting it.
+		if f := malPushForm(c.kind, Track{Status: StatusCompleted}); f.Get(c.field) != "false" {
+			t.Errorf("%s completed push = %v", c.kind, f)
+		}
+		if !strings.Contains(malNodeFields(c.kind), c.field) || strings.Contains(malNodeFields(c.kind), c.other) {
+			t.Errorf("%s fields = %s", c.kind, malNodeFields(c.kind))
+		}
+	}
+
+	var n malNode
+	_ = json.Unmarshal([]byte(`{"id":1,"title":"x","my_list_status":{"status":"watching","is_rewatching":true,"num_episodes_watched":4}}`), &n)
+	if tr := (&MAL{}).trackFromNode("anime", "1", n); tr.Status != StatusRereading || tr.LastChapterRead != 4 {
+		t.Errorf("anime rewatch track = %+v", tr)
 	}
 }
