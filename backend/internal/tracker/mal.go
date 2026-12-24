@@ -428,10 +428,6 @@ func (m *MAL) ScoreOptions(a Auth) []string {
 	return out
 }
 
-func (m *MAL) ListLibrary(ctx context.Context, a Auth, contentType string, statuses []string) ([]LibraryEntry, error) {
-	return nil, fmt.Errorf("library list not implemented for MyAnimeList yet")
-}
-
 // MAL names the flag is_rewatching on anime and is_rereading on manga.
 func malNodeFields(kind string) string {
 	if kind == "anime" {

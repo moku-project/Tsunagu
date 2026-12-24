@@ -46,6 +46,8 @@ type Info struct {
 	Username     string
 	ScoreOptions []string
 	IconURL      string
+
+	SupportsLibraryImport bool
 }
 
 func (m *Manager) List(ctx context.Context) ([]Info, error) {
@@ -67,6 +69,7 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 			AuthURL:    svc.AuthURL(),
 			IconURL:    svc.IconURL(),
 		}
+		_, info.SupportsLibraryImport = svc.(LibraryLister)
 		if acct, ok := byType[key]; ok {
 			info.IsLoggedIn = true
 			info.Username = acct.Username
@@ -146,12 +149,16 @@ func (m *Manager) Search(ctx context.Context, key, query, contentType string) ([
 	return res, m.checkReauth(ctx, acct, err)
 }
 
-func (m *Manager) ListLibrary(ctx context.Context, key, contentType string, statuses []string) ([]LibraryEntry, error) {
+func (m *Manager) ListLibrary(ctx context.Context, key, contentType string, statuses []Status) ([]LibraryEntry, error) {
 	acct, svc, auth, err := m.load(ctx, key)
 	if err != nil {
 		return nil, err
 	}
-	res, err := svc.ListLibrary(ctx, auth, contentType, statuses)
+	lister, ok := svc.(LibraryLister)
+	if !ok {
+		return nil, fmt.Errorf("%s can't list a library for import", svc.Name())
+	}
+	res, err := lister.ListLibrary(ctx, auth, contentType, statuses)
 	return res, m.checkReauth(ctx, acct, err)
 }
 
