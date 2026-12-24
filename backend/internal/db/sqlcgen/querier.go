@@ -228,6 +228,7 @@ type Querier interface {
 	MoveSourceChapters(ctx context.Context, arg MoveSourceChaptersParams) error
 	MoveSourceTitleNames(ctx context.Context, arg MoveSourceTitleNamesParams) error
 	NextMediaSourcePriority(ctx context.Context, mediaID int64) (int64, error)
+	// Split lookups instead of one OR so each can use an index; the OR rescanned every chapter.
 	NextUnreadChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
 	// Titles that were only ever browsed: outside the library, nothing recorded against them, untouched for 30 days.
 	PruneBrowsedMedia(ctx context.Context) ([]int64, error)
