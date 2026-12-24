@@ -44,6 +44,7 @@ func TestScoreOptionsFormats(t *testing.T) {
 }
 
 func TestListLibrary(t *testing.T) {
+	var gotStatusIn []any
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -54,6 +55,7 @@ func TestListLibrary(t *testing.T) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		gotStatusIn, _ = req.Variables["statusIn"].([]any)
 
 		chunk, _ := req.Variables["chunk"].(float64)
 		if chunk == 0 {
@@ -188,13 +190,19 @@ func TestListLibrary(t *testing.T) {
 	auth := Auth{AccessToken: "token", Username: "testuser"}
 
 	// Manga test: should get Chainsaw Man and Dandadan, but skip Monogatari Novel
-	entries, err := a.ListLibrary(context.Background(), auth, "manga", []string{"CURRENT"})
+	entries, err := a.ListLibrary(context.Background(), auth, "manga", []Status{StatusReading})
 	if err != nil {
 		t.Fatalf("ListLibrary error: %v", err)
 	}
 
 	if len(entries) != 2 {
 		t.Fatalf("want 2 entries, got %d", len(entries))
+	}
+	if len(gotStatusIn) != 1 || gotStatusIn[0] != "CURRENT" {
+		t.Errorf("statusIn sent = %v, want [CURRENT]", gotStatusIn)
+	}
+	if entries[0].Status != StatusReading || entries[0].RemoteStatus != "CURRENT" {
+		t.Errorf("entry 0 status = %v / %q, want Reading / CURRENT", entries[0].Status, entries[0].RemoteStatus)
 	}
 
 	if entries[0].RemoteID != "1001" || entries[0].Title != "Chainsaw Man" || entries[0].TitleEnglish != "Chainsaw Man" || entries[0].TitleRomaji != "Chainsaw Man" || entries[0].Progress != 24 || entries[0].Score != 8.5 {

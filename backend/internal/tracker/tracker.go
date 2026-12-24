@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -95,7 +96,8 @@ type LibraryEntry struct {
 	Title         string
 	TitleRomaji   string
 	TitleEnglish  string
-	Status        string
+	Status        Status
+	RemoteStatus  string
 	Progress      float64
 	Score         float64
 	CoverURL      string
@@ -116,8 +118,6 @@ type Service interface {
 
 	Search(ctx context.Context, a Auth, query, contentType string) ([]SearchResult, error)
 
-	ListLibrary(ctx context.Context, a Auth, contentType string, statuses []string) ([]LibraryEntry, error)
-
 	Bind(ctx context.Context, a Auth, remoteID string) (Track, error)
 
 	Push(ctx context.Context, a Auth, t Track) (Track, error)
@@ -125,6 +125,48 @@ type Service interface {
 	Refresh(ctx context.Context, a Auth, t Track) (Track, error)
 
 	ScoreOptions(a Auth) []string
+}
+
+// LibraryLister lists the user's whole library for import; no statuses means all.
+type LibraryLister interface {
+	ListLibrary(ctx context.Context, a Auth, contentType string, statuses []Status) ([]LibraryEntry, error)
+}
+
+// ContentTyper limits a tracker to some content types; trackers without it cover all.
+type ContentTyper interface {
+	ContentTypes() []string
+}
+
+var AllContentTypes = []string{"manga", "anime", "novel"}
+
+func ContentTypes(s Service) []string {
+	if c, ok := s.(ContentTyper); ok {
+		return c.ContentTypes()
+	}
+	return AllContentTypes
+}
+
+func (s Status) Valid() bool {
+	return s >= StatusReading && s <= StatusRereading
+}
+
+// LegacyStatus reads the AniList words trackerLibrary took before canonical statuses.
+func LegacyStatus(key string) (Status, bool) {
+	switch strings.ToUpper(strings.TrimSpace(key)) {
+	case "CURRENT":
+		return StatusReading, true
+	case "PLANNING":
+		return StatusPlanToRead, true
+	case "COMPLETED":
+		return StatusCompleted, true
+	case "PAUSED":
+		return StatusOnHold, true
+	case "DROPPED":
+		return StatusDropped, true
+	case "REPEATING":
+		return StatusRereading, true
+	}
+	return 0, false
 }
 
 type CallbackAuther interface {

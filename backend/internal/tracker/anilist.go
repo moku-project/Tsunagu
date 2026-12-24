@@ -314,7 +314,7 @@ const alListCollectionDoc = `query($userName: String, $type: MediaType, $statusI
   }
 }`
 
-func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string, statuses []string) ([]LibraryEntry, error) {
+func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string, statuses []Status) ([]LibraryEntry, error) {
 	if auth.Username == "" {
 		var out struct {
 			Viewer struct {
@@ -335,10 +335,7 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 
 	var statusIn []string
 	for _, s := range statuses {
-		s = strings.ToUpper(strings.TrimSpace(s))
-		if s != "" {
-			statusIn = append(statusIn, s)
-		}
+		statusIn = append(statusIn, statusToAniList(s))
 	}
 
 	var entries []LibraryEntry
@@ -394,7 +391,8 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 					Title:         item.Media.title(),
 					TitleRomaji:   item.Media.Title.Romaji,
 					TitleEnglish:  item.Media.Title.English,
-					Status:        status,
+					Status:        statusFromAniList(status),
+					RemoteStatus:  status,
 					Progress:      item.Progress,
 					Score:         item.Score,
 					CoverURL:      item.Media.CoverImage.Large,
@@ -436,7 +434,7 @@ func trackFromLibrary(e LibraryEntry) Track {
 		Title:           e.Title,
 		URL:             e.URL,
 		TotalChapters:   e.TotalChapters,
-		Status:          statusFromAniList(e.Status),
+		Status:          e.Status,
 		Score:           e.Score,
 		LastChapterRead: e.Progress,
 	}
