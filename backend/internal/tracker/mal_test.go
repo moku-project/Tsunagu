@@ -108,6 +108,10 @@ func TestMALRereadFlags(t *testing.T) {
 		}
 	}
 
+	if malStatusToCanonical("completed", true) != StatusRereading || malStatusToCanonical("on_hold", true) != StatusOnHold {
+		t.Error("the reread flag should count on completed but not on hold")
+	}
+
 	var n malNode
 	_ = json.Unmarshal([]byte(`{"id":1,"title":"x","my_list_status":{"status":"watching","is_rewatching":true,"num_episodes_watched":4}}`), &n)
 	if tr := (&MAL{}).trackFromNode("anime", "1", n); tr.Status != StatusRereading || tr.LastChapterRead != 4 {
