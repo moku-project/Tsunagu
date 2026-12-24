@@ -181,12 +181,12 @@ SELECT c.media_id AS media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.numb
 FROM chapters c
 WHERE c.media_id IN (/*SLICE:media_ids*/?)
   AND c.source_id IN (SELECT source_id FROM active_sources)
-  AND NOT EXISTS (
+  AND NOT EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.chapter_id = c.id AND rp.completed = TRUE)
+  AND (c.number IS NULL OR c.number <= 0 OR NOT EXISTS (
     SELECT 1 FROM chapters r
     JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
-    WHERE r.media_id = c.media_id AND r.source_id = c.source_id
-      AND (r.id = c.id OR (c.number > 0 AND r.number = c.number))
-  )
+    WHERE r.media_id = c.media_id AND r.number = c.number AND r.source_id = c.source_id
+  ))
 GROUP BY c.media_id
 `
 
@@ -1446,28 +1446,24 @@ const nextUnreadChapterByMediaIDs = `-- name: NextUnreadChapterByMediaIDs :many
 
 SELECT c.id, c.media_id, c.source_id, c.external_id, c.title, c.number, c.uploaded_at, c.source_order, c.first_seen_at, c.scanlator, c.bookmarked
 FROM chapters c
-WHERE c.media_id IN (/*SLICE:media_ids*/?)
-  AND c.source_id IN (SELECT source_id FROM active_sources)
-  AND NOT EXISTS (
-    SELECT 1 FROM chapters r
-    JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
-    WHERE r.media_id = c.media_id AND r.source_id = c.source_id
-      AND (r.id = c.id OR (c.number > 0 AND r.number = c.number))
-  )
-  AND c.id = (
-    SELECT c2.id FROM chapters c2
-    WHERE c2.media_id = c.media_id AND c2.source_id IN (SELECT source_id FROM active_sources)
-      AND NOT EXISTS (
-        SELECT 1 FROM chapters r2
-        JOIN reading_progress rp2 ON rp2.chapter_id = r2.id AND rp2.completed = TRUE
-        WHERE r2.media_id = c2.media_id AND r2.source_id = c2.source_id
-          AND (r2.id = c2.id OR (c2.number > 0 AND r2.number = c2.number))
-      )
-    ORDER BY c2.source_order, c2.number
-    LIMIT 1
-  )
+WHERE c.id IN (
+  SELECT u.id FROM (
+    SELECT c1.id, ROW_NUMBER() OVER (PARTITION BY c1.media_id ORDER BY c1.source_order, c1.number, c1.id) AS rn
+    FROM chapters c1
+    WHERE c1.media_id IN (/*SLICE:media_ids*/?)
+      AND c1.source_id IN (SELECT source_id FROM active_sources)
+      AND NOT EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.chapter_id = c1.id AND rp.completed = TRUE)
+      AND (c1.number IS NULL OR c1.number <= 0 OR NOT EXISTS (
+        SELECT 1 FROM chapters r
+        JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
+        WHERE r.media_id = c1.media_id AND r.number = c1.number AND r.source_id = c1.source_id
+      ))
+  ) u
+  WHERE u.rn = 1
+)
 `
 
+// Split lookups instead of one OR so each can use an index; the OR rescanned every chapter.
 func (q *Queries) NextUnreadChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error) {
 	query := nextUnreadChapterByMediaIDs
 	var queryParams []interface{}
