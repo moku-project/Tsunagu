@@ -464,6 +464,10 @@ func malStatusToCanonical(s string, rereading bool) Status {
 		}
 		return StatusReading
 	case "completed":
+		// A reread can sit on completed with the flag set.
+		if rereading {
+			return StatusRereading
+		}
 		return StatusCompleted
 	case "on_hold":
 		return StatusOnHold
