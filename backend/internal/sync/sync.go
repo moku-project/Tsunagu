@@ -1135,9 +1135,10 @@ func (s *Syncer) syncChaptersNow(ctx context.Context, sc *sandbox.SupervisedClie
 }
 
 // chapterUnread holds for chapter c when no copy of its number, from any scanlator, is read; matches CountUnreadChaptersByMediaIDs.
-const chapterUnread = `NOT EXISTS (
+const chapterUnread = `NOT EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.chapter_id = c.id AND rp.completed = TRUE)
+	AND (c.number IS NULL OR c.number <= 0 OR NOT EXISTS (
 	SELECT 1 FROM chapters r JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
-	WHERE r.media_id = c.media_id AND r.source_id = c.source_id AND (r.id = c.id OR (c.number > 0 AND r.number = c.number)))`
+	WHERE r.media_id = c.media_id AND r.number = c.number AND r.source_id = c.source_id))`
 
 type LibraryQuery struct {
 	ContentType    string
@@ -1216,9 +1217,9 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		where = append(where, `EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)`)
 	}
 	if q.DownloadedOnly {
-		where = append(where, `EXISTS (
-			SELECT 1 FROM downloads d JOIN chapters c ON c.id = d.chapter_id
-			WHERE c.media_id = m.id AND d.status = 'done')`)
+		// IN, not a correlated EXISTS: the finished downloads are listed once instead of once per title.
+		where = append(where, `m.id IN (
+			SELECT c.media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id WHERE d.status = 'done')`)
 	}
 
 	whereSQL := ""
