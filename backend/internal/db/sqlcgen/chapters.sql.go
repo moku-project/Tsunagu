@@ -181,12 +181,12 @@ SELECT c.media_id AS media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.numb
 FROM chapters c
 WHERE c.media_id IN (/*SLICE:media_ids*/?)
   AND c.source_id IN (SELECT source_id FROM active_sources)
-  AND NOT EXISTS (
+  AND NOT EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.chapter_id = c.id AND rp.completed = TRUE)
+  AND (c.number IS NULL OR c.number <= 0 OR NOT EXISTS (
     SELECT 1 FROM chapters r
     JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
-    WHERE r.media_id = c.media_id AND r.source_id = c.source_id
-      AND (r.id = c.id OR (c.number > 0 AND r.number = c.number))
-  )
+    WHERE r.media_id = c.media_id AND r.number = c.number AND r.source_id = c.source_id
+  ))
 GROUP BY c.media_id
 `
 

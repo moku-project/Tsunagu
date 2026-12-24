@@ -58,6 +58,11 @@ func Open(path string) (*sql.DB, error) {
 		conn.Close()
 		return nil, err
 	}
+	// SQLite picks bad indexes without statistics; optimize only analyzes tables that need it.
+	if _, err := conn.Exec(`PRAGMA optimize=0x10002`); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("optimize: %w", err)
+	}
 
 	return conn, nil
 }
