@@ -508,8 +508,13 @@ func (a *AniList) Bind(ctx context.Context, auth Auth, remoteID string) (Track, 
 	return a.trackFromMedia(m), nil
 }
 
+// Refresh skips the list cache, which can be older than the last push.
 func (a *AniList) Refresh(ctx context.Context, auth Auth, t Track) (Track, error) {
-	return a.Bind(ctx, auth, t.RemoteID)
+	m, err := a.fetchMedia(ctx, auth, t.RemoteID)
+	if err != nil {
+		return Track{}, err
+	}
+	return a.trackFromMedia(m), nil
 }
 
 func (a *AniList) Push(ctx context.Context, auth Auth, t Track) (Track, error) {

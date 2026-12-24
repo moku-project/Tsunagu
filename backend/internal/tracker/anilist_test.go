@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -219,5 +220,44 @@ func TestListLibrary(t *testing.T) {
 	}
 	if track.RemoteID != "1001" || track.Title != "Chainsaw Man" || track.LastChapterRead != 24 {
 		t.Fatalf("cached bind track: %+v", track)
+	}
+}
+
+func TestRefreshSkipsListCache(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		entry := func(progress int) map[string]any {
+			return map[string]any{"id": 9, "status": "CURRENT", "progress": progress}
+		}
+		media := map[string]any{"id": 1001, "type": "MANGA", "format": "MANGA", "title": map[string]any{"english": "Chainsaw Man"}}
+		var data map[string]any
+		if strings.Contains(req.Query, "MediaListCollection") {
+			e := entry(24)
+			e["media"] = media
+			data = map[string]any{"MediaListCollection": map[string]any{"lists": []any{map[string]any{"status": "CURRENT", "entries": []any{e}}}}}
+		} else {
+			media["mediaListEntry"] = entry(30)
+			data = map[string]any{"Media": media}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	defer srv.Close()
+	origAPI := anilistAPI
+	anilistAPI = srv.URL
+	defer func() { anilistAPI = origAPI }()
+
+	a := NewAniList("client-id")
+	auth := Auth{AccessToken: "token", Username: "testuser"}
+	if _, err := a.ListLibrary(context.Background(), auth, "manga", nil); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _ := a.Bind(context.Background(), auth, "1001"); tr.LastChapterRead != 24 {
+		t.Errorf("Bind should use the list: %+v", tr)
+	}
+	if tr, err := a.Refresh(context.Background(), auth, Track{RemoteID: "1001"}); err != nil || tr.LastChapterRead != 30 {
+		t.Errorf("Refresh should ask AniList: %+v, %v", tr, err)
 	}
 }
