@@ -50,6 +50,7 @@ dependencies {
     implementation("org.jsoup:jsoup:1.23.2")
     implementation("org.json:json:20260814")
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
 
     implementation("net.dongliu:apk-parser:2.6.10")
     implementation("com.android.tools.build:apksig:9.4.1")

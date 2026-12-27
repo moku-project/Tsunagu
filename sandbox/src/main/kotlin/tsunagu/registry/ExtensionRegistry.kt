@@ -1,9 +1,11 @@
 package tsunagu.registry
 
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import tsunagu.loader.ExtensionLoader
 import tsunagu.loader.LoadedExtension
+import tsunagu.source.SourceHttpServers
 import java.io.Closeable
 import java.io.File
 import java.nio.file.FileSystemException
@@ -123,6 +125,7 @@ class ExtensionRegistry(
 
     private fun evict(extensionId: String) {
         extensions.remove(extensionId)?.let { ext ->
+            (ext.source as? AnimeHttpSource)?.let { runCatching { SourceHttpServers.stop(it.id) } }
             (ext.classLoader as? Closeable)?.let { runCatching { it.close() } }
         }
         pendingFiles.remove(extensionId)

@@ -5,12 +5,16 @@
 
 package eu.kanade.tachiyomi.animesource.online
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
+import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.asObservableSuccess
@@ -32,6 +36,9 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
     protected val network: NetworkHelper get() = GlobalContext.get().get()
 
     abstract val baseUrl: String
+
+    /** @since extensions-lib 17 */
+    open fun getHomeUrl(): String = baseUrl
 
     open val versionId: Int = 1
 
@@ -105,6 +112,8 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
 
     protected open fun episodeListParse(response: Response): List<SEpisode> = throw UnsupportedOperationException()
 
+    protected open fun episodeVideoParse(response: Response): SEpisode = throw UnsupportedOperationException()
+
     override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> =
         fetchEpisodeList(anime).awaitSingle()
 
@@ -149,11 +158,26 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
 
     open fun List<Hoster>.sortHosters(): List<Hoster> = this
 
-    open fun List<Video>.sortVideos(): List<Video> = this
+    open fun List<Video>.sortVideos(): List<Video> = sort()
 
-    @Deprecated("Use resolveVideo instead")
-    open suspend fun getVideoUrl(video: Video): String =
-        videoUrlParse(client.newCall(videoUrlRequest(video)).awaitSuccess())
+    @Deprecated("Use .sortVideos() instead", ReplaceWith("sortVideos"))
+    protected open fun List<Video>.sort(): List<Video> = this
+
+    /** @since extensions-lib 17. The app starts the server for videos and tracks on [HttpServer.PLACEHOLDER_URL]. */
+    open fun createHttpServer(): HttpServer? = null
+
+    /** @since extensions-lib 17 */
+    open suspend fun getVideoThumbnails(video: Video): ThumbnailInfo? = null
+
+    /** @since extensions-lib 17 */
+    open suspend fun getImageTile(url: String): Bitmap? =
+        client.newCall(GET(url, headers)).awaitSuccess().body.byteStream().use(BitmapFactory::decodeStream)
+
+    open suspend fun getVideoUrl(video: Video): String = fetchVideoUrl(video).awaitSingle()
+
+    @Deprecated("Use resolveVideo for lazy loading instead", ReplaceWith("resolveVideo"))
+    open fun fetchVideoUrl(video: Video): Observable<String> =
+        client.newCall(videoUrlRequest(video)).asObservableSuccess().map { videoUrlParse(it) }
 
     @Deprecated("Use resolveVideo instead")
     protected open fun videoUrlRequest(video: Video): Request = GET(video.url, headers)

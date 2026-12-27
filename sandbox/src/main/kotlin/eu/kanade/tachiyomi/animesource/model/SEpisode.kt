@@ -24,6 +24,18 @@ interface SEpisode {
 
     var memo: kotlinx.serialization.json.JsonObject?
 
+    fun copyFrom(other: SEpisode) {
+        name = other.name
+        url = other.url
+        date_upload = other.date_upload
+        episode_number = other.episode_number
+        fillermark = other.fillermark
+        scanlator = other.scanlator
+        summary = other.summary
+        preview_url = other.preview_url
+        memo = other.memo
+    }
+
     companion object {
         fun create(): SEpisode {
             return SEpisodeImpl()

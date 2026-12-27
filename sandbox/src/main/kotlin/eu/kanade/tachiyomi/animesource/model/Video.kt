@@ -4,10 +4,9 @@
 package eu.kanade.tachiyomi.animesource.model
 
 import android.net.Uri
+import kotlinx.serialization.json.JsonObject
 import okhttp3.Headers
 
-// The primary constructor (and so the generated copy) must keep the extensions-lib 16 shape:
-// lib 16 extensions are compiled against it and call it directly.
 data class Video(
     var videoUrl: String = "",
     var videoTitle: String = "",
@@ -23,6 +22,8 @@ data class Video(
     var ffmpegVideoArgs: List<Pair<String, String>> = emptyList(),
     var internalData: String = "",
     var initialized: Boolean = false,
+    /** @since extensions-lib 17 */
+    val memo: JsonObject = JsonObject(emptyMap()),
 ) {
     @Deprecated("Use videoTitle instead", ReplaceWith("videoTitle"))
     var quality: String
@@ -59,6 +60,48 @@ data class Video(
         uri: Uri? = null,
         headers: Headers? = null,
     ) : this(url, quality, videoUrl, headers)
+
+    @Deprecated("Only for extensions-lib 16 binaries", level = DeprecationLevel.HIDDEN)
+    constructor(
+        videoUrl: String = "",
+        videoTitle: String = "",
+        resolution: Int? = null,
+        bitrate: Int? = null,
+        headers: Headers? = null,
+        preferred: Boolean = false,
+        subtitleTracks: List<Track> = emptyList(),
+        audioTracks: List<Track> = emptyList(),
+        timestamps: List<TimeStamp> = emptyList(),
+        mpvArgs: List<Pair<String, String>> = emptyList(),
+        ffmpegStreamArgs: List<Pair<String, String>> = emptyList(),
+        ffmpegVideoArgs: List<Pair<String, String>> = emptyList(),
+        internalData: String = "",
+        initialized: Boolean = false,
+    ) : this(
+        videoUrl, videoTitle, resolution, bitrate, headers, preferred, subtitleTracks, audioTracks, timestamps,
+        mpvArgs, ffmpegStreamArgs, ffmpegVideoArgs, internalData, initialized, JsonObject(emptyMap()),
+    )
+
+    @Deprecated("Only for extensions-lib 16 binaries", level = DeprecationLevel.HIDDEN)
+    fun copy(
+        videoUrl: String = this.videoUrl,
+        videoTitle: String = this.videoTitle,
+        resolution: Int? = this.resolution,
+        bitrate: Int? = this.bitrate,
+        headers: Headers? = this.headers,
+        preferred: Boolean = this.preferred,
+        subtitleTracks: List<Track> = this.subtitleTracks,
+        audioTracks: List<Track> = this.audioTracks,
+        timestamps: List<TimeStamp> = this.timestamps,
+        mpvArgs: List<Pair<String, String>> = this.mpvArgs,
+        ffmpegStreamArgs: List<Pair<String, String>> = this.ffmpegStreamArgs,
+        ffmpegVideoArgs: List<Pair<String, String>> = this.ffmpegVideoArgs,
+        internalData: String = this.internalData,
+        initialized: Boolean = this.initialized,
+    ): Video = copy(
+        videoUrl, videoTitle, resolution, bitrate, headers, preferred, subtitleTracks, audioTracks, timestamps,
+        mpvArgs, ffmpegStreamArgs, ffmpegVideoArgs, internalData, initialized, memo,
+    )
 
     @Deprecated("Only for extensions-lib 14 binaries", level = DeprecationLevel.HIDDEN)
     fun copy(

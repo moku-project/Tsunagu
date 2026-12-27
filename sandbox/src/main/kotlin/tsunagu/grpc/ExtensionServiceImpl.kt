@@ -440,9 +440,12 @@ class ExtensionServiceImpl(
                 is NovelPlugin -> toEntryDetailsNovel(source.parseNovel(request.sourceEntryId))
                 is AnimeHttpSource -> {
                     val stub = animeStub(request.extensionId, request.sourceEntryId)
-
-                    val details = runBlocking { source.getAnimeDetails(stub) }
-                    stub.mergeDetailsFrom(details)
+                    val update = runBlocking {
+                        withEntryLock(request.extensionId, request.sourceEntryId) {
+                            source.getAnimeEpisodeUpdate(stub, emptyList(), fetchDetails = true, fetchEpisodes = false)
+                        }
+                    }
+                    stub.mergeDetailsFrom(update.anime)
                     EntryModelCache.putAnime(request.extensionId, stub)
                     toEntryDetailsAnime(stub)
                 }
@@ -572,9 +575,13 @@ class ExtensionServiceImpl(
     ) {
         handleAnime(responseObserver, request.extensionId) { source ->
             val stub = animeStub(request.extensionId, request.sourceEntryId)
-            val episodes = runBlocking { source.getEpisodeList(stub) }
+            val update = runBlocking {
+                withEntryLock(request.extensionId, request.sourceEntryId) {
+                    source.getAnimeEpisodeUpdate(stub, emptyList(), fetchDetails = false, fetchEpisodes = true)
+                }
+            }
             val builder = Sandbox.EpisodeList.newBuilder()
-            episodes.forEach { episode ->
+            update.episodes.forEach { episode ->
                 EntryModelCache.putEpisode(request.extensionId, request.sourceEntryId, episode)
                 builder.addEpisodes(toEpisodeSummary(episode))
             }
@@ -817,6 +824,7 @@ class ExtensionServiceImpl(
             SAnime.PUBLISHING_FINISHED -> "Publishing Finished"
             SAnime.CANCELLED -> "Cancelled"
             SAnime.ON_HIATUS -> "On Hiatus"
+            SAnime.UPCOMING -> "Upcoming"
             else -> ""
         }
 

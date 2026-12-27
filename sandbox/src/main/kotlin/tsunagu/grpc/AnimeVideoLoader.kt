@@ -14,12 +14,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import tsunagu.source.SourceHttpServers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Loads every playable video of an episode the way Aniyomi's EpisodeLoader does:
- * extensions-lib 16 sources expose hosters (each with its own, possibly lazily
+ * extensions-lib 16+ sources expose hosters (each with its own, possibly lazily
  * resolved, videos); older ones return the videos from getVideoList(episode).
  */
 object AnimeVideoLoader {
@@ -94,7 +95,8 @@ object AnimeVideoLoader {
                     resolved.videoUrl == "null" -> resolved.apply { videoUrl = source.getVideoUrl(this); initialized = true }
                     else -> resolved.apply { initialized = true }
                 }
-            }?.takeIf { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
+            }?.also { if (SourceHttpServers.usesServer(it)) SourceHttpServers.localize(source, it) }
+                ?.takeIf { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
