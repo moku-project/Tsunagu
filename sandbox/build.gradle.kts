@@ -57,6 +57,8 @@ dependencies {
     implementation("de.femtopedia.dex2jar:dex-translator:2.4.38")
     implementation("de.femtopedia.dex2jar:dex-tools:2.4.38")
     implementation("org.ow2.asm:asm:9.11")
+    implementation("org.ow2.asm:asm-commons:9.11")
+    implementation("org.ow2.asm:asm-tree:9.11")
 
     implementation("io.insert-koin:koin-core:4.2.2")
     implementation("com.github.null2264:injekt-koin:ee267b2e27")

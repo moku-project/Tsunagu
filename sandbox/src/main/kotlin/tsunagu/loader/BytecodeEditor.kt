@@ -15,7 +15,6 @@ import org.objectweb.asm.tree.MethodInsnNode
 import org.objectweb.asm.tree.MethodNode
 import org.objectweb.asm.tree.TypeInsnNode
 import java.io.BufferedOutputStream
-import java.net.URLClassLoader
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
@@ -39,6 +38,8 @@ object BytecodeEditor {
             }
         }
 
+        restoreSkippedConstructors(entries)
+
         val classes =
             entries.entries
                 .filter { (name, bytes) -> name.endsWith(".class") && isJavaClass(bytes) }
@@ -47,12 +48,10 @@ object BytecodeEditor {
         val instantiatedTypes = collectInstantiatedTypes(classes)
         logger.trace { "Instantiated types" to instantiatedTypes }
 
-        // Frame computation needs the loader, so transform before closing it.
-        URLClassLoader(arrayOf(jarFile.toUri().toURL()), javaClass.classLoader).use { loader ->
-            classes.forEach { entry ->
-                val (name, bytes) = transform(entry, instantiatedTypes, loader)
-                entries[name] = bytes
-            }
+        val hierarchy = ClassHierarchy(HashMap(entries), javaClass.classLoader)
+        classes.forEach { entry ->
+            val (name, bytes) = transform(entry, instantiatedTypes, hierarchy)
+            entries[name] = bytes
         }
 
         // Never rewrite in place: on Windows the zip FS sync deletes the locked original.
@@ -73,7 +72,7 @@ object BytecodeEditor {
         }
     }
 
-    private fun isJavaClass(bytes: ByteArray): Boolean =
+    internal fun isJavaClass(bytes: ByteArray): Boolean =
         bytes.size >= 4 &&
             bytes[0] == 0xCA.toByte() &&
             bytes[1] == 0xFE.toByte() &&
@@ -139,34 +138,13 @@ object BytecodeEditor {
 
     private fun computeFramesWriter(
         cr: ClassReader,
-        classpathLoader: ClassLoader,
+        hierarchy: ClassHierarchy,
     ): ClassWriter =
         object : ClassWriter(cr, COMPUTE_FRAMES or COMPUTE_MAXS) {
             override fun getCommonSuperClass(
                 type1: String,
                 type2: String,
-            ): String {
-                if (type1 == type2) return type1
-                return try {
-                    val c1 = Class.forName(type1.replace('/', '.'), false, classpathLoader)
-                    val c2 = Class.forName(type2.replace('/', '.'), false, classpathLoader)
-                    when {
-                        c1.isAssignableFrom(c2) -> type1
-                        c2.isAssignableFrom(c1) -> type2
-                        c1.isInterface || c2.isInterface -> "java/lang/Object"
-                        else -> {
-                            var x = c1
-                            while (!x.isAssignableFrom(c2)) {
-                                x = x.superclass ?: return "java/lang/Object"
-                            }
-                            x.name.replace('.', '/')
-                        }
-                    }
-                } catch (e: Throwable) {
-                    logger.trace { "Unresolvable type at merge point ($type1 / $type2), falling back to Object: ${e.message}" }
-                    "java/lang/Object"
-                }
-            }
+            ): String = hierarchy.commonSuperClass(type1, type2)
         }
 
     private fun fixBadClinitObjectInstantiation(node: MethodNode) {
@@ -272,10 +250,10 @@ object BytecodeEditor {
     private fun transform(
         pair: Pair<String, ByteArray>,
         instantiatedTypes: Set<String>,
-        classpathLoader: ClassLoader,
+        hierarchy: ClassHierarchy,
     ): Pair<String, ByteArray> {
         val cr = ClassReader(pair.second)
-        val cw = computeFramesWriter(cr, classpathLoader)
+        val cw = computeFramesWriter(cr, hierarchy)
         cr.accept(
             object : ClassVisitor(Opcodes.ASM5, cw) {
                 override fun visitField(

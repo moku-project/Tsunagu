@@ -81,7 +81,7 @@ object Dex2JarConverter {
 
     // outputJar must not exist yet.
     private fun convertTo(apk: ByteArray, outputJar: Path): Boolean {
-        val reader = MultiDexFileReader.open(apk)
+        val reader = NewInstanceOwners(MultiDexFileReader.open(apk))
         val handler = BaksmaliBaseDexExceptionHandler()
 
         Dex2jar
