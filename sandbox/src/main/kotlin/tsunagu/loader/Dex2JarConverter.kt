@@ -5,11 +5,13 @@ import com.googlecode.d2j.reader.MultiDexFileReader
 import com.googlecode.dex2jar.tools.BaksmaliBaseDexExceptionHandler
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.io.File
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.ZipInputStream
 
 class Dex2JarConversionException(message: String) : Exception(message)
 
@@ -95,6 +97,7 @@ object Dex2JarConverter {
             .dontSanitizeNames(true)
             .computeFrames(true)
             .to(outputJar)
+        copyResources(apk, outputJar)
 
         if (handler.hasException()) {
             val errorFile = Files.createTempFile("tsunagu-ext-error-", ".txt")
@@ -115,4 +118,26 @@ object Dex2JarConverter {
         BytecodeEditor.fixAndroidClasses(outputJar)
         return true
     }
+
+    // Extensions read their bundled files (assets, Java resources) through the classloader, as on Android.
+    private fun copyResources(apk: ByteArray, jar: Path) {
+        FileSystems.newFileSystem(jar).use { fs ->
+            ZipInputStream(apk.inputStream()).use { zip ->
+                generateSequence { zip.nextEntry }
+                    .filter { !it.isDirectory && isResource(it.name) }
+                    .forEach { entry ->
+                        val target = fs.getPath("/", entry.name)
+                        if (Files.exists(target)) return@forEach
+                        target.parent?.let(Files::createDirectories)
+                        Files.copy(zip, target)
+                    }
+            }
+        }
+    }
+
+    // The APK's signature covers files the jar no longer has, so the JVM would reject it.
+    private fun isResource(name: String): Boolean = !DEX.matches(name) && !SIGNATURE.matches(name)
+
+    private val DEX = Regex("""classes\d*\.dex""")
+    private val SIGNATURE = Regex("""META-INF/([^/]+\.(SF|RSA|DSA|EC)|MANIFEST\.MF)""", RegexOption.IGNORE_CASE)
 }
