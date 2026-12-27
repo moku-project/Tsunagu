@@ -18,11 +18,7 @@ import tsunagu.source.SourceHttpServers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 
-/**
- * Loads every playable video of an episode the way Aniyomi's EpisodeLoader does:
- * extensions-lib 16+ sources expose hosters (each with its own, possibly lazily
- * resolved, videos); older ones return the videos from getVideoList(episode).
- */
+// An episode's videos as Aniyomi's EpisodeLoader gets them: from hosters on extensions-lib 16+, else getVideoList.
 object AnimeVideoLoader {
     private val logger = KotlinLogging.logger {}
     private val hosterMethods = setOf("getHosterList", "hosterListRequest", "hosterListParse")
@@ -95,7 +91,7 @@ object AnimeVideoLoader {
                     resolved.videoUrl == "null" -> resolved.apply { videoUrl = source.getVideoUrl(this); initialized = true }
                     else -> resolved.apply { initialized = true }
                 }
-            }?.also { if (SourceHttpServers.usesServer(it)) SourceHttpServers.localize(source, it) }
+            }?.let { SourceHttpServers.localize(source, it) }
                 ?.takeIf { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
         } catch (e: CancellationException) {
             throw e

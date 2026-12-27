@@ -1,37 +1,36 @@
 package tsunagu.source
 
 import eu.kanade.tachiyomi.animesource.model.HttpServer
-import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import tsunagu.registry.ExtensionRegistry
 import java.util.concurrent.ConcurrentHashMap
 
 /** The local servers lib 17 sources stream through: one per source, started on first use, stopped on unload. */
 object SourceHttpServers {
     private val servers = ConcurrentHashMap<Long, HttpServer>()
-    private val placeholder = Regex("""http://localhost:1(?!\d)""")
 
-    fun usesServer(video: Video): Boolean = video.urls().any { placeholder.containsMatchIn(it) }
+    @Volatile
+    private var registry: ExtensionRegistry? = null
 
-    /** Points [video] at the source's running server; throws if the source has none or it can't start. */
-    fun localize(source: AnimeHttpSource, video: Video) {
-        val base = serverOf(source).url
-        video.videoUrl = placeholder.replace(video.videoUrl, base)
-        video.subtitleTracks = video.subtitleTracks.map { it.on(base) }
-        video.audioTracks = video.audioTracks.map { it.on(base) }
+    fun bind(extensionRegistry: ExtensionRegistry) {
+        registry = extensionRegistry
     }
+
+    fun localize(source: AnimeHttpSource, video: Video): Video =
+        if (video.usesHttpServer()) video.copyHttpServer(serverOf(source).listeningPort) else video
 
     fun stop(sourceId: Long) {
         servers.remove(sourceId)?.stop()
     }
 
+    // The registry drops a source before stopping its server, so a resolve finishing late can't start one again.
     private fun serverOf(source: AnimeHttpSource): HttpServer =
         servers.compute(source.id) { _, running ->
-            running?.takeIf { it.isAlive }
-                ?: (source.createHttpServer() ?: throw IllegalStateException("source has no http server")).apply { start() }
+            check(registry?.holds(source) == true) { "source was unloaded" }
+            running?.takeIf { it.isRunning() }
+                ?: checkNotNull(source.createHttpServer()) { "source has no http server" }
+                    .apply { start() }
+                    .also { check(it.isRunning()) { "source's http server didn't start" } }
         }!!
-
-    private fun Video.urls() = sequenceOf(videoUrl) + subtitleTracks.map { it.url } + audioTracks.map { it.url }
-
-    private fun Track.on(base: String) = copy(url = placeholder.replace(url, base))
 }

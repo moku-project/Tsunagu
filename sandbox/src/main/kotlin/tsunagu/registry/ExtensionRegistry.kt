@@ -123,6 +123,8 @@ class ExtensionRegistry(
         return load(target)
     }
 
+    fun holds(source: Any): Boolean = extensions.values.any { it.source === source }
+
     private fun evict(extensionId: String) {
         extensions.remove(extensionId)?.let { ext ->
             (ext.source as? AnimeHttpSource)?.let { runCatching { SourceHttpServers.stop(it.id) } }

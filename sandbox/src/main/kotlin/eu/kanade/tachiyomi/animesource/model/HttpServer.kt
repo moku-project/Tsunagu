@@ -3,12 +3,32 @@
 
 package eu.kanade.tachiyomi.animesource.model
 
+import android.util.Log
 import fi.iki.elonen.NanoHTTPD
 
-/** @since extensions-lib 17. A local server a source streams videos through; the host starts and stops it. */
+/** @since extensions-lib 17 */
 open class HttpServer : NanoHTTPD(LOOPBACK, 0) {
     val url: String
-        get() = "http://$LOOPBACK:$listeningPort"
+        get() = "http://localhost:$listeningPort"
+
+    @Volatile
+    private var running = false
+
+    fun isRunning(): Boolean = running
+
+    override fun start() {
+        try {
+            super.start()
+            running = true
+        } catch (e: Exception) {
+            Log.d("HttpServer", "Failed to start http server", e)
+        }
+    }
+
+    override fun stop() {
+        super.stop()
+        running = false
+    }
 
     companion object {
         const val PLACEHOLDER_URL = "http://localhost:1"

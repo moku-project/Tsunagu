@@ -112,6 +112,25 @@ data class Video(
         subtitleTracks: List<Track> = this.subtitleTracks,
         audioTracks: List<Track> = this.audioTracks,
     ): Video = Video(url, quality, videoUrl, headers, subtitleTracks, audioTracks)
+
+    /** @since extensions-lib 17 */
+    fun usesHttpServer(): Boolean =
+        localUrl.containsMatchIn(videoUrl) || audioTracks.any { localUrl.containsMatchIn(it.url) } || subtitleTracks.any { localUrl.containsMatchIn(it.url) }
+
+    /** @since extensions-lib 17 */
+    fun copyHttpServer(port: Int): Video {
+        val newHost = "http://localhost:$port"
+        return copy(
+            videoUrl = localUrl.replace(videoUrl, newHost),
+            subtitleTracks = subtitleTracks.map { it.copy(url = localUrl.replace(it.url, newHost)) },
+            audioTracks = audioTracks.map { it.copy(url = localUrl.replace(it.url, newHost)) },
+        ).also { it.videoPageUrl = videoPageUrl }
+    }
+
+    companion object {
+        const val MPV_ARGS_TAG = "ANIYOMI_MPV_ARGS"
+        private val localUrl = Regex("""http://localhost:1(?!\d)""")
+    }
 }
 
 data class Track(val url: String, val lang: String)

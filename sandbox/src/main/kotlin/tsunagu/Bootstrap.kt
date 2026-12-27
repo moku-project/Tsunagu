@@ -13,6 +13,7 @@ import tsunagu.loader.Dex2JarConverter
 import tsunagu.novel.PluginStorage
 import tsunagu.registry.ExtensionRegistry
 import tsunagu.source.GetSource
+import tsunagu.source.SourceHttpServers
 
 internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Boolean): ExtensionRegistry {
     // Cached JarFile handles keep extension jars locked on Windows after unload, breaking updates.
@@ -26,6 +27,7 @@ internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Bool
     Dex2JarConverter.cacheDir = File(storageDir, "converted-extensions")
     val registry = ExtensionRegistry(extensionsDir, novelEnabled)
     GetSource.bind(registry)
+    SourceHttpServers.bind(registry)
     registry.loadAll()
     return registry
 }
