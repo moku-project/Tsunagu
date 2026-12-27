@@ -345,6 +345,9 @@ type Media struct {
 	Names []*TitleName `json:"names"`
 	// Every source the title is read from, active first.
 	Sources []*MediaSource `json:"sources"`
+	// The seasons of an anime its active source splits into seasons, fetched from the source each time and
+	// stored as titles of their own with their details; open one with resolveMedia. Empty for anything else.
+	Seasons []*Media `json:"seasons"`
 }
 
 type MediaAutomation struct {

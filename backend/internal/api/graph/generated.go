@@ -287,6 +287,7 @@ type ComplexityRoot struct {
 		NextUnreadChapter   func(childComplexity int) int
 		ReadingProgress     func(childComplexity int) int
 		ResumePoint         func(childComplexity int) int
+		Seasons             func(childComplexity int) int
 		Source              func(childComplexity int) int
 		SourceName          func(childComplexity int) int
 		Sources             func(childComplexity int) int
@@ -930,6 +931,7 @@ type MediaResolver interface {
 	ResumePoint(ctx context.Context, obj *model.Media) (*model.ResumePoint, error)
 	Names(ctx context.Context, obj *model.Media) ([]*model.TitleName, error)
 	Sources(ctx context.Context, obj *model.Media) ([]*model.MediaSource, error)
+	Seasons(ctx context.Context, obj *model.Media) ([]*model.Media, error)
 }
 type MetadataMatchResolver interface {
 	MalID(ctx context.Context, obj *model.MetadataMatch) (*int32, error)
@@ -2196,6 +2198,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Media.ResumePoint(childComplexity), true
+	case "Media.seasons":
+		if e.ComplexityRoot.Media.Seasons == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Media.Seasons(childComplexity), true
 	case "Media.source":
 		if e.ComplexityRoot.Media.Source == nil {
 			break
@@ -6108,6 +6116,8 @@ func (ec *executionContext) childFields_Media(ctx context.Context, field graphql
 		return ec.fieldContext_Media_names(ctx, field)
 	case "sources":
 		return ec.fieldContext_Media_sources(ctx, field)
+	case "seasons":
+		return ec.fieldContext_Media_seasons(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Media", field.Name)
 }
@@ -13977,6 +13987,38 @@ func (ec *executionContext) fieldContext_Media_sources(_ context.Context, field 
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MediaSource(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Media_seasons(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Media_seasons(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Media().Seasons(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.Media) graphql.Marshaler {
+			return ec.marshalNMedia2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Media_seasons(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Media",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Media(ctx, field)
 		},
 	}
 	return fc, nil
@@ -31504,6 +31546,44 @@ func (ec *executionContext) _Media(ctx context.Context, sel ast.SelectionSet, ob
 					}
 				}()
 				res = ec._Media_sources(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.IsDeferred() {
+				deferredFieldSet.AddField(field)
+				fieldIndex := len(deferredFieldSet.Values) - 1
+				deferredFieldSet.Concurrently(fieldIndex, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, deferredFieldSet)
+				})
+
+				for _, deferrable := range field.Deferrables {
+					view, ok := deferLabelToView[deferrable.Label]
+					if !ok {
+						view = deferredFieldSet.NewView()
+						deferLabelToView[deferrable.Label] = view
+					}
+					view.AddIndices(fieldIndex)
+				}
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "seasons":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Media_seasons(ctx, field, obj)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}

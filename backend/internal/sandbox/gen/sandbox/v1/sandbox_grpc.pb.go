@@ -28,6 +28,7 @@ const (
 	ExtensionService_GetPages_FullMethodName             = "/sandbox.v1.ExtensionService/GetPages"
 	ExtensionService_GetChapterText_FullMethodName       = "/sandbox.v1.ExtensionService/GetChapterText"
 	ExtensionService_GetEpisodes_FullMethodName          = "/sandbox.v1.ExtensionService/GetEpisodes"
+	ExtensionService_GetSeasons_FullMethodName           = "/sandbox.v1.ExtensionService/GetSeasons"
 	ExtensionService_GetVideoStream_FullMethodName       = "/sandbox.v1.ExtensionService/GetVideoStream"
 	ExtensionService_GetImageBytes_FullMethodName        = "/sandbox.v1.ExtensionService/GetImageBytes"
 	ExtensionService_PeekExtension_FullMethodName        = "/sandbox.v1.ExtensionService/PeekExtension"
@@ -52,6 +53,8 @@ type ExtensionServiceClient interface {
 	GetPages(ctx context.Context, in *ChapterRequest, opts ...grpc.CallOption) (*PageList, error)
 	GetChapterText(ctx context.Context, in *ChapterRequest, opts ...grpc.CallOption) (*TextContent, error)
 	GetEpisodes(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*EpisodeList, error)
+	// The seasons of an anime whose details set has_seasons, each a title of its own with its details.
+	GetSeasons(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*SeasonList, error)
 	GetVideoStream(ctx context.Context, in *EpisodeRequest, opts ...grpc.CallOption) (*StreamInfo, error)
 	GetImageBytes(ctx context.Context, in *ImageRequest, opts ...grpc.CallOption) (*ImageData, error)
 	PeekExtension(ctx context.Context, in *PeekExtensionRequest, opts ...grpc.CallOption) (*ExtensionMetadata, error)
@@ -163,6 +166,16 @@ func (c *extensionServiceClient) GetEpisodes(ctx context.Context, in *EntryReque
 	return out, nil
 }
 
+func (c *extensionServiceClient) GetSeasons(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*SeasonList, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SeasonList)
+	err := c.cc.Invoke(ctx, ExtensionService_GetSeasons_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *extensionServiceClient) GetVideoStream(ctx context.Context, in *EpisodeRequest, opts ...grpc.CallOption) (*StreamInfo, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StreamInfo)
@@ -266,6 +279,8 @@ type ExtensionServiceServer interface {
 	GetPages(context.Context, *ChapterRequest) (*PageList, error)
 	GetChapterText(context.Context, *ChapterRequest) (*TextContent, error)
 	GetEpisodes(context.Context, *EntryRequest) (*EpisodeList, error)
+	// The seasons of an anime whose details set has_seasons, each a title of its own with its details.
+	GetSeasons(context.Context, *EntryRequest) (*SeasonList, error)
 	GetVideoStream(context.Context, *EpisodeRequest) (*StreamInfo, error)
 	GetImageBytes(context.Context, *ImageRequest) (*ImageData, error)
 	PeekExtension(context.Context, *PeekExtensionRequest) (*ExtensionMetadata, error)
@@ -313,6 +328,9 @@ func (UnimplementedExtensionServiceServer) GetChapterText(context.Context, *Chap
 }
 func (UnimplementedExtensionServiceServer) GetEpisodes(context.Context, *EntryRequest) (*EpisodeList, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetEpisodes not implemented")
+}
+func (UnimplementedExtensionServiceServer) GetSeasons(context.Context, *EntryRequest) (*SeasonList, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSeasons not implemented")
 }
 func (UnimplementedExtensionServiceServer) GetVideoStream(context.Context, *EpisodeRequest) (*StreamInfo, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetVideoStream not implemented")
@@ -524,6 +542,24 @@ func _ExtensionService_GetEpisodes_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ExtensionService_GetSeasons_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EntryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExtensionServiceServer).GetSeasons(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExtensionService_GetSeasons_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExtensionServiceServer).GetSeasons(ctx, req.(*EntryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ExtensionService_GetVideoStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(EpisodeRequest)
 	if err := dec(in); err != nil {
@@ -728,6 +764,10 @@ var ExtensionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEpisodes",
 			Handler:    _ExtensionService_GetEpisodes_Handler,
+		},
+		{
+			MethodName: "GetSeasons",
+			Handler:    _ExtensionService_GetSeasons_Handler,
 		},
 		{
 			MethodName: "GetVideoStream",

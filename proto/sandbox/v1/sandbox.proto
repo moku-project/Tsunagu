@@ -14,6 +14,8 @@ service ExtensionService {
   rpc GetPages(ChapterRequest) returns (PageList);
   rpc GetChapterText(ChapterRequest) returns (TextContent);
   rpc GetEpisodes(EntryRequest) returns (EpisodeList);
+  // The seasons of an anime whose details set has_seasons, each a title of its own with its details.
+  rpc GetSeasons(EntryRequest) returns (SeasonList);
   rpc GetVideoStream(EpisodeRequest) returns (StreamInfo);
   rpc GetImageBytes(ImageRequest) returns (ImageData);
   rpc PeekExtension(PeekExtensionRequest) returns (ExtensionMetadata);
@@ -105,6 +107,12 @@ message EntryDetails {
   repeated string genres = 6;
   string status = 7;
   repeated string artists = 8;
+  // An anime split into seasons: it has no episodes of its own, only GetSeasons.
+  bool has_seasons = 9;
+}
+
+message SeasonList {
+  repeated EntryDetails seasons = 1;
 }
 
 message ChapterList {

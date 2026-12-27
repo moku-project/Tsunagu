@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
@@ -46,6 +47,9 @@ func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID in
 	}
 	src, err := s.titles.Attach(ctx, mediaID, listing, force)
 	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	if src, err = s.learnSeasons(ctx, src, details); err != nil {
 		return sqlcgen.Medium{}, err
 	}
 	// The added source's chapters, once, so its chapter count is known and it's ready to switch to.
@@ -187,4 +191,51 @@ func (s *Syncer) carryReadState(ctx context.Context, mediaID, fromSource, toSour
 		}
 	}
 	return tx.Commit()
+}
+
+// learnSeasons records whether a source's entry is split into seasons the first time its details are seen.
+// As in Aniyomi it stays: a season's details often describe its whole series.
+func (s *Syncer) learnSeasons(ctx context.Context, src sqlcgen.MediaSource, details *sandboxv1.EntryDetails) (sqlcgen.MediaSource, error) {
+	if src.HasSeasons.Valid {
+		return src, nil
+	}
+	return s.setHasSeasons(ctx, src, details.HasSeasons)
+}
+
+func (s *Syncer) setHasSeasons(ctx context.Context, src sqlcgen.MediaSource, hasSeasons bool) (sqlcgen.MediaSource, error) {
+	if src.HasSeasons.Valid && src.HasSeasons.Bool == hasSeasons {
+		return src, nil
+	}
+	src, err := s.q.SetMediaSourceHasSeasons(ctx, sqlcgen.SetMediaSourceHasSeasonsParams{
+		HasSeasons: sql.NullBool{Bool: hasSeasons, Valid: true},
+		ID:         src.ID,
+	})
+	if err != nil {
+		return src, fmt.Errorf("record seasons of source %d: %w", src.ID, err)
+	}
+	return src, nil
+}
+
+// RecordSeasons stores a series' seasons as titles of their own, with the details the season list gives,
+// so opening one goes straight to its episodes.
+func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, seasons []*sandboxv1.EntryDetails) ([]titles.Found, error) {
+	listings := make([]titles.Listing, len(seasons))
+	for i, d := range seasons {
+		listings[i] = listingFromDetails(ext, d)
+	}
+	found, err := s.titles.ForSources(ctx, listings)
+	if err != nil {
+		return nil, fmt.Errorf("record seasons: %w", err)
+	}
+	for i, f := range found {
+		if found[i].Source, err = s.setHasSeasons(ctx, f.Source, seasons[i].HasSeasons); err != nil {
+			return nil, err
+		}
+		if genres := nonEmpty(seasons[i].GetGenres()); len(genres) > 0 && isActiveSource(f.Title, f.Source) {
+			if err := s.replaceGenres(ctx, f.Title.ID, genres); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return found, nil
 }

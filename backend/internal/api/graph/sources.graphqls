@@ -36,6 +36,11 @@ type MediaSource {
 extend type Media {
   "Every source the title is read from, active first."
   sources: [MediaSource!]! @goField(forceResolver: true)
+  """
+  The seasons of an anime its active source splits into seasons, fetched from the source each time and
+  stored as titles of their own with their details; open one with resolveMedia. Empty for anything else.
+  """
+  seasons: [Media!]! @goField(forceResolver: true)
 }
 
 extend type Chapter {

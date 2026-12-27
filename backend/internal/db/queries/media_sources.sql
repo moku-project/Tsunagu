@@ -73,3 +73,6 @@ SELECT sqlc.embed(s),
 FROM media_sources s LEFT JOIN extensions e ON e.id = s.extension_id
 WHERE s.media_id IN (sqlc.slice('media_ids'))
 ORDER BY s.media_id, s.priority;
+
+-- name: SetMediaSourceHasSeasons :one
+UPDATE media_sources SET has_seasons = ? WHERE id = ? RETURNING *;

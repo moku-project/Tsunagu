@@ -256,6 +256,7 @@ type Querier interface {
 	SetMediaContentBlockRank(ctx context.Context, arg SetMediaContentBlockRankParams) error
 	SetMediaCoverOverride(ctx context.Context, arg SetMediaCoverOverrideParams) (Medium, error)
 	SetMediaMetadataSearchFailed(ctx context.Context, id int64) error
+	SetMediaSourceHasSeasons(ctx context.Context, arg SetMediaSourceHasSeasonsParams) (MediaSource, error)
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
 	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error

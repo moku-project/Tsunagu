@@ -979,6 +979,9 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 	if err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("upsert media details: %w", err)
 	}
+	if _, err := s.learnSeasons(ctx, src, details); err != nil {
+		return sqlcgen.Medium{}, err
+	}
 	// A fallback source's details describe it, not the title.
 	if !isActiveSource(entry, src) {
 		return entry, nil
@@ -1420,6 +1423,19 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 	ext, err := s.q.GetExtension(ctx, src.ExtensionID.Int64)
 	if err != nil {
 		return fmt.Errorf("get extension %d: %w", src.ExtensionID.Int64, err)
+	}
+	if ext.ContentType == "anime" && !src.HasSeasons.Valid {
+		details, err := c.GetDetails(ctx, ext.PackageName, src.ExternalID)
+		if err != nil {
+			return fmt.Errorf("get details for %s/%s: %w", ext.PackageName, src.ExternalID, err)
+		}
+		if src, err = s.learnSeasons(ctx, src, details); err != nil {
+			return err
+		}
+	}
+	// A series' episodes belong to its seasons, each a title of its own.
+	if src.HasSeasons.Bool {
+		return nil
 	}
 	summaries, err := s.fetchChapterSummaries(ctx, c, ext.PackageName, ext.ContentType, src.ExternalID)
 	if err != nil {

@@ -9,6 +9,7 @@ import (
 	"context"
 	"tsunagu/backend/internal/api/graph/model"
 	"tsunagu/backend/internal/db/sqlcgen"
+	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 )
 
 func (r *mediaResolver) Sources(ctx context.Context, obj *model.Media) ([]*model.MediaSource, error) {
@@ -28,6 +29,47 @@ func (r *mediaResolver) Sources(ctx context.Context, obj *model.Media) ([]*model
 	out := make([]*model.MediaSource, len(rows))
 	for i, row := range rows {
 		out[i] = toMediaSource(row)
+	}
+	return out, nil
+}
+
+func (r *mediaResolver) Seasons(ctx context.Context, obj *model.Media) ([]*model.Media, error) {
+	id, err := parseID(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	sources, err := r.Q.ListMediaSources(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(sources) == 0 || !sources[0].HasSeasons.Bool || !sources[0].ExtensionID.Valid {
+		return []*model.Media{}, nil
+	}
+	ext, err := r.Q.GetExtension(ctx, sources[0].ExtensionID.Int64)
+	if err != nil {
+		return nil, err
+	}
+	c, err := r.Sc.Ensure(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.GetSeasons(ctx, ext.PackageName, sources[0].ExternalID)
+	if err != nil {
+		return nil, err
+	}
+	var seasons []*sandboxv1.EntryDetails
+	for _, d := range resp.Seasons {
+		if r.Cf == nil || r.Cf.BrowseAllowed(d.Title, d.GetGenres()) {
+			seasons = append(seasons, d)
+		}
+	}
+	found, err := r.Sy.RecordSeasons(ctx, ext, seasons)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.Media, len(found))
+	for i, f := range found {
+		out[i] = r.listedMedia(ext, f, seasons[i].Title)
 	}
 	return out, nil
 }

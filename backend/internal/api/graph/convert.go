@@ -855,18 +855,23 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	}
 	results := make([]*model.Media, 0, len(found))
 	for i, f := range found {
-		res, row, src := kept[i], f.Title, f.Source
-		m := toMedia(row, r.MediaDir)
-		if src.Priority != 0 {
-			extID := strconv.FormatInt(ext.ID, 10)
-			m.ExtensionID, m.ExtensionName, m.ExternalID = &extID, ext.Name, src.ExternalID
-			if res.Title != "" {
-				m.Title = res.Title
-			}
-		}
-		results = append(results, m)
+		results = append(results, r.listedMedia(ext, f, kept[i].Title))
 	}
 	return &model.SearchResponse{Results: results, HasNextPage: resp.HasNextPage}, nil
+}
+
+// listedMedia is a title as a source lists it. An entry that is another title's fallback source opens
+// that source's entry, under the name the listing gave it.
+func (r *Resolver) listedMedia(ext sqlcgen.Extension, f titles.Found, listedTitle string) *model.Media {
+	m := toMedia(f.Title, r.MediaDir)
+	if f.Source.Priority != 0 {
+		extID := strconv.FormatInt(ext.ID, 10)
+		m.ExtensionID, m.ExtensionName, m.ExternalID = &extID, ext.Name, f.Source.ExternalID
+		if listedTitle != "" {
+			m.Title = listedTitle
+		}
+	}
+	return m
 }
 
 func folderContentTypes(s string) []model.ContentType {

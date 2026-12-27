@@ -139,6 +139,12 @@ func (c *Client) GetEpisodes(ctx context.Context, extensionID, sourceEntryID str
 	return c.rpc.GetEpisodes(ctx, &sandboxv1.EntryRequest{ExtensionId: extensionID, SourceEntryId: sourceEntryID})
 }
 
+func (c *Client) GetSeasons(ctx context.Context, extensionID, sourceEntryID string) (*sandboxv1.SeasonList, error) {
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+	return c.rpc.GetSeasons(ctx, &sandboxv1.EntryRequest{ExtensionId: extensionID, SourceEntryId: sourceEntryID})
+}
+
 func (c *Client) GetVideoStream(ctx context.Context, extensionID, sourceEntryID, sourceEpisodeID string) (*sandboxv1.StreamInfo, error) {
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()

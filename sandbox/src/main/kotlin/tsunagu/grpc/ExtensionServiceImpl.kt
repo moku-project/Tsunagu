@@ -1,5 +1,6 @@
 package tsunagu.grpc
 
+import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -589,6 +590,27 @@ class ExtensionServiceImpl(
         }
     }
 
+    override fun getSeasons(
+        request: Sandbox.EntryRequest,
+        responseObserver: StreamObserver<Sandbox.SeasonList>,
+    ) {
+        handleAnime(responseObserver, request.extensionId) { source ->
+            // Only asked of a title whose details had seasons; the cached model saying so may be gone.
+            val stub = animeStub(request.extensionId, request.sourceEntryId).apply { fetch_type = FetchType.Seasons }
+            val update = runBlocking {
+                withEntryLock(request.extensionId, request.sourceEntryId) {
+                    source.getAnimeSeasonUpdate(stub, emptyList(), fetchDetails = false, fetchSeasons = true)
+                }
+            }
+            val builder = Sandbox.SeasonList.newBuilder()
+            update.seasons.forEach { season ->
+                EntryModelCache.putAnime(request.extensionId, season)
+                builder.addSeasons(toEntryDetailsAnime(season))
+            }
+            builder.build()
+        }
+    }
+
     override fun getVideoStream(
         request: Sandbox.EpisodeRequest,
         responseObserver: StreamObserver<Sandbox.StreamInfo>,
@@ -840,6 +862,8 @@ class ExtensionServiceImpl(
         from.genre?.let { genre = it }
         if (from.status != 0) status = from.status
         from.thumbnail_url?.let { thumbnail_url = it }
+        fetch_type = from.fetch_type
+        season_number = from.season_number
         from.memo?.let { if (it.isNotEmpty()) memo = it }
         initialized = true
     }
@@ -853,6 +877,7 @@ class ExtensionServiceImpl(
             .addAllAuthors(listOfNotNull(anime.author))
             .addAllGenres(anime.genre?.split(",")?.map { it.trim() } ?: emptyList())
             .setStatus(animeStatusToString(anime.status))
+            .setHasSeasons(anime.fetch_type == FetchType.Seasons)
             .build()
 
     private fun toChapterSummary(chapter: SChapter): Sandbox.ChapterSummary =
