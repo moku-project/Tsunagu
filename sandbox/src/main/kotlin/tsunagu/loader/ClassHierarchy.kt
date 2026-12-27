@@ -2,7 +2,6 @@ package tsunagu.loader
 
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.Opcodes
-import java.util.concurrent.ConcurrentHashMap
 
 // Supertypes from class headers, never loaded: extension classes often extend Android types the sandbox lacks.
 internal class ClassHierarchy(
@@ -11,7 +10,7 @@ internal class ClassHierarchy(
 ) {
     private class Header(val superName: String?, val interfaces: List<String>, val isInterface: Boolean)
 
-    private val headers = ConcurrentHashMap<String, Header>()
+    private val headers = HashMap<String, Header>()
 
     /** The common superclass ASM needs at a merge point, as ClassWriter.getCommonSuperClass defines it. */
     fun commonSuperClass(type1: String, type2: String): String {
@@ -22,6 +21,8 @@ internal class ClassHierarchy(
         val ancestors2 = superclasses(type2).toSet()
         return superclasses(type1).firstOrNull { it in ancestors2 } ?: OBJECT
     }
+
+    fun isInterface(type: String): Boolean = header(type).isInterface
 
     private fun isAssignable(to: String, from: String): Boolean {
         val seen = HashSet<String>()

@@ -48,7 +48,7 @@ object BytecodeEditor {
         val instantiatedTypes = collectInstantiatedTypes(classes)
         logger.trace { "Instantiated types" to instantiatedTypes }
 
-        val hierarchy = ClassHierarchy(HashMap(entries), javaClass.classLoader)
+        val hierarchy = ClassHierarchy(entries, javaClass.classLoader)
         classes.forEach { entry ->
             val (name, bytes) = transform(entry, instantiatedTypes, hierarchy)
             entries[name] = bytes
@@ -187,7 +187,7 @@ object BytecodeEditor {
         return next
     }
 
-    private fun renamingVisitor(delegate: MethodVisitor?): MethodVisitor =
+    private fun renamingVisitor(delegate: MethodVisitor?, hierarchy: ClassHierarchy): MethodVisitor =
         object : MethodVisitor(Opcodes.ASM5, delegate) {
             override fun visitLdcInsn(cst: Any?) {
                 logger.trace { "Ldc" to "${cst?.let { "${it::class.java.simpleName}: $it" }}" }
@@ -217,13 +217,10 @@ object BytecodeEditor {
                 logger.trace {
                     "Method" to "$opcode: ${owner.replaceDirectly()}: $name: ${desc.replaceIndirectly()}"
                 }
-                super.visitMethodInsn(
-                    opcode,
-                    owner.replaceDirectly(),
-                    name,
-                    desc.replaceIndirectly(),
-                    itf,
-                )
+                val target = owner.replaceDirectly()
+                // Dex doesn't record whether a static or special call's owner is an interface; the JVM requires it.
+                val onInterface = if (target != null && (opcode == Opcodes.INVOKESTATIC || opcode == Opcodes.INVOKESPECIAL)) hierarchy.isInterface(target) else itf
+                super.visitMethodInsn(opcode, target, name, desc.replaceIndirectly(), onInterface)
             }
 
             override fun visitFieldInsn(
@@ -307,7 +304,7 @@ object BytecodeEditor {
 
                     if (name == "<clinit>" && mv != null) {
                         val node = MethodNode(Opcodes.ASM5, access, name, desc.replaceIndirectly(), signature, exceptions)
-                        val recordingVisitor = renamingVisitor(node)
+                        val recordingVisitor = renamingVisitor(node, hierarchy)
                         return object : MethodVisitor(Opcodes.ASM5, recordingVisitor) {
                             override fun visitEnd() {
                                 super.visitEnd()
@@ -317,7 +314,7 @@ object BytecodeEditor {
                         }
                     }
 
-                    return renamingVisitor(mv)
+                    return renamingVisitor(mv, hierarchy)
                 }
             },
             0,

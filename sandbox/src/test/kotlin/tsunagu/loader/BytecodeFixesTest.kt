@@ -4,13 +4,21 @@ import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes.ACC_ABSTRACT
 import org.objectweb.asm.Opcodes.ACC_INTERFACE
 import org.objectweb.asm.Opcodes.ACC_PUBLIC
+import org.objectweb.asm.Opcodes.ACC_STATIC
 import org.objectweb.asm.Opcodes.ALOAD
+import org.objectweb.asm.Opcodes.BIPUSH
 import org.objectweb.asm.Opcodes.DUP
 import org.objectweb.asm.Opcodes.INVOKESPECIAL
+import org.objectweb.asm.Opcodes.INVOKESTATIC
+import org.objectweb.asm.Opcodes.IRETURN
 import org.objectweb.asm.Opcodes.NEW
 import org.objectweb.asm.Opcodes.POP
 import org.objectweb.asm.Opcodes.RETURN
 import org.objectweb.asm.Opcodes.V1_8
+import java.nio.file.Files
+import java.util.jar.JarEntry
+import java.util.jar.JarFile
+import java.util.jar.JarOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -77,6 +85,34 @@ class BytecodeFixesTest {
         )
         restoreSkippedConstructors(entries)
         assertEquals("t.Maker", BytesLoader(entries).loadClass("t.Maker").getDeclaredConstructor().newInstance().javaClass.name)
+    }
+
+    @Test
+    fun `a static call on an interface is marked as one`() {
+        val iface = ClassWriter(ClassWriter.COMPUTE_MAXS).apply {
+            visit(V1_8, ACC_PUBLIC or ACC_INTERFACE or ACC_ABSTRACT, "t/I", null, "java/lang/Object", null)
+            visitMethod(ACC_PUBLIC or ACC_STATIC, "seven", "()I", null, null).apply { visitCode(); visitIntInsn(BIPUSH, 7); visitInsn(IRETURN); visitMaxs(0, 0); visitEnd() }
+            visitEnd()
+        }.toByteArray()
+        // Dex has no interface flag on the call, so dex2jar emits a plain Methodref.
+        val caller = ClassWriter(ClassWriter.COMPUTE_MAXS).apply {
+            visit(V1_8, ACC_PUBLIC, "t/Caller", null, "java/lang/Object", null)
+            visitMethod(ACC_PUBLIC or ACC_STATIC, "call", "()I", null, null).apply { visitCode(); visitMethodInsn(INVOKESTATIC, "t/I", "seven", "()I", false); visitInsn(IRETURN); visitMaxs(0, 0); visitEnd() }
+            visitEnd()
+        }.toByteArray()
+        val jar = Files.createTempFile("calls", ".jar")
+        try {
+            JarOutputStream(Files.newOutputStream(jar)).use { out ->
+                for ((name, bytes) in listOf("t/I.class" to iface, "t/Caller.class" to caller)) {
+                    out.putNextEntry(JarEntry(name)); out.write(bytes); out.closeEntry()
+                }
+            }
+            BytecodeEditor.fixAndroidClasses(jar)
+            val fixed = JarFile(jar.toFile()).use { j -> j.entries().toList().associate { it.name to j.getInputStream(it).readBytes() } }
+            assertEquals(7, BytesLoader(fixed).loadClass("t.Caller").getMethod("call").invoke(null))
+        } finally {
+            Files.deleteIfExists(jar)
+        }
     }
 
     @Test
