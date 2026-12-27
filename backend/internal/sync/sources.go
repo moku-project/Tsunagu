@@ -193,8 +193,7 @@ func (s *Syncer) carryReadState(ctx context.Context, mediaID, fromSource, toSour
 	return tx.Commit()
 }
 
-// learnSeasons records whether a source's entry is split into seasons the first time its details are seen.
-// As in Aniyomi it stays: a season's details often describe its whole series.
+// learnSeasons records once whether a source has seasons, as Aniyomi does: a season's details often describe its series.
 func (s *Syncer) learnSeasons(ctx context.Context, src sqlcgen.MediaSource, details *sandboxv1.EntryDetails) (sqlcgen.MediaSource, error) {
 	if src.HasSeasons.Valid {
 		return src, nil
@@ -216,8 +215,7 @@ func (s *Syncer) setHasSeasons(ctx context.Context, src sqlcgen.MediaSource, has
 	return src, nil
 }
 
-// RecordSeasons stores a series' seasons as titles of their own, with the details the season list gives,
-// so opening one goes straight to its episodes.
+// RecordSeasons stores seasons with the season list's details: a season's own details are often its series'.
 func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, seasons []*sandboxv1.EntryDetails) ([]titles.Found, error) {
 	listings := make([]titles.Listing, len(seasons))
 	for i, d := range seasons {
@@ -231,11 +229,15 @@ func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, seaso
 		if found[i].Source, err = s.setHasSeasons(ctx, f.Source, seasons[i].HasSeasons); err != nil {
 			return nil, err
 		}
-		if genres := nonEmpty(seasons[i].GetGenres()); len(genres) > 0 && isActiveSource(f.Title, f.Source) {
+		if !isActiveSource(f.Title, f.Source) {
+			continue
+		}
+		if genres := nonEmpty(seasons[i].GetGenres()); len(genres) > 0 {
 			if err := s.replaceGenres(ctx, f.Title.ID, genres); err != nil {
 				return nil, err
 			}
 		}
+		s.detailsChanged(ctx, f.Title.ID)
 	}
 	return found, nil
 }

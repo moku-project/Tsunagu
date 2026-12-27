@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -17,6 +19,7 @@ import (
 type seasonsServer struct {
 	sandboxv1.UnimplementedExtensionServiceServer
 	series   map[string]bool
+	mu       sync.Mutex
 	episodes []string
 }
 
@@ -25,12 +28,13 @@ func (s *seasonsServer) GetDetails(_ context.Context, r *sandboxv1.EntryRequest)
 }
 
 func (s *seasonsServer) GetEpisodes(_ context.Context, r *sandboxv1.EntryRequest) (*sandboxv1.EpisodeList, error) {
+	s.mu.Lock()
 	s.episodes = append(s.episodes, r.SourceEntryId)
+	s.mu.Unlock()
 	return &sandboxv1.EpisodeList{Episodes: []*sandboxv1.EpisodeSummary{{SourceEpisodeId: r.SourceEntryId + "/1", Name: "Episode 1", Number: 1}}}, nil
 }
 
-// An anime source whose details were never seen learns whether it's a series before its first episode
-// sync, and a series syncs no episodes of its own.
+// A source learns whether it's a series before its first episode sync, and a series syncs no episodes of its own.
 func TestSeriesSyncsNoEpisodes(t *testing.T) {
 	dir := t.TempDir()
 	conn, err := db.Open(filepath.Join(dir, "t.db"))
@@ -73,8 +77,11 @@ func TestSeriesSyncsNoEpisodes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(fake.episodes) != 1 || fake.episodes[0] != "/season-1" {
-		t.Errorf("episodes were asked of %v, want only the season", fake.episodes)
+	fake.mu.Lock()
+	asked := slices.Clone(fake.episodes)
+	fake.mu.Unlock()
+	if len(asked) != 1 || asked[0] != "/season-1" {
+		t.Errorf("episodes were asked of %v, want only the season", asked)
 	}
 	for id, want := range map[int64]bool{1: true, 2: false} {
 		src, err := q.GetMediaSource(ctx, id)
