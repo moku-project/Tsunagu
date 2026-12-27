@@ -10,8 +10,6 @@ import eu.kanade.tachiyomi.network.asObservableSuccess
 import org.koin.core.context.GlobalContext
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.*
-import kotlinx.coroutines.async
-import kotlinx.coroutines.supervisorScope
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -28,6 +26,8 @@ abstract class HttpSource : CatalogueSource {
     protected val network: NetworkHelper get() = GlobalContext.get().get()
 
     abstract val baseUrl: String
+
+    open fun getHomeUrl(): String = baseUrl
 
     open val versionId: Int = 1
 
@@ -115,27 +115,12 @@ abstract class HttpSource : CatalogueSource {
 
     protected open fun chapterListParse(response: Response): List<SChapter> = throw UnsupportedOperationException()
 
-    override suspend fun getMangaUpdate(
-        manga: SManga,
-        chapters: List<SChapter>,
-        fetchDetails: Boolean,
-        fetchChapters: Boolean,
-    ): SMangaUpdate = supervisorScope {
-        val asyncManga = if (fetchDetails) async { fetchMangaDetails(manga).awaitSingle() } else null
-        val asyncChapters = if (fetchChapters) async { fetchChapterList(manga).awaitSingle() } else null
-        val updatedManga = asyncManga?.await()?.let { manga.also { m -> m.copyFrom(it) } } ?: manga
-        SMangaUpdate(updatedManga, asyncChapters?.await() ?: chapters)
-    }
-
     @Deprecated("Use the suspend API instead", ReplaceWith("getPageList"))
     override fun fetchPageList(chapter: SChapter): Observable<List<Page>> {
         return client.newCall(pageListRequest(chapter))
             .asObservableSuccess()
             .map { pageListParse(it) }
     }
-
-    override suspend fun getPageList(chapter: SChapter): List<Page> =
-        fetchPageList(chapter).awaitSingle()
 
     protected open fun pageListRequest(chapter: SChapter): Request = GET(baseUrl + chapter.url, headers)
 
