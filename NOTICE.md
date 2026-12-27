@@ -42,6 +42,14 @@ extensions are compiled against. Adapted as
 `SourceTracker` and `RateLimited` under
 `sandbox/src/main/kotlin/eu/kanade/tachiyomi/source/`.
 
+## QuickJS Android — Apache License 2.0
+
+<https://github.com/cashapp/zipline>
+
+Mihon and Aniyomi give extensions Cash App's `app.cash.quickjs.QuickJs`.
+Tsunagu keeps its API and value conversions but runs scripts on GraalJS.
+Adapted under `sandbox/src/main/kotlin/app/cash/quickjs/`.
+
 ## Suwayomi — Mozilla Public License 2.0 (architectural reference, no copied code)
 
 <https://github.com/Suwayomi/Suwayomi-Server>

@@ -1,7 +1,6 @@
 package tsunagu.novel
 
 import org.graalvm.polyglot.Context
-import org.graalvm.polyglot.Engine
 import org.graalvm.polyglot.Source
 import org.graalvm.polyglot.HostAccess
 import org.graalvm.polyglot.PolyglotException
@@ -9,14 +8,13 @@ import org.graalvm.polyglot.Value
 import tsunagu.loader.ContentType
 import tsunagu.loader.ExtensionLoadException
 import tsunagu.loader.LoadedExtension
+import tsunagu.util.JsEngine
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
 object NovelPluginLoader {
-
-    private val engine: Engine by lazy { Engine.newBuilder("js", "regex").build() }
 
     // Built once, so every context evaluates the same source and the engine parses it once.
     private val glue: List<Source> by lazy {
@@ -72,7 +70,7 @@ object NovelPluginLoader {
         exec: java.util.concurrent.ExecutorService,
     ): NovelPlugin {
         val context = Context.newBuilder("js", "regex")
-            .engine(engine)
+            .engine(JsEngine.engine)
             .allowHostAccess(HostAccess.ALL)
             .allowHostClassLookup { false }
             .build()
