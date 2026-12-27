@@ -28,6 +28,56 @@ interface SManga {
 
     var memo: kotlinx.serialization.json.JsonObject?
 
+    // tachiyomix 1.7 types without the members using them: extensions name them, then probe for the members.
+    class Rating(
+        val score: Int,
+        val votes: Int? = null,
+    )
+
+    class ExternalLink(
+        val label: String,
+        val url: String,
+        val language: String? = null,
+    )
+
+    class ExtraInfo(
+        val label: String,
+        val value: String,
+    )
+
+    enum class Tracker {
+        AniList,
+        Bangumi,
+        Comick,
+        Hikka,
+        Kitsu,
+        MangaBaka,
+        MangaUpdates,
+        MyAnimeList,
+        Shikimori,
+        AnimePlanet,
+        NovelUpdates,
+    }
+
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
+        val followers: Long? = null,
+    )
+
+    enum class ContentRating {
+        Everyone,
+        Teen,
+        Mature,
+        Adults,
+    }
+
+    enum class ReadingMode {
+        RightToLeft,
+        LeftToRight,
+        LongStrip,
+    }
+
     companion object {
         const val UNKNOWN = 0
         const val ONGOING = 1
