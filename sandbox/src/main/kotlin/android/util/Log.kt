@@ -31,6 +31,18 @@ object Log {
 
     @JvmStatic fun getStackTraceString(tr: Throwable?): String = tr?.stackTraceToString() ?: ""
 
+    @JvmStatic fun println(priority: Int, tag: String?, msg: String): Int {
+        val letter = when (priority) {
+            VERBOSE -> "V"
+            DEBUG -> "D"
+            INFO -> "I"
+            WARN -> "W"
+            ERROR -> "E"
+            else -> "WTF"
+        }
+        return out("$letter/$tag: $msg")
+    }
+
     @JvmStatic fun isLoggable(tag: String?, level: Int): Boolean = false
 
     private fun out(msg: String): Int {

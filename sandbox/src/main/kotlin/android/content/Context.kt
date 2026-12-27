@@ -1,5 +1,6 @@
 package android.content
 
+import android.content.pm.ApplicationInfo
 import java.io.File
 
 abstract class Context {
@@ -7,7 +8,11 @@ abstract class Context {
 
     open fun getApplicationContext(): Context = this
     open fun getPackageName(): String = "tsunagu.sandbox"
-
+    open fun getApplicationInfo(): ApplicationInfo = ApplicationInfo().also {
+        it.packageName = getPackageName()
+        it.dataDir = root.path
+    }
+    open fun getDataDir(): File = root
     open fun getCacheDir(): File = sandboxDir("cache")
     open fun getCodeCacheDir(): File = sandboxDir("code_cache")
     open fun getExternalCacheDir(): File? = sandboxDir("cache")
