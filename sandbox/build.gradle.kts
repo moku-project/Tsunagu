@@ -49,6 +49,7 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:5.5.0")
     implementation("org.jsoup:jsoup:1.23.2")
     implementation("org.json:json:20260814")
+    implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
 
     implementation("net.dongliu:apk-parser:2.6.10")
     implementation("com.android.tools.build:apksig:9.4.1")

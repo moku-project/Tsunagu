@@ -16,6 +16,8 @@ import tsunagu.grpc.IdleHeapTrimmer
 const val RUNAWAY_EXIT_CODE = 75
 
 fun main() {
+    // Sources draw on bitmaps; AWT must never reach for a display.
+    System.setProperty("java.awt.headless", "true")
     installConscrypt()
     val port = System.getenv("SANDBOX_PORT")?.toIntOrNull() ?: 50051
     val registry = bootstrap(

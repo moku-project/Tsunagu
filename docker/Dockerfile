@@ -17,7 +17,7 @@ RUN go build -o /out/tsunagu ./cmd/server
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates libvips libstdc++6 curl gosu \
+    ca-certificates libvips libstdc++6 curl gosu fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -r tsunagu && useradd -r -g tsunagu -d /app tsunagu
 
