@@ -17,6 +17,8 @@ import tsunagu.source.GetSource
 internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Boolean): ExtensionRegistry {
     // Cached JarFile handles keep extension jars locked on Windows after unload, breaking updates.
     URLConnection.setDefaultUseCaches("jar", false)
+    // Android always sets this to Dalvik's agent; sources send it as their User-Agent.
+    System.setProperty("http.agent", "Dalvik/2.1.0 (Linux; U; Android 14; Pixel 8 Build/UQ1A.240205.004)")
     startKoin { modules(extensionModule(storageDir)) }
     PluginStorage.baseDir = storageDir
     MemoStore.baseDir = File(storageDir, "memo")

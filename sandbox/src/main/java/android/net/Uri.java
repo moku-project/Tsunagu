@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -136,7 +137,7 @@ public class Uri implements Comparable<Uri> {
     public boolean getBooleanQueryParameter(String key, boolean defaultValue) {
         String value = getQueryParameter(key);
         if (value == null) return defaultValue;
-        value = value.toLowerCase();
+        value = value.toLowerCase(Locale.ROOT);
         return !"false".equals(value) && !"0".equals(value);
     }
 

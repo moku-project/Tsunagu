@@ -90,6 +90,7 @@ open class WebViewClient {
     open fun onPageFinished(view: WebView?, url: String?) {}
     open fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {}
     open fun onReceivedHttpError(view: WebView?, request: WebResourceRequest?, errorResponse: WebResourceResponse?) {}
+    open fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = false
 
     companion object {
         const val ERROR_HOST_LOOKUP = -2
@@ -102,6 +103,7 @@ open class WebChromeClient {
     open fun onProgressChanged(view: WebView?, newProgress: Int) {}
     open fun onReceivedTitle(view: WebView?, title: String?) {}
     open fun onConsoleMessage(message: String?, lineNumber: Int, sourceID: String?) {}
+    open fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = false
     open fun getDefaultVideoPoster(): Any? = null
 }
 
