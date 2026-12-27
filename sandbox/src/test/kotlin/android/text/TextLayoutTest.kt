@@ -49,6 +49,22 @@ class TextLayoutTest {
     }
 
     @Test
+    fun `a slice keeps the spans inside it, clipped`() {
+        val text = SpannableString("plain bold tail")
+        text.setSpan(StyleSpan(Typeface.BOLD), 6, 10, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val slice = text.subSequence(8, 15) as Spanned
+        val bold = slice.getSpans(0, slice.length, StyleSpan::class.java).single()
+        assertEquals(0 to 2, slice.getSpanStart(bold) to slice.getSpanEnd(bold))
+    }
+
+    @Test
+    fun `of overlapping links the longer stays`() {
+        val text = SpannableString("http://me@example.org")
+        assertTrue(Linkify.addLinks(text, Linkify.ALL))
+        assertEquals(listOf("http://me@example.org"), text.getSpans(0, text.length, URLSpan::class.java).map { it.getURL() })
+    }
+
+    @Test
     fun `linkify marks web urls and emails`() {
         val text = SpannableString("Site: https://example.org/a. Mail me@example.org")
         assertTrue(Linkify.addLinks(text, Linkify.ALL))

@@ -17,13 +17,22 @@ object Linkify {
     // Phone numbers and map addresses need a locale-aware parser; only web URLs and emails are linked.
     @JvmStatic
     fun addLinks(text: Spannable, mask: Int): Boolean {
+        if (mask == 0) return false
+        text.getSpans(0, text.length, URLSpan::class.java).forEach(text::removeSpan)
         val found = buildList {
             if (mask and WEB_URLS != 0) webUrl.findAll(text).forEach { add(it.range to if (it.value.startsWith("www.", ignoreCase = true)) "http://${it.value}" else it.value) }
             if (mask and EMAIL_ADDRESSES != 0) email.findAll(text).forEach { add(it.range to "mailto:${it.value}") }
+        }.sortedWith(compareBy({ it.first.first }, { -it.first.count() }))
+        // As Android's pruneOverlaps: of two overlapping matches the longer one stays.
+        val kept = mutableListOf<Pair<IntRange, String>>()
+        for (match in found) {
+            val last = kept.lastOrNull()
+            when {
+                last == null || match.first.first > last.first.last -> kept += match
+                match.first.last > last.first.last && match.first.count() > last.first.count() -> kept[kept.lastIndex] = match
+            }
         }
-        if (found.isEmpty()) return false
-        text.getSpans(0, text.length, URLSpan::class.java).forEach(text::removeSpan)
-        for ((range, url) in found) text.setSpan(URLSpan(url), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        return true
+        for ((range, url) in kept) text.setSpan(URLSpan(url), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return kept.isNotEmpty()
     }
 }

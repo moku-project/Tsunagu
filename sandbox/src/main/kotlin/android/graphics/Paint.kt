@@ -7,6 +7,7 @@ open class Paint(flags: Int) {
     constructor() : this(0)
 
     constructor(paint: Paint) : this(paint.flags) {
+        flags = paint.flags
         color = paint.color
         textSize = paint.textSize
         setTypeface(paint.getTypeface())

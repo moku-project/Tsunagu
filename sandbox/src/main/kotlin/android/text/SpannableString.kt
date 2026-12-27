@@ -1,18 +1,24 @@
 package android.text
 
-class SpannableString(source: CharSequence) : Spannable, CharSequence by source.toString() {
+class SpannableString private constructor(private val text: String) : Spannable, CharSequence by text {
     private class Span(val what: Any, val start: Int, val end: Int, val flags: Int)
 
-    private val text = source.toString()
     private val spans = mutableListOf<Span>()
 
-    init {
-        if (source is Spanned) {
-            for (what in source.getSpans(0, source.length, Any::class.java)) {
-                setSpan(what, source.getSpanStart(what), source.getSpanEnd(what), source.getSpanFlags(what))
-            }
+    constructor(source: CharSequence) : this(source.toString()) {
+        if (source is Spanned) copySpans(source, 0, source.length)
+    }
+
+    private fun copySpans(source: Spanned, start: Int, end: Int) {
+        for (what in source.getSpans(start, end, Any::class.java)) {
+            val from = maxOf(source.getSpanStart(what), start) - start
+            val to = minOf(source.getSpanEnd(what), end) - start
+            setSpan(what, from, to, source.getSpanFlags(what))
         }
     }
+
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        SpannableString(text.substring(startIndex, endIndex)).also { it.copySpans(this, startIndex, endIndex) }
 
     override fun setSpan(what: Any, start: Int, end: Int, flags: Int) {
         if (start < 0 || end > length || start > end) throw IndexOutOfBoundsException("setSpan ($start ... $end) of length $length")

@@ -30,7 +30,15 @@ class Typeface private constructor(internal val font: Font) {
         fun create(family: Typeface?, style: Int): Typeface = Typeface((family ?: DEFAULT).font.deriveFont(style and BOLD_ITALIC))
 
         @JvmStatic
-        fun create(familyName: String?, style: Int): Typeface = Typeface(Font(familyName ?: Font.SANS_SERIF, style and BOLD_ITALIC, 1))
+        fun create(familyName: String?, style: Int): Typeface {
+            val family = when (familyName) {
+                null, "sans-serif" -> Font.SANS_SERIF
+                "serif" -> Font.SERIF
+                "monospace" -> Font.MONOSPACED
+                else -> familyName
+            }
+            return Typeface(Font(family, style and BOLD_ITALIC, 1))
+        }
 
         @JvmStatic
         fun defaultFromStyle(style: Int): Typeface = create(DEFAULT, style)

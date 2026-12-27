@@ -72,9 +72,9 @@ class StaticLayout @Deprecated("Use StaticLayout.Builder") constructor(
     override fun getHeight(): Int = height
 
     class Builder private constructor(
-        private val source: CharSequence,
-        private val start: Int,
-        private val end: Int,
+        private var source: CharSequence,
+        private var start: Int,
+        private var end: Int,
         private val paint: TextPaint,
         private val width: Int,
     ) {
@@ -92,11 +92,12 @@ class StaticLayout @Deprecated("Use StaticLayout.Builder") constructor(
 
         fun setIncludePad(includePad: Boolean) = apply { this.includePad = includePad }
 
-        fun setText(source: CharSequence, start: Int, end: Int): Builder = Builder(source, start, end, paint, width).also {
-            it.alignment = alignment
-            it.spacingAdd = spacingAdd
-            it.spacingMult = spacingMult
-            it.includePad = includePad
+        fun setText(source: CharSequence): Builder = setText(source, 0, source.length)
+
+        fun setText(source: CharSequence, start: Int, end: Int): Builder = apply {
+            this.source = source
+            this.start = start
+            this.end = end
         }
 
         @Suppress("DEPRECATION")

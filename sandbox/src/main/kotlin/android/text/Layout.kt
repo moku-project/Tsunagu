@@ -13,7 +13,6 @@ abstract class Layout protected constructor(
 ) {
     enum class Alignment { ALIGN_NORMAL, ALIGN_OPPOSITE, ALIGN_CENTER }
 
-    // A laid-out line: its glyphs (null when empty), its top and its baseline.
     internal class Line(val glyphs: TextLayout?, val top: Int, val baseline: Int)
 
     internal abstract val lines: List<Line>
