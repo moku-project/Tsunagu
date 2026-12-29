@@ -7,6 +7,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -288,4 +289,23 @@ func mustURL(t *testing.T, s string) *url.URL {
 		t.Fatal(err)
 	}
 	return u
+}
+
+func TestStreamHLSKnowsDisguisedPlaylists(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = io.WriteString(w, "#EXTM3U\n#EXTINF:4,\nseg0.jpg\n#EXT-X-ENDLIST\n")
+	}))
+	defer up.Close()
+	target := mustURL(t, up.URL+"/audio.jpg")
+
+	rec := httptest.NewRecorder()
+	(&ContentHandler{}).streamHLS(rec, httptest.NewRequest(http.MethodGet, "/content/1/1/hls", nil), target, nil, 1)
+
+	if ct := rec.Header().Get("Content-Type"); ct != "application/vnd.apple.mpegurl" {
+		t.Fatalf("served as %q:\n%s", ct, rec.Body)
+	}
+	if want := "hls?u=" + base64.RawURLEncoding.EncodeToString([]byte(up.URL+"/seg0.jpg")); !strings.Contains(rec.Body.String(), want) {
+		t.Errorf("segment not proxied:\n%s", rec.Body)
+	}
 }

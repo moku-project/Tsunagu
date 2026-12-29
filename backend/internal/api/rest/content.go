@@ -735,7 +735,14 @@ func (h *ContentHandler) streamHLS(w http.ResponseWriter, r *http.Request, targe
 	}
 
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
-	if strings.Contains(ct, "mpegurl") || strings.Contains(strings.ToLower(target.Path), ".m3u8") {
+	// Some hosts disguise playlists as images, so they're known by their header too.
+	peek := bufio.NewReader(resp.Body)
+	head, _ := peek.Peek(7)
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{peek, resp.Body}
+	if strings.Contains(ct, "mpegurl") || strings.Contains(strings.ToLower(target.Path), ".m3u8") || string(head) == "#EXTM3U" {
 		if resp.StatusCode >= 400 {
 			http.Error(w, fmt.Sprintf("hls upstream returned %d", resp.StatusCode), http.StatusBadGateway)
 			return
