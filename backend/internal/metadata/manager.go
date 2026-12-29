@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/sleep"
 	"tsunagu/backend/internal/titlematch"
 	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/tracker"
@@ -337,13 +338,13 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 				m.refetchUntagged(ctx, src)
 				tidied = true
 			}
-			if !sleep(ctx, idleWait) {
+			if !sleep.For(ctx, idleWait) {
 				return
 			}
 			continue
 		}
 		for _, r := range rows {
-			if r.InLibrary == 0 && !sleep(ctx, browsedPace) {
+			if r.InLibrary == 0 && !sleep.For(ctx, browsedPace) {
 				return
 			}
 			media, err := m.q.GetMedia(ctx, r.ID)
@@ -356,7 +357,7 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 				if ctx.Err() == nil && !errors.Is(err, ErrRateLimited) {
 					m.miss(ctx, media.ID, src)
 				}
-				if !sleep(ctx, errorWait) {
+				if !sleep.For(ctx, errorWait) {
 					return
 				}
 				break
@@ -365,18 +366,6 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 				matched++
 			}
 		}
-	}
-}
-
-// sleep waits d, and reports false if ctx ended first.
-func sleep(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
 	}
 }
 

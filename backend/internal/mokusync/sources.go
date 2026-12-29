@@ -77,7 +77,7 @@ func titleSourceKeys(ctx context.Context, q querier, key string) ([]string, erro
 	} else if ok {
 		_ = json.Unmarshal(v, &order)
 	}
-	members, err := setElements(ctx, q, KindTitleSource, key)
+	members, err := elements(ctx, q, KindTitleSource, key)
 	if err != nil {
 		return nil, err
 	}
@@ -109,23 +109,6 @@ func titleSourceKeys(ctx context.Context, q querier, key string) ([]string, erro
 		}
 	}
 	return out, nil
-}
-
-func setElements(ctx context.Context, q querier, kind, key string) ([]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT element FROM sync_set_adds WHERE kind = ? AND key = ? ORDER BY element`, kind, key)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var e string
-		if err := rows.Scan(&e); err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
 }
 
 func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error) {

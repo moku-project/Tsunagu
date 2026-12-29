@@ -122,7 +122,6 @@ func (q *Queries) GetExtensionByPackageName(ctx context.Context, packageName str
 }
 
 const getExtensionsByIDs = `-- name: GetExtensionsByIDs :many
-
 SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions WHERE id IN (/*SLICE:ids*/?)
 `
 
@@ -593,46 +592,6 @@ func (q *Queries) QueryExtensions(ctx context.Context, arg QueryExtensionsParams
 	return items, nil
 }
 
-const updateExtensionBaseURL = `-- name: UpdateExtensionBaseURL :one
-UPDATE extensions SET base_url = ? WHERE id = ?
-RETURNING id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url
-`
-
-type UpdateExtensionBaseURLParams struct {
-	BaseUrl string `json:"base_url"`
-	ID      int64  `json:"id"`
-}
-
-func (q *Queries) UpdateExtensionBaseURL(ctx context.Context, arg UpdateExtensionBaseURLParams) (Extension, error) {
-	row := q.db.QueryRowContext(ctx, updateExtensionBaseURL, arg.BaseUrl, arg.ID)
-	var i Extension
-	err := row.Scan(
-		&i.ID,
-		&i.RepositoryID,
-		&i.PackageName,
-		&i.Name,
-		&i.Version,
-		&i.ContentType,
-		&i.Lang,
-		&i.IconUrl,
-		&i.IconLocalPath,
-		&i.ApkUrl,
-		&i.JarUrl,
-		&i.JarPath,
-		&i.Installed,
-		&i.Enabled,
-		&i.DiscoveredAt,
-		&i.InstalledAt,
-		&i.InstalledVersion,
-		&i.NeedsUpdate,
-		&i.IsNsfw,
-		&i.SupportsLatest,
-		&i.SourceID,
-		&i.BaseUrl,
-	)
-	return i, err
-}
-
 const updateExtensionIconLocalPath = `-- name: UpdateExtensionIconLocalPath :exec
 UPDATE extensions SET icon_local_path = ? WHERE id = ?
 `
@@ -647,58 +606,25 @@ func (q *Queries) UpdateExtensionIconLocalPath(ctx context.Context, arg UpdateEx
 	return err
 }
 
-const updateExtensionSourceID = `-- name: UpdateExtensionSourceID :one
-UPDATE extensions SET source_id = ? WHERE id = ?
+const updateExtensionLoadedMeta = `-- name: UpdateExtensionLoadedMeta :one
+UPDATE extensions SET supports_latest = ?, base_url = ?, source_id = ? WHERE id = ?
 RETURNING id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url
 `
 
-type UpdateExtensionSourceIDParams struct {
-	SourceID int64 `json:"source_id"`
-	ID       int64 `json:"id"`
+type UpdateExtensionLoadedMetaParams struct {
+	SupportsLatest bool   `json:"supports_latest"`
+	BaseUrl        string `json:"base_url"`
+	SourceID       int64  `json:"source_id"`
+	ID             int64  `json:"id"`
 }
 
-func (q *Queries) UpdateExtensionSourceID(ctx context.Context, arg UpdateExtensionSourceIDParams) (Extension, error) {
-	row := q.db.QueryRowContext(ctx, updateExtensionSourceID, arg.SourceID, arg.ID)
-	var i Extension
-	err := row.Scan(
-		&i.ID,
-		&i.RepositoryID,
-		&i.PackageName,
-		&i.Name,
-		&i.Version,
-		&i.ContentType,
-		&i.Lang,
-		&i.IconUrl,
-		&i.IconLocalPath,
-		&i.ApkUrl,
-		&i.JarUrl,
-		&i.JarPath,
-		&i.Installed,
-		&i.Enabled,
-		&i.DiscoveredAt,
-		&i.InstalledAt,
-		&i.InstalledVersion,
-		&i.NeedsUpdate,
-		&i.IsNsfw,
-		&i.SupportsLatest,
-		&i.SourceID,
-		&i.BaseUrl,
+func (q *Queries) UpdateExtensionLoadedMeta(ctx context.Context, arg UpdateExtensionLoadedMetaParams) (Extension, error) {
+	row := q.db.QueryRowContext(ctx, updateExtensionLoadedMeta,
+		arg.SupportsLatest,
+		arg.BaseUrl,
+		arg.SourceID,
+		arg.ID,
 	)
-	return i, err
-}
-
-const updateExtensionSupportsLatest = `-- name: UpdateExtensionSupportsLatest :one
-UPDATE extensions SET supports_latest = ? WHERE id = ?
-RETURNING id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url
-`
-
-type UpdateExtensionSupportsLatestParams struct {
-	SupportsLatest bool  `json:"supports_latest"`
-	ID             int64 `json:"id"`
-}
-
-func (q *Queries) UpdateExtensionSupportsLatest(ctx context.Context, arg UpdateExtensionSupportsLatestParams) (Extension, error) {
-	row := q.db.QueryRowContext(ctx, updateExtensionSupportsLatest, arg.SupportsLatest, arg.ID)
 	var i Extension
 	err := row.Scan(
 		&i.ID,

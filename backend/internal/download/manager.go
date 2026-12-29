@@ -453,38 +453,14 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 
 	case contenttype.Novel:
 		content, err := m.q.GetNovelChapterContent(ctx, chapterID)
-		if err != nil {
-			if err == sql.ErrNoRows {
-				return nil
-			}
-			return fmt.Errorf("fetching novel content: %w", err)
-		}
-		if content.LocalPath.Valid {
-			if err := os.Remove(content.LocalPath.String); err != nil && !os.IsNotExist(err) {
-				log.Printf("download: failed removing novel file %s: %v", content.LocalPath.String, err)
-			}
-			m.removeEmptyDirs(filepath.Dir(content.LocalPath.String))
-		}
-		if err := m.q.DeleteNovelChapterContent(ctx, chapterID); err != nil {
-			return fmt.Errorf("deleting novel content row: %w", err)
+		if err := m.removeFile("novel", content.LocalPath, err, func() error { return m.q.DeleteNovelChapterContent(ctx, chapterID) }); err != nil {
+			return err
 		}
 
 	case contenttype.Anime:
 		stream, err := m.q.GetAnimeEpisodeStream(ctx, chapterID)
-		if err != nil {
-			if err == sql.ErrNoRows {
-				return nil
-			}
-			return fmt.Errorf("fetching anime stream: %w", err)
-		}
-		if stream.LocalPath.Valid {
-			if err := os.Remove(stream.LocalPath.String); err != nil && !os.IsNotExist(err) {
-				log.Printf("download: failed removing anime file %s: %v", stream.LocalPath.String, err)
-			}
-			m.removeEmptyDirs(filepath.Dir(stream.LocalPath.String))
-		}
-		if err := m.q.DeleteAnimeEpisodeStream(ctx, chapterID); err != nil {
-			return fmt.Errorf("deleting anime stream row: %w", err)
+		if err := m.removeFile("anime", stream.LocalPath, err, func() error { return m.q.DeleteAnimeEpisodeStream(ctx, chapterID) }); err != nil {
+			return err
 		}
 
 	default:
@@ -496,6 +472,26 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 		log.Printf("download: failed clearing job row for chapter %d: %v", chapterID, err)
 	}
 
+	return nil
+}
+
+// removeFile deletes a chapter's single downloaded file, given the lookup of its row, and then the row.
+func (m *Manager) removeFile(kind string, path sql.NullString, lookupErr error, dropRow func() error) error {
+	if errors.Is(lookupErr, sql.ErrNoRows) {
+		return nil
+	}
+	if lookupErr != nil {
+		return fmt.Errorf("fetching %s file: %w", kind, lookupErr)
+	}
+	if path.Valid {
+		if err := os.Remove(path.String); err != nil && !os.IsNotExist(err) {
+			log.Printf("download: failed removing %s file %s: %v", kind, path.String, err)
+		}
+		m.removeEmptyDirs(filepath.Dir(path.String))
+	}
+	if err := dropRow(); err != nil {
+		return fmt.Errorf("deleting %s file row: %w", kind, err)
+	}
 	return nil
 }
 

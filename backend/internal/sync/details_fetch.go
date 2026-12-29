@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"tsunagu/backend/internal/sandbox"
+	"tsunagu/backend/internal/sleep"
 )
 
 const (
@@ -98,7 +99,7 @@ func (s *Syncer) fetchDetailsRound(ctx context.Context, sc *sandbox.SupervisedCl
 func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedClient, ids []int64) bool {
 	failures := 0
 	for i, id := range ids {
-		if i > 0 && !sleepCtx(ctx, detailsGap<<failures) {
+		if i > 0 && !sleep.For(ctx, detailsGap<<failures) {
 			return true
 		}
 		if err := s.q.SetDetailsAttempted(ctx, id); err != nil {
@@ -149,15 +150,4 @@ func (s *Syncer) fetchListedDetails(ctx context.Context, sc *sandbox.SupervisedC
 	}
 	s.rerank(ctx, entry.ID)
 	return nil
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) bool {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-t.C:
-		return true
-	}
 }

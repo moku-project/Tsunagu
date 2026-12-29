@@ -314,10 +314,8 @@ type Querier interface {
 	UpdateChapterExternalID(ctx context.Context, arg UpdateChapterExternalIDParams) error
 	UpdateDownloadProgress(ctx context.Context, arg UpdateDownloadProgressParams) error
 	UpdateDownloadStats(ctx context.Context, arg UpdateDownloadStatsParams) error
-	UpdateExtensionBaseURL(ctx context.Context, arg UpdateExtensionBaseURLParams) (Extension, error)
 	UpdateExtensionIconLocalPath(ctx context.Context, arg UpdateExtensionIconLocalPathParams) error
-	UpdateExtensionSourceID(ctx context.Context, arg UpdateExtensionSourceIDParams) (Extension, error)
-	UpdateExtensionSupportsLatest(ctx context.Context, arg UpdateExtensionSupportsLatestParams) (Extension, error)
+	UpdateExtensionLoadedMeta(ctx context.Context, arg UpdateExtensionLoadedMetaParams) (Extension, error)
 	UpdateFolderFlags(ctx context.Context, arg UpdateFolderFlagsParams) (Folder, error)
 	UpdateLocalMedia(ctx context.Context, arg UpdateLocalMediaParams) (Medium, error)
 	UpdateMediaBare(ctx context.Context, arg UpdateMediaBareParams) (Medium, error)

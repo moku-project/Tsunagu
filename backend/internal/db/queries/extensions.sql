@@ -108,21 +108,12 @@ UPDATE extensions SET icon_local_path = ? WHERE id = ?;
 -- name: ClearExtensionIconPaths :exec
 UPDATE extensions SET icon_local_path = NULL;
 
--- name: UpdateExtensionSupportsLatest :one
-UPDATE extensions SET supports_latest = ? WHERE id = ?
-RETURNING *;
-
--- name: UpdateExtensionSourceID :one
-UPDATE extensions SET source_id = ? WHERE id = ?
+-- name: UpdateExtensionLoadedMeta :one
+UPDATE extensions SET supports_latest = ?, base_url = ?, source_id = ? WHERE id = ?
 RETURNING *;
 
 -- name: ListInstalledExtensionsWithSourceID :many
 SELECT * FROM extensions WHERE installed = TRUE AND source_id != 0 ORDER BY name;
 
 -- name: GetExtensionsByIDs :many
-
 SELECT * FROM extensions WHERE id IN (sqlc.slice('ids'));
-
--- name: UpdateExtensionBaseURL :one
-UPDATE extensions SET base_url = ? WHERE id = ?
-RETURNING *;

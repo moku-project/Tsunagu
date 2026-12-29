@@ -6,6 +6,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"tsunagu/backend/internal/sleep"
 )
 
 // watchWait is how long a peer holds a watcher's exchange open waiting for a change.
@@ -176,10 +178,8 @@ func (e *Engine) watch(ctx context.Context, p HTTPPeer, node string, interval ti
 				wait = 0
 			}
 		}
-		select {
-		case <-ctx.Done():
+		if !sleep.For(ctx, wait) {
 			return
-		case <-time.After(wait):
 		}
 	}
 }

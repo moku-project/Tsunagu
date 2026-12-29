@@ -8,6 +8,7 @@ package graph
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"tsunagu/backend/internal/api/graph/model"
@@ -181,8 +182,11 @@ func (r *queryResolver) Folder(ctx context.Context, id string) (*model.Folder, e
 		return nil, err
 	}
 	row, err := r.Q.GetFolder(ctx, fid)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	return toFolder(row), nil
 }

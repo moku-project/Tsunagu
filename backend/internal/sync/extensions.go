@@ -264,40 +264,27 @@ func (s *Syncer) PersistExtensionMeta(ctx context.Context, ext sqlcgen.Extension
 	if loaded == nil {
 		return ext
 	}
-	if supportsLatest := loaded.GetSupportsLatest(); supportsLatest != ext.SupportsLatest {
-		updated, err := s.q.UpdateExtensionSupportsLatest(ctx, sqlcgen.UpdateExtensionSupportsLatestParams{
-			SupportsLatest: supportsLatest,
-			ID:             ext.ID,
-		})
-		if err != nil {
-			log.Printf("sync: persisting supportsLatest for %s failed: %v", ext.PackageName, err)
-		} else {
-			ext = updated
-		}
+	baseURL, sourceID := ext.BaseUrl, ext.SourceID
+	if v := loaded.GetBaseUrl(); v != "" {
+		baseURL = v
 	}
-	if baseURL := loaded.GetBaseUrl(); baseURL != "" && baseURL != ext.BaseUrl {
-		updated, err := s.q.UpdateExtensionBaseURL(ctx, sqlcgen.UpdateExtensionBaseURLParams{
-			BaseUrl: baseURL,
-			ID:      ext.ID,
-		})
-		if err != nil {
-			log.Printf("sync: persisting baseUrl for %s failed: %v", ext.PackageName, err)
-		} else {
-			ext = updated
-		}
+	if v := loaded.GetSourceId(); v != 0 {
+		sourceID = v
 	}
-	if sourceID := loaded.GetSourceId(); sourceID != 0 && sourceID != ext.SourceID {
-		updated, err := s.q.UpdateExtensionSourceID(ctx, sqlcgen.UpdateExtensionSourceIDParams{
-			SourceID: sourceID,
-			ID:       ext.ID,
-		})
-		if err != nil {
-			log.Printf("sync: persisting sourceId for %s failed: %v", ext.PackageName, err)
-		} else {
-			ext = updated
-		}
+	if loaded.GetSupportsLatest() == ext.SupportsLatest && baseURL == ext.BaseUrl && sourceID == ext.SourceID {
+		return ext
 	}
-	return ext
+	updated, err := s.q.UpdateExtensionLoadedMeta(ctx, sqlcgen.UpdateExtensionLoadedMetaParams{
+		SupportsLatest: loaded.GetSupportsLatest(),
+		BaseUrl:        baseURL,
+		SourceID:       sourceID,
+		ID:             ext.ID,
+	})
+	if err != nil {
+		log.Printf("sync: persisting what %s reports about itself failed: %v", ext.PackageName, err)
+		return ext
+	}
+	return updated
 }
 
 func (s *Syncer) UpdateExtension(ctx context.Context, packageName string) (sqlcgen.Extension, error) {

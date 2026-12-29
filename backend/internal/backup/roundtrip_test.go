@@ -46,7 +46,7 @@ func mustCreateExtension(t *testing.T, q *sqlcgen.Queries, pkg string, sourceID 
 	if err != nil {
 		t.Fatalf("upsert extension: %v", err)
 	}
-	updated, err := q.UpdateExtensionSourceID(ctx, sqlcgen.UpdateExtensionSourceIDParams{SourceID: sourceID, ID: ext.ID})
+	updated, err := q.UpdateExtensionLoadedMeta(ctx, sqlcgen.UpdateExtensionLoadedMetaParams{SupportsLatest: ext.SupportsLatest, BaseUrl: ext.BaseUrl, SourceID: sourceID, ID: ext.ID})
 	if err != nil {
 		t.Fatalf("set source id: %v", err)
 	}

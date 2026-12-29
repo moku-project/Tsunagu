@@ -33,6 +33,7 @@ import (
 	"tsunagu/backend/internal/metadata/mangabaka"
 	"tsunagu/backend/internal/mokusync"
 	"tsunagu/backend/internal/sandbox"
+	"tsunagu/backend/internal/sleep"
 	"tsunagu/backend/internal/streamresolve"
 	"tsunagu/backend/internal/sync"
 	"tsunagu/backend/internal/titles"
@@ -573,10 +574,8 @@ func (s *Server) runCleanups() {
 func pruneBrowsedDaily(ctx context.Context, syncer *sync.Syncer, on func() bool) {
 	wait := 10 * time.Minute
 	for {
-		select {
-		case <-ctx.Done():
+		if !sleep.For(ctx, wait) {
 			return
-		case <-time.After(wait):
 		}
 		wait = 24 * time.Hour
 		if !on() {

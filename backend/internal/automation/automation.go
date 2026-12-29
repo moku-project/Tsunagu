@@ -12,6 +12,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/download"
 	"tsunagu/backend/internal/sandbox"
+	"tsunagu/backend/internal/sleep"
 	syncpkg "tsunagu/backend/internal/sync"
 )
 
@@ -68,10 +69,8 @@ func New(q *sqlcgen.Queries, dm *download.Manager, sy *syncpkg.Syncer, sc *sandb
 // Run ticks until ctx ends; the caller runs it in its own goroutine.
 func (m *Manager) Run(ctx context.Context) {
 	// Give the sandbox and extension reload a moment after server start.
-	select {
-	case <-ctx.Done():
+	if !sleep.For(ctx, 2*time.Minute) {
 		return
-	case <-time.After(2 * time.Minute):
 	}
 	t := time.NewTicker(tickEvery)
 	defer t.Stop()

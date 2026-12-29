@@ -70,22 +70,14 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		args = append(args, *q.FolderID)
 	}
 	if len(q.TagIDs) > 0 {
-		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.TagIDs)), ",")
-		where = append(where, "m.id IN (SELECT media_id FROM media_tags WHERE tag_id IN ("+ph+
-			") GROUP BY media_id HAVING COUNT(DISTINCT tag_id) = ?)")
-		for _, id := range q.TagIDs {
-			args = append(args, id)
-		}
-		args = append(args, len(q.TagIDs))
+		cond, a := hasAll("media_tags", "tag_id", q.TagIDs)
+		where = append(where, cond)
+		args = append(args, a...)
 	}
 	if len(q.GenreIDs) > 0 {
-		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.GenreIDs)), ",")
-		where = append(where, "m.id IN (SELECT media_id FROM media_genres WHERE genre_id IN ("+ph+
-			") GROUP BY media_id HAVING COUNT(DISTINCT genre_id) = ?)")
-		for _, id := range q.GenreIDs {
-			args = append(args, id)
-		}
-		args = append(args, len(q.GenreIDs))
+		cond, a := hasAll("media_genres", "genre_id", q.GenreIDs)
+		where = append(where, cond)
+		args = append(args, a...)
 	}
 	if len(q.GenreNames) > 0 {
 		const hasGenre = "EXISTS (SELECT 1 FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = m.id AND g.name COLLATE NOCASE IN (%s))"
@@ -229,4 +221,14 @@ func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
 			return total, nil
 		}
 	}
+}
+
+// hasAll matches titles linked to every one of ids in table.
+func hasAll(table, col string, ids []int64) (string, []any) {
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, 0, len(ids)+1)
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	return "m.id IN (SELECT media_id FROM " + table + " WHERE " + col + " IN (" + ph + ") GROUP BY media_id HAVING COUNT(DISTINCT " + col + ") = ?)", append(args, len(ids))
 }
