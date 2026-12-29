@@ -2,9 +2,13 @@ package rest
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -240,4 +244,48 @@ func TestUnwrapDisguisedSegment(t *testing.T) {
 	if got, _ := io.ReadAll(resp.Body); !bytes.Equal(got, png) || resp.Header.Get("Content-Type") != "image/png" {
 		t.Fatal("a real image must pass through unchanged")
 	}
+}
+
+func TestRewriteDASHAbsoluteSegmentURLs(t *testing.T) {
+	man, _ := url.Parse("http://127.0.0.1:38645/m.mpd")
+	in := `<MPD type="static"><Period><AdaptationSet><Representation id="v"><SegmentList>` +
+		`<Initialization sourceURL="http://127.0.0.1:38645/abc/video/init"/>` +
+		`<SegmentURL media="http://127.0.0.1:38645/abc/video/0?t=1&amp;s=2"/>` +
+		`</SegmentList></Representation></AdaptationSet></Period></MPD>`
+	out := string(rewriteDASHManifest([]byte(in), man, map[string]string{"Referer": "https://src/"}))
+	if strings.Contains(out, `="http://`) {
+		t.Fatalf("absolute segment URL left in place:\n%s", out)
+	}
+
+	// Resolve the way a player does, then the way serveDASH does.
+	doc, _ := url.Parse("http://server/content/1/2/video")
+	inject := regexp.MustCompile(`<BaseURL>([^<]+)</BaseURL>`).FindStringSubmatch(out)[1]
+	media := regexp.MustCompile(`media="([^"]+)"`).FindStringSubmatch(out)[1]
+	seg := doc.ResolveReference(mustURL(t, inject)).ResolveReference(mustURL(t, html.UnescapeString(media)))
+	rest, ok := strings.CutPrefix(seg.Path, "/content/1/2/dash/")
+	if !ok {
+		t.Fatalf("segment %q isn't served by the dash proxy", seg)
+	}
+	b64, file, _ := strings.Cut(rest, "/")
+	raw, _ := base64.RawURLEncoding.DecodeString(b64)
+	var blob struct {
+		B string            `json:"b"`
+		H map[string]string `json:"h"`
+	}
+	if err := json.Unmarshal(raw, &blob); err != nil {
+		t.Fatal(err)
+	}
+	got := mustURL(t, blob.B).ResolveReference(&url.URL{Path: file, RawQuery: seg.RawQuery}).String()
+	if got != "http://127.0.0.1:38645/abc/video/0?t=1&s=2" || blob.H["Referer"] != "https://src/" {
+		t.Errorf("segment proxies to %q with headers %v", got, blob.H)
+	}
+}
+
+func mustURL(t *testing.T, s string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u
 }

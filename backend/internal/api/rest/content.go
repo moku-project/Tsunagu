@@ -1165,10 +1165,21 @@ func dashSegmentBase(manifest *url.URL, headers map[string]string) string {
 var (
 	dashBaseURLTag = regexp.MustCompile(`(?s)<BaseURL>\s*(https?://[^<]+?)\s*</BaseURL>`)
 	dashMPDOpenTag = regexp.MustCompile(`<MPD\b[^>]*>`)
+	dashURLAttr    = regexp.MustCompile(`\b(media|initialization|sourceURL|index)="(https?://[^"/?#]+)/?([^"]*)"`)
 )
 
 func rewriteDASHManifest(body []byte, manifest *url.URL, headers map[string]string) []byte {
 	s := string(body)
+
+	// An absolute segment URL ignores BaseURL, so it steps out of the injected one into a base of its own host.
+	s = dashURLAttr.ReplaceAllStringFunc(s, func(m string) string {
+		g := dashURLAttr.FindStringSubmatch(m)
+		root, err := url.Parse(g[2] + "/")
+		if err != nil {
+			return m
+		}
+		return g[1] + `="../` + dashSegmentBase(root, headers) + "/" + g[3] + `"`
+	})
 
 	s = dashBaseURLTag.ReplaceAllStringFunc(s, func(m string) string {
 		abs := dashBaseURLTag.FindStringSubmatch(m)[1]
