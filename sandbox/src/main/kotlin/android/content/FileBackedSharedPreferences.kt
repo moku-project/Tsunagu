@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import tsunagu.util.replaceWith
 import java.io.File
 
 class FileBackedSharedPreferences(private val file: File) : SharedPreferences {
@@ -60,7 +61,7 @@ class FileBackedSharedPreferences(private val file: File) : SharedPreferences {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(json.encodeToString(JsonObject.serializer(), obj))
-        tmp.renameTo(file)
+        file.replaceWith(tmp)
     }
 
     override fun getString(key: String, defValue: String?) =
@@ -124,9 +125,8 @@ class FileBackedSharedPreferences(private val file: File) : SharedPreferences {
             synchronized(lock) {
                 if (clearFlag) store.clear()
                 for ((k, v) in pending) if (v === REMOVE) store.remove(k) else store[k] = v
-                runCatching { persist() }
+                return runCatching { persist() }.isSuccess
             }
-            return true
         }
     }
 

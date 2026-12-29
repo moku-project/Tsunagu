@@ -10,6 +10,7 @@ import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.withLock
+import tsunagu.util.replaceWith
 import java.io.File
 import java.net.CookieStore
 import java.net.HttpCookie
@@ -136,7 +137,7 @@ class PersistentCookieStore(private val file: File? = null) : CookieStore {
             target.parentFile?.mkdirs()
             val temp = File(target.path + ".tmp")
             temp.writeText(json.encodeToString(Saved(cookies.filter { it.persistent }.map(BrowserCookie::from), agents.toMap())))
-            if (!temp.renameTo(target)) error("could not replace ${target.path}")
+            target.replaceWith(temp)
         }.onFailure { logger.warn(it) { "could not save cookies" } }
     }
 

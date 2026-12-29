@@ -3,6 +3,7 @@ package tsunagu.grpc
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import tsunagu.util.replaceWith
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -64,7 +65,7 @@ object MemoStore {
                         w.newLine()
                     }
                 }
-                tmp.renameTo(file) || run { file.delete(); tmp.renameTo(file) }
+                runCatching { file.replaceWith(tmp) }
             }
             return map
         }
