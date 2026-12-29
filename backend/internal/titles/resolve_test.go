@@ -46,11 +46,11 @@ func (f *fixture) resolve(mediaID int64) {
 
 func (f *fixture) description(mediaID int64) string {
 	f.t.Helper()
-	m, err := f.q.GetMedia(f.ctx, mediaID)
-	if err != nil {
-		f.t.Fatal(err)
+	rows, err := f.q.ListDescriptionsByMediaIDs(f.ctx, []int64{mediaID})
+	if err != nil || len(rows) != 1 {
+		f.t.Fatal(err, rows)
 	}
-	return m.Description.String
+	return rows[0].Description
 }
 
 func TestAProviderDescriptionWinsOverTheSources(t *testing.T) {

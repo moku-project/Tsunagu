@@ -318,7 +318,6 @@ func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium
 		ContentType:   from.ContentType,
 		Title:         firstNonEmpty(src.Title, from.Title),
 		CoverPath:     src.CoverUrl,
-		Description:   src.Description,
 		Status:        src.Status,
 		Author:        src.Author,
 		Artist:        src.Artist,

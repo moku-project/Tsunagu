@@ -290,12 +290,12 @@ func (q *Queries) GetMediaBySource(ctx context.Context, arg GetMediaBySourcePara
 const insertSourceMedia = `-- name: InsertSourceMedia :one
 INSERT INTO media (
     extension_id, extension_name, external_id, content_type, title, cover_path,
-    description, status, author, artist, details_fetched_at, sync_key
+    status, author, artist, details_fetched_at, sync_key
 ) VALUES (
     ?1, ?2, ?3, ?4,
-    ?5, ?6, ?7, ?8,
-    ?9, ?10,
-    CASE WHEN ?11 THEN CURRENT_TIMESTAMP END, ?12
+    ?5, ?6, ?7,
+    ?8, ?9,
+    CASE WHEN ?10 THEN CURRENT_TIMESTAMP END, ?11
 )
 RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, chapters_checked_at, sync_key, details_attempted_at
 `
@@ -307,7 +307,6 @@ type InsertSourceMediaParams struct {
 	ContentType   string         `json:"content_type"`
 	Title         string         `json:"title"`
 	CoverPath     sql.NullString `json:"cover_path"`
-	Description   sql.NullString `json:"description"`
 	Status        sql.NullString `json:"status"`
 	Author        sql.NullString `json:"author"`
 	Artist        sql.NullString `json:"artist"`
@@ -324,7 +323,6 @@ func (q *Queries) InsertSourceMedia(ctx context.Context, arg InsertSourceMediaPa
 		arg.ContentType,
 		arg.Title,
 		arg.CoverPath,
-		arg.Description,
 		arg.Status,
 		arg.Author,
 		arg.Artist,
@@ -358,6 +356,51 @@ func (q *Queries) InsertSourceMedia(ctx context.Context, arg InsertSourceMediaPa
 		&i.DetailsAttemptedAt,
 	)
 	return i, err
+}
+
+const listDescriptionsByMediaIDs = `-- name: ListDescriptionsByMediaIDs :many
+SELECT m.id, CAST(COALESCE(m.description,
+    (SELECT s.description FROM media_sources s WHERE s.media_id = m.id ORDER BY s.priority, s.id LIMIT 1), '') AS TEXT) AS description
+FROM media m WHERE m.id IN (/*SLICE:ids*/?)
+`
+
+type ListDescriptionsByMediaIDsRow struct {
+	ID          int64  `json:"id"`
+	Description string `json:"description"`
+}
+
+// A title's description: a provider's, else its active source's.
+func (q *Queries) ListDescriptionsByMediaIDs(ctx context.Context, ids []int64) ([]ListDescriptionsByMediaIDsRow, error) {
+	query := listDescriptionsByMediaIDs
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDescriptionsByMediaIDsRow{}
+	for rows.Next() {
+		var i ListDescriptionsByMediaIDsRow
+		if err := rows.Scan(&i.ID, &i.Description); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLibraryMediaForExport = `-- name: ListLibraryMediaForExport :many
@@ -833,6 +876,7 @@ type SetResolvedDetailsParams struct {
 	ID          int64          `json:"id"`
 }
 
+// description is a provider's, null when the active source's applies.
 func (q *Queries) SetResolvedDetails(ctx context.Context, arg SetResolvedDetailsParams) error {
 	_, err := q.db.ExecContext(ctx, setResolvedDetails,
 		arg.Description,
@@ -957,30 +1001,27 @@ const updateMediaDetails = `-- name: UpdateMediaDetails :one
 UPDATE media SET
     title       = COALESCE(NULLIF(?1, ''),       title),
     cover_path  = COALESCE(NULLIF(?2, ''),  cover_path),
-    description = COALESCE(NULLIF(?3, ''), description),
-    status      = COALESCE(NULLIF(?4, ''),      status),
-    author      = COALESCE(NULLIF(?5, ''),      author),
-    artist      = COALESCE(NULLIF(?6, ''),      artist),
+    status      = COALESCE(NULLIF(?3, ''),      status),
+    author      = COALESCE(NULLIF(?4, ''),      author),
+    artist      = COALESCE(NULLIF(?5, ''),      artist),
     details_fetched_at = CURRENT_TIMESTAMP
-WHERE id = ?7
+WHERE id = ?6
 RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, chapters_checked_at, sync_key, details_attempted_at
 `
 
 type UpdateMediaDetailsParams struct {
-	Title       interface{} `json:"title"`
-	CoverPath   interface{} `json:"cover_path"`
-	Description interface{} `json:"description"`
-	Status      interface{} `json:"status"`
-	Author      interface{} `json:"author"`
-	Artist      interface{} `json:"artist"`
-	ID          int64       `json:"id"`
+	Title     interface{} `json:"title"`
+	CoverPath interface{} `json:"cover_path"`
+	Status    interface{} `json:"status"`
+	Author    interface{} `json:"author"`
+	Artist    interface{} `json:"artist"`
+	ID        int64       `json:"id"`
 }
 
 func (q *Queries) UpdateMediaDetails(ctx context.Context, arg UpdateMediaDetailsParams) (Medium, error) {
 	row := q.db.QueryRowContext(ctx, updateMediaDetails,
 		arg.Title,
 		arg.CoverPath,
-		arg.Description,
 		arg.Status,
 		arg.Author,
 		arg.Artist,

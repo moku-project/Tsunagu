@@ -115,7 +115,7 @@ type Media {
   title: String!
   thumbnailUrl: String
   hasCoverOverride: Boolean!
-  description: String
+  description: String @goField(forceResolver: true)
   status: String
   author: String
   artist: String

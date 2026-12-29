@@ -2,10 +2,10 @@
 -- A new title from its first source; sync_key is set here because the library trigger reads it on insert.
 INSERT INTO media (
     extension_id, extension_name, external_id, content_type, title, cover_path,
-    description, status, author, artist, details_fetched_at, sync_key
+    status, author, artist, details_fetched_at, sync_key
 ) VALUES (
     sqlc.narg('extension_id'), sqlc.arg('extension_name'), sqlc.arg('external_id'), sqlc.arg('content_type'),
-    sqlc.arg('title'), sqlc.narg('cover_path'), sqlc.narg('description'), sqlc.narg('status'),
+    sqlc.arg('title'), sqlc.narg('cover_path'), sqlc.narg('status'),
     sqlc.narg('author'), sqlc.narg('artist'),
     CASE WHEN sqlc.arg('with_details') THEN CURRENT_TIMESTAMP END, sqlc.narg('sync_key')
 )
@@ -22,7 +22,6 @@ RETURNING *;
 UPDATE media SET
     title       = COALESCE(NULLIF(sqlc.arg('title'), ''),       title),
     cover_path  = COALESCE(NULLIF(sqlc.narg('cover_path'), ''),  cover_path),
-    description = COALESCE(NULLIF(sqlc.narg('description'), ''), description),
     status      = COALESCE(NULLIF(sqlc.narg('status'), ''),      status),
     author      = COALESCE(NULLIF(sqlc.narg('author'), ''),      author),
     artist      = COALESCE(NULLIF(sqlc.narg('artist'), ''),      artist),
@@ -161,7 +160,14 @@ DELETE FROM media WHERE id IN (
 RETURNING id;
 
 -- name: SetResolvedDetails :exec
+-- description is a provider's, null when the active source's applies.
 UPDATE media SET description = ?, status = ?, author = ? WHERE id = ?;
+
+-- name: ListDescriptionsByMediaIDs :many
+-- A title's description: a provider's, else its active source's.
+SELECT m.id, CAST(COALESCE(m.description,
+    (SELECT s.description FROM media_sources s WHERE s.media_id = m.id ORDER BY s.priority, s.id LIMIT 1), '') AS TEXT) AS description
+FROM media m WHERE m.id IN (sqlc.slice(ids));
 
 -- name: ListMediaIDs :many
 SELECT id FROM media ORDER BY id;

@@ -68,15 +68,16 @@ func (q *Queries) DeleteUserContentFilterRules(ctx context.Context) error {
 }
 
 const getContentFilterInputs = `-- name: GetContentFilterInputs :one
-SELECT title, description,
-    EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = media.id AND r.is_adult = 1) AS adult
-FROM media WHERE id = ?
+SELECT m.title, CAST(COALESCE(m.description,
+        (SELECT s.description FROM media_sources s WHERE s.media_id = m.id ORDER BY s.priority, s.id LIMIT 1), '') AS TEXT) AS description,
+    EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.is_adult = 1) AS adult
+FROM media m WHERE m.id = ?
 `
 
 type GetContentFilterInputsRow struct {
-	Title       string         `json:"title"`
-	Description sql.NullString `json:"description"`
-	Adult       bool           `json:"adult"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Adult       bool   `json:"adult"`
 }
 
 func (q *Queries) GetContentFilterInputs(ctx context.Context, id int64) (GetContentFilterInputsRow, error) {

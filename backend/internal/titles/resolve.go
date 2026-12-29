@@ -100,7 +100,7 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 	// The source is checked on every refresh; a provider's status can be weeks old.
 	status := firstOf(src.Status, pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Status }, sql.NullString{}))
 	if err := q.SetResolvedDetails(ctx, sqlcgen.SetResolvedDetailsParams{
-		Description: pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Description }, src.Description),
+		Description: pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Description }, sql.NullString{}),
 		Status:      status,
 		Author:      pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Authors }, src.Author),
 		ID:          mediaID,

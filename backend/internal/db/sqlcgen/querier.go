@@ -154,6 +154,8 @@ type Querier interface {
 	ListChaptersMissingNumber(ctx context.Context) ([]ListChaptersMissingNumberRow, error)
 	ListCompletedChapterTitles(ctx context.Context, mediaID int64) ([]ListCompletedChapterTitlesRow, error)
 	ListContentFilterRules(ctx context.Context) ([]ContentFilterRule, error)
+	// A title's description: a provider's, else its active source's.
+	ListDescriptionsByMediaIDs(ctx context.Context, ids []int64) ([]ListDescriptionsByMediaIDsRow, error)
 	ListDismissedDuplicates(ctx context.Context, mediaID int64) ([]int64, error)
 	ListDismissedMetadata(ctx context.Context, mediaID int64) ([]string, error)
 	ListDownloadedChapterIDsBySource(ctx context.Context, sourceID int64) ([]int64, error)
@@ -295,6 +297,7 @@ type Querier interface {
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
 	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error
+	// description is a provider's, null when the active source's applies.
 	SetResolvedDetails(ctx context.Context, arg SetResolvedDetailsParams) error
 	SetSetting(ctx context.Context, arg SetSettingParams) error
 	SourceHasGenres(ctx context.Context, sourceID int64) (bool, error)

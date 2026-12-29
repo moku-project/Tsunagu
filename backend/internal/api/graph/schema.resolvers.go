@@ -172,6 +172,18 @@ func (r *downloadResolver) Chapter(ctx context.Context, obj *model.Download) (*m
 	return toChapter(ch), nil
 }
 
+func (r *mediaResolver) Description(ctx context.Context, obj *model.Media) (*string, error) {
+	id, err := parseID(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	d, err := LoadersFromContext(ctx).DescriptionByMedia.Load(ctx, id)
+	if err != nil || d == "" {
+		return nil, err
+	}
+	return &d, nil
+}
+
 func (r *mediaResolver) Chapters(ctx context.Context, obj *model.Media) ([]*model.Chapter, error) {
 	id, err := parseID(obj.ID)
 	if err != nil {

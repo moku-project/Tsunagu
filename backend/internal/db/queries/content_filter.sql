@@ -26,9 +26,10 @@ WHERE m.added_at IS NOT NULL OR m.content_block_rank IS NOT NULL
 ORDER BY id;
 
 -- name: GetContentFilterInputs :one
-SELECT title, description,
-    EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = media.id AND r.is_adult = 1) AS adult
-FROM media WHERE id = ?;
+SELECT m.title, CAST(COALESCE(m.description,
+        (SELECT s.description FROM media_sources s WHERE s.media_id = m.id ORDER BY s.priority, s.id LIMIT 1), '') AS TEXT) AS description,
+    EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.is_adult = 1) AS adult
+FROM media m WHERE m.id = ?;
 
 -- name: ListMediaIDsWithSparseTags :many
 SELECT m.id

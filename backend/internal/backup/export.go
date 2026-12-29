@@ -120,6 +120,15 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 		genresByMedia[row.MediaID] = append(genresByMedia[row.MediaID], row.Name)
 	}
 
+	descRows, err := q.ListDescriptionsByMediaIDs(ctx, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	descByMedia := make(map[int64]string, len(descRows))
+	for _, row := range descRows {
+		descByMedia[row.ID] = row.Description
+	}
+
 	trackerLinks, err := q.ListTrackerLinksByMediaIDs(ctx, mediaIDs)
 	if err != nil {
 		return nil, err
@@ -216,8 +225,8 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 		if m.Author.String != "" {
 			bm.Author = &m.Author.String
 		}
-		if m.Description.String != "" {
-			bm.Description = &m.Description.String
+		if d := descByMedia[m.ID]; d != "" {
+			bm.Description = &d
 		}
 		cover := m.CoverPath.String
 		if cover != "" {

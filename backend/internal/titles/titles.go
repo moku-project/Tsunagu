@@ -108,7 +108,6 @@ func create(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium,
 		ContentType:   l.Extension.ContentType,
 		Title:         l.Title,
 		CoverPath:     nullString(l.CoverURL),
-		Description:   nullString(l.Description),
 		Status:        nullString(l.Status),
 		Author:        nullString(l.Author),
 		Artist:        nullString(l.Artist),
@@ -157,7 +156,7 @@ func freeKey(ctx context.Context, q *sqlcgen.Queries, key string) (string, error
 func applyListing(ctx context.Context, q *sqlcgen.Queries, mediaID int64, l Listing) (sqlcgen.Medium, error) {
 	if l.WithDetails {
 		m, err := q.UpdateMediaDetails(ctx, sqlcgen.UpdateMediaDetailsParams{
-			Title: l.Title, CoverPath: nullString(l.CoverURL), Description: nullString(l.Description),
+			Title: l.Title, CoverPath: nullString(l.CoverURL),
 			Status: nullString(l.Status), Author: nullString(l.Author), Artist: nullString(l.Artist), ID: mediaID,
 		})
 		if err != nil {

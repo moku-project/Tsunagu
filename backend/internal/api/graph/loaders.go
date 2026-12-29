@@ -21,6 +21,7 @@ type Loaders struct {
 	BookmarkedCountByMedia *dataloadgen.Loader[int64, int32]
 	TagsByMedia            *dataloadgen.Loader[int64, []string]
 	GenresByMedia          *dataloadgen.Loader[int64, []string]
+	DescriptionByMedia     *dataloadgen.Loader[int64, string]
 	ProgressByMedia        *dataloadgen.Loader[int64, []sqlcgen.ReadingProgress]
 	FoldersByMedia         *dataloadgen.Loader[int64, []sqlcgen.Folder]
 	NextUnreadByMedia      *dataloadgen.Loader[int64, *sqlcgen.Chapter]
@@ -55,6 +56,7 @@ func NewLoaders(q *sqlcgen.Queries) *Loaders {
 		BookmarkedCountByMedia:   dataloadgen.NewLoader(bookmarkedCountByMediaFn(q)),
 		TagsByMedia:              dataloadgen.NewLoader(tagsByMediaFn(q)),
 		GenresByMedia:            dataloadgen.NewLoader(genresByMediaFn(q)),
+		DescriptionByMedia:       dataloadgen.NewLoader(descriptionByMediaFn(q)),
 		ProgressByMedia:          dataloadgen.NewLoader(progressByMediaFn(q)),
 		SourcesByMedia:           dataloadgen.NewLoader(sourcesByMediaFn(q)),
 		NamesByMedia:             dataloadgen.NewLoader(namesByMediaFn(q)),
@@ -191,6 +193,24 @@ func tagsByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]strin
 			m[r.MediaID] = append(m[r.MediaID], r.Name)
 		}
 		out := make([][]string, len(keys))
+		for i, k := range keys {
+			out[i] = m[k]
+		}
+		return out, nil
+	}
+}
+
+func descriptionByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]string, []error) {
+	return func(ctx context.Context, keys []int64) ([]string, []error) {
+		rows, err := q.ListDescriptionsByMediaIDs(ctx, keys)
+		if err != nil {
+			return make([]string, len(keys)), repeatErr(err, len(keys))
+		}
+		m := make(map[int64]string, len(rows))
+		for _, r := range rows {
+			m[r.ID] = r.Description
+		}
+		out := make([]string, len(keys))
 		for i, k := range keys {
 			out[i] = m[k]
 		}

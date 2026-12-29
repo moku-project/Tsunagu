@@ -146,7 +146,7 @@ func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	}
 	rank := 0
 	if m.hasRules() {
-		rank = mgr.ruleRank(ctx, m, mediaID, in.Title, in.Description.String)
+		rank = mgr.ruleRank(ctx, m, mediaID, in.Title, in.Description)
 	}
 	// A provider marking a title adult hides it as the most explicit rule would.
 	if in.Adult {

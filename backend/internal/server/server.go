@@ -166,6 +166,9 @@ func Start(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("opening db: %w", err)
 	}
 	s.cleanups = append(s.cleanups, func() { _ = conn.Close() })
+	if err := db.CompactIfDue(conn); err != nil {
+		log.Printf("%v; carrying on uncompacted", err)
+	}
 	q := sqlcgen.New(conn)
 	s.q = q
 
