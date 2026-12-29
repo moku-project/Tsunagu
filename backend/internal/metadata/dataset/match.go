@@ -50,8 +50,9 @@ type choice struct {
 	confidence float64
 }
 
-// Result is what an import changed.
+// Result is what an import changed; Held is every title matched once it's done, changed or not.
 type Result struct {
+	Held    int
 	Matched int
 	Removed int
 	// matched are the titles it matched.
@@ -80,7 +81,11 @@ func settle(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.D
 	byAniList map[int64]int64, cands tally) (Result, error) {
 	for _, t := range ours {
 		if t.stored != "" {
-			t.current = d.Find(t.stored)
+			cur, err := d.Find(ctx, t.stored)
+			if err != nil {
+				return Result{}, fmt.Errorf("find the stored match of title %d: %w", t.id, err)
+			}
+			t.current = cur
 		}
 	}
 	need := map[int64]bool{}
@@ -125,7 +130,9 @@ func settle(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.D
 	if err != nil {
 		return Result{}, err
 	}
-	return write(ctx, conn, src.Key, ours, chosen, removed, matches)
+	res, err := write(ctx, conn, src.Key, ours, chosen, removed, matches)
+	res.Held = len(chosen)
+	return res, err
 }
 
 type entry struct {
@@ -356,6 +363,9 @@ func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64
 			err = titles.RemoveMetadata(ctx, q, o.media, provider)
 			batch.Removed++
 		} else if c, ok := matches[o.c.entry]; ok {
+			if now.ProviderID == c.ProviderID && now.Confidence == o.c.confidence && now.Digest == c.Digest() {
+				continue
+			}
 			err = metadata.WriteCandidate(ctx, q, o.media, c, o.c.confidence, t.locked)
 			batch.Matched++
 			batch.matched = append(batch.matched, o.media)

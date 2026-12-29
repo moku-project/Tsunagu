@@ -195,12 +195,12 @@ func (d *dump) follow(id int64) int64 {
 	return id
 }
 
-func (d *dump) Find(providerID string) int64 {
+func (d *dump) Find(_ context.Context, providerID string) (int64, error) {
 	id, err := strconv.ParseInt(providerID, 10, 64)
 	if err != nil {
-		return 0
+		return 0, nil
 	}
-	return d.follow(id)
+	return d.follow(id), nil
 }
 
 func (d *dump) Names(ctx context.Context, fn func(entry int64, name string, main bool)) error {

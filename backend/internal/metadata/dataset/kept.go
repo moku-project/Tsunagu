@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,6 +16,9 @@ import (
 )
 
 const indexFile = "tsunagu-index.sqlite"
+
+// indexVersion changes with nameKeys or the index's tables; an index of another version is downloaded again.
+const indexVersion = 1
 
 // kept is a dump left on disk after its import, with an index of its names and AniList entries so one title matches without reading it whole.
 type kept struct {
@@ -34,6 +38,15 @@ func openKept(ctx context.Context, dl metadata.Download, dir string) (*kept, err
 	ix, err := db.OpenRaw(path)
 	if err != nil {
 		d.Close()
+		return nil, err
+	}
+	var v int
+	if err := ix.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil || v != indexVersion {
+		d.Close()
+		ix.Close()
+		if err == nil {
+			err = fmt.Errorf("index version %d, want %d: %w", v, indexVersion, fs.ErrNotExist)
+		}
 		return nil, err
 	}
 	return &kept{dump: d, index: ix}, nil
@@ -88,6 +101,9 @@ func buildIndex(ctx context.Context, d metadata.Dump, dir string) error {
 	})
 	if err != nil || werr != nil {
 		return fmt.Errorf("index AniList entries: %w", errors.Join(err, werr))
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA user_version = %d`, indexVersion)); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

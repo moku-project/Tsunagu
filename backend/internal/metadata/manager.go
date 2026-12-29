@@ -303,8 +303,6 @@ const (
 	browsedPace = 10 * time.Second
 	idleWait    = time.Hour
 	errorWait   = 10 * time.Minute
-	// fewTags is how many tags make a match worth fetching again, in case it was made before tags were kept.
-	fewTags = 5
 )
 
 // Backfill looks up titles sources haven't matched yet, until ctx ends: the library first, then browsed titles slowly.
@@ -344,7 +342,7 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 			}
 			if !tidied {
 				m.recordMissingNames(ctx, src)
-				m.refreshSparseTags(ctx, src)
+				m.refetchUntagged(ctx, src)
 				tidied = true
 			}
 			if !sleep(ctx, idleWait) {
@@ -422,12 +420,13 @@ func (m *Manager) recordMissingNames(ctx context.Context, src Source) {
 	}
 }
 
-func (m *Manager) refreshSparseTags(ctx context.Context, src Source) {
-	ids, err := m.q.ListMediaIDsWithSparseTags(ctx, sqlcgen.ListMediaIDsWithSparseTagsParams{Provider: src.Key, FewerThan: fewTags})
+// refetchUntagged fetches matches made before tags were kept again.
+func (m *Manager) refetchUntagged(ctx context.Context, src Source) {
+	ids, err := m.q.ListMediaIDsWithoutProviderTags(ctx, src.Key)
 	if err != nil || len(ids) == 0 {
 		return
 	}
-	log.Printf("metadata backfill: fetching %s tags again for %d titles with few", src.Key, len(ids))
+	log.Printf("metadata backfill: fetching %s tags for %d titles matched without them", src.Key, len(ids))
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return
@@ -517,8 +516,14 @@ func (m *Manager) AllowAutomatic(ctx context.Context, mediaID int64, key string)
 	if err := m.q.UndismissMetadata(ctx, sqlcgen.UndismissMetadataParams{MediaID: mediaID, Provider: key}); err != nil {
 		return err
 	}
-	if src.Lookup != nil && m.Enabled(ctx, src) {
+	switch {
+	case !m.Enabled(ctx, src):
+	case src.Lookup != nil:
 		m.autoMatch(ctx, mediaID, src, false)
+	case m.locals[key] != nil:
+		for _, id := range m.locals[key].MatchTitles(ctx, []int64{mediaID}) {
+			m.rerank(id)
+		}
 	}
 	return nil
 }

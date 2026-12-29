@@ -245,9 +245,9 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 		im.save(ctx, "skipped", skipped)
 		return retryAfter
 	}
-	log.Printf("%s: matched %d titles, dropped %d stale matches", im.src.Key, res.Matched, res.Removed)
+	log.Printf("%s: %d titles matched, %d of them changed, %d stale matches dropped", im.src.Key, res.Held, res.Matched, res.Removed)
 	im.save(ctx, "imported_at", time.Now().UTC().Format(time.RFC3339))
-	im.save(ctx, "matched", strconv.Itoa(res.Matched))
+	im.save(ctx, "matched", strconv.Itoa(res.Held))
 	im.save(ctx, "error", "")
 	im.save(ctx, "skipped", "")
 	return every
@@ -286,17 +286,18 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 		}
 	}
 	d.Close()
+	// Batches committed before a failure changed titles too.
+	if res.Matched+res.Removed > 0 {
+		if err := im.recompute.RecomputeAll(ctx); err != nil {
+			log.Printf("%s: recompute: %v", im.src.Key, err)
+		}
+	}
 	if err != nil {
 		return res, fmt.Errorf("match titles: %w", err)
 	}
 	im.save(ctx, "size", strconv.FormatInt(dirSize(tmp), 10))
 	if keep {
 		im.adopt(ctx, tmp)
-	}
-	if res.Matched+res.Removed > 0 {
-		if err := im.recompute.RecomputeAll(ctx); err != nil {
-			log.Printf("%s: recompute: %v", im.src.Key, err)
-		}
 	}
 	return res, nil
 }

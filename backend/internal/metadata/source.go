@@ -59,8 +59,8 @@ type Dump interface {
 	Names(ctx context.Context, fn func(entry int64, name string, main bool)) error
 	// AniList calls fn with every entry tied to an AniList entry, following merges.
 	AniList(ctx context.Context, fn func(entry, anilist int64)) error
-	// Find gives the entry a stored match points to, following merges; 0 when it can't tell.
-	Find(providerID string) int64
+	// Find gives the entry a stored match points to, following merges; 0 when there is none.
+	Find(ctx context.Context, providerID string) (int64, error)
 	// Entries describes those of ids that exist.
 	Entries(ctx context.Context, ids []int64) (map[int64]Entry, error)
 	// Candidates gives the matches to store for ids.

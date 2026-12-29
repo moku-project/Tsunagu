@@ -221,21 +221,19 @@ func (q *Queries) ListContentFilterRules(ctx context.Context) ([]ContentFilterRu
 	return items, nil
 }
 
-const listMediaIDsWithSparseTags = `-- name: ListMediaIDsWithSparseTags :many
+const listMediaIDsWithoutProviderTags = `-- name: ListMediaIDsWithoutProviderTags :many
 SELECT m.id
 FROM media m
 JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = ?1
 WHERE m.added_at IS NOT NULL
-  AND (SELECT COUNT(*) FROM media_tags mt WHERE mt.media_id = m.id) < ?2
+  AND NOT EXISTS (SELECT 1 FROM metadata_tags t WHERE t.media_id = m.id AND t.provider = ?1)
+  AND NOT EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.provider = ?1
+                  AND r.fetched_at >= datetime('now', '-30 days'))
 `
 
-type ListMediaIDsWithSparseTagsParams struct {
-	Provider  string `json:"provider"`
-	FewerThan int64  `json:"fewer_than"`
-}
-
-func (q *Queries) ListMediaIDsWithSparseTags(ctx context.Context, arg ListMediaIDsWithSparseTagsParams) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaIDsWithSparseTags, arg.Provider, arg.FewerThan)
+// Library titles a provider matched but kept no tags for, and not fetched from it in the last month.
+func (q *Queries) ListMediaIDsWithoutProviderTags(ctx context.Context, provider string) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaIDsWithoutProviderTags, provider)
 	if err != nil {
 		return nil, err
 	}

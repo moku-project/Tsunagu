@@ -64,8 +64,8 @@ SELECT EXISTS (SELECT 1 FROM metadata_misses WHERE media_id = ? AND provider = ?
 SELECT * FROM metadata_links WHERE media_id IN (sqlc.slice('media_ids'));
 
 -- name: UpsertMetadataRecord :exec
-INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id, digest)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
     description = excluded.description,
     status      = excluded.status,
@@ -74,6 +74,7 @@ ON CONFLICT(media_id, provider) DO UPDATE SET
     start_year  = excluded.start_year,
     is_adult    = excluded.is_adult,
     anilist_id  = excluded.anilist_id,
+    digest      = excluded.digest,
     fetched_at  = CURRENT_TIMESTAMP;
 
 -- name: TiedAniListID :one
@@ -149,7 +150,9 @@ SELECT
     EXISTS (SELECT 1 FROM media WHERE media.id = sqlc.arg(media_id)) AS present,
     CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = sqlc.arg(media_id) AND l.provider = sqlc.arg(provider)), '') AS TEXT) AS provider_id,
     CAST(COALESCE((SELECT l.locked FROM metadata_links l WHERE l.media_id = sqlc.arg(media_id) AND l.provider = sqlc.arg(provider)), 0) AS INTEGER) AS locked,
-    EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = sqlc.arg(media_id) AND d.provider = sqlc.arg(provider)) AS dismissed;
+    EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = sqlc.arg(media_id) AND d.provider = sqlc.arg(provider)) AS dismissed,
+    CAST(COALESCE((SELECT l.confidence FROM metadata_links l WHERE l.media_id = sqlc.arg(media_id) AND l.provider = sqlc.arg(provider)), 0) AS REAL) AS confidence,
+    CAST(COALESCE((SELECT r.digest FROM metadata_records r WHERE r.media_id = sqlc.arg(media_id) AND r.provider = sqlc.arg(provider)), '') AS TEXT) AS digest;
 
 -- name: ClearFilledMediaCover :exec
 UPDATE media SET cover_path = NULL

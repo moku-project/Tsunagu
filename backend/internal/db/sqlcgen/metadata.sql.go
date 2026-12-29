@@ -217,7 +217,9 @@ SELECT
     EXISTS (SELECT 1 FROM media WHERE media.id = ?1) AS present,
     CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = ?1 AND l.provider = ?2), '') AS TEXT) AS provider_id,
     CAST(COALESCE((SELECT l.locked FROM metadata_links l WHERE l.media_id = ?1 AND l.provider = ?2), 0) AS INTEGER) AS locked,
-    EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = ?1 AND d.provider = ?2) AS dismissed
+    EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = ?1 AND d.provider = ?2) AS dismissed,
+    CAST(COALESCE((SELECT l.confidence FROM metadata_links l WHERE l.media_id = ?1 AND l.provider = ?2), 0) AS REAL) AS confidence,
+    CAST(COALESCE((SELECT r.digest FROM metadata_records r WHERE r.media_id = ?1 AND r.provider = ?2), '') AS TEXT) AS digest
 `
 
 type GetMetadataStandingParams struct {
@@ -226,10 +228,12 @@ type GetMetadataStandingParams struct {
 }
 
 type GetMetadataStandingRow struct {
-	Present    bool   `json:"present"`
-	ProviderID string `json:"provider_id"`
-	Locked     int64  `json:"locked"`
-	Dismissed  bool   `json:"dismissed"`
+	Present    bool    `json:"present"`
+	ProviderID string  `json:"provider_id"`
+	Locked     int64   `json:"locked"`
+	Dismissed  bool    `json:"dismissed"`
+	Confidence float64 `json:"confidence"`
+	Digest     string  `json:"digest"`
 }
 
 func (q *Queries) GetMetadataStanding(ctx context.Context, arg GetMetadataStandingParams) (GetMetadataStandingRow, error) {
@@ -240,6 +244,8 @@ func (q *Queries) GetMetadataStanding(ctx context.Context, arg GetMetadataStandi
 		&i.ProviderID,
 		&i.Locked,
 		&i.Dismissed,
+		&i.Confidence,
+		&i.Digest,
 	)
 	return i, err
 }
@@ -573,7 +579,7 @@ func (q *Queries) ListMetadataProviders(ctx context.Context) ([]string, error) {
 }
 
 const listMetadataRecords = `-- name: ListMetadataRecords :many
-SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at, anilist_id FROM metadata_records WHERE media_id = ?
+SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at, anilist_id, digest FROM metadata_records WHERE media_id = ?
 `
 
 func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error) {
@@ -596,6 +602,7 @@ func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]Met
 			&i.IsAdult,
 			&i.FetchedAt,
 			&i.AnilistID,
+			&i.Digest,
 		); err != nil {
 			return nil, err
 		}
@@ -817,8 +824,8 @@ func (q *Queries) UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLink
 }
 
 const upsertMetadataRecord = `-- name: UpsertMetadataRecord :exec
-INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id, digest)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
     description = excluded.description,
     status      = excluded.status,
@@ -827,6 +834,7 @@ ON CONFLICT(media_id, provider) DO UPDATE SET
     start_year  = excluded.start_year,
     is_adult    = excluded.is_adult,
     anilist_id  = excluded.anilist_id,
+    digest      = excluded.digest,
     fetched_at  = CURRENT_TIMESTAMP
 `
 
@@ -840,6 +848,7 @@ type UpsertMetadataRecordParams struct {
 	StartYear   sql.NullInt64  `json:"start_year"`
 	IsAdult     bool           `json:"is_adult"`
 	AnilistID   string         `json:"anilist_id"`
+	Digest      string         `json:"digest"`
 }
 
 func (q *Queries) UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRecordParams) error {
@@ -853,6 +862,7 @@ func (q *Queries) UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRe
 		arg.StartYear,
 		arg.IsAdult,
 		arg.AnilistID,
+		arg.Digest,
 	)
 	return err
 }

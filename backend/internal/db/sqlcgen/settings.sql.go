@@ -10,7 +10,7 @@ import (
 )
 
 const deleteSettingsUnder = `-- name: DeleteSettingsUnder :exec
-DELETE FROM app_settings WHERE key LIKE CAST(?1 AS TEXT) || '%'
+DELETE FROM app_settings WHERE substr(key, 1, length(CAST(?1 AS TEXT))) = ?1
 `
 
 func (q *Queries) DeleteSettingsUnder(ctx context.Context, prefix string) error {

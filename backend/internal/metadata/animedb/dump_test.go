@@ -49,7 +49,7 @@ func TestUnpackReadsEveryAnimeAndItsNames(t *testing.T) {
 	if links[154587] != 1 || len(links) != 1 {
 		t.Errorf("AniList links %v, want only 154587 on the first anime", links)
 	}
-	if got := d.Find("https://myanimelist.net/anime/52991"); got != 1 {
+	if got, err := d.Find(context.Background(), "https://myanimelist.net/anime/52991"); err != nil || got != 1 {
 		t.Errorf("found the MAL page on anime %d, want 1", got)
 	}
 }

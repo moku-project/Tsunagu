@@ -31,12 +31,15 @@ SELECT m.title, CAST(COALESCE(m.description,
     EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.is_adult = 1) AS adult
 FROM media m WHERE m.id = ?;
 
--- name: ListMediaIDsWithSparseTags :many
+-- name: ListMediaIDsWithoutProviderTags :many
+-- Library titles a provider matched but kept no tags for, and not fetched from it in the last month.
 SELECT m.id
 FROM media m
 JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = sqlc.arg(provider)
 WHERE m.added_at IS NOT NULL
-  AND (SELECT COUNT(*) FROM media_tags mt WHERE mt.media_id = m.id) < sqlc.arg(fewer_than);
+  AND NOT EXISTS (SELECT 1 FROM metadata_tags t WHERE t.media_id = m.id AND t.provider = sqlc.arg(provider))
+  AND NOT EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.provider = sqlc.arg(provider)
+                  AND r.fetched_at >= datetime('now', '-30 days'));
 
 -- name: LibraryTagFacets :many
 SELECT t.id AS id,

@@ -185,8 +185,9 @@ type Querier interface {
 	ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error)
 	ListMediaIDs(ctx context.Context) ([]int64, error)
 	ListMediaIDsOfKinds(ctx context.Context, kinds interface{}) ([]int64, error)
-	ListMediaIDsWithSparseTags(ctx context.Context, arg ListMediaIDsWithSparseTagsParams) ([]int64, error)
 	ListMediaIDsWithTrackerLinks(ctx context.Context) ([]int64, error)
+	// Library titles a provider matched but kept no tags for, and not fetched from it in the last month.
+	ListMediaIDsWithoutProviderTags(ctx context.Context, provider string) ([]int64, error)
 	ListMediaInFolder(ctx context.Context, folderID int64) ([]Medium, error)
 	// Titles a source listed but nobody opened, newest first, skipping any tried in the last day.
 	ListMediaNeedingDetails(ctx context.Context, limit int64) ([]ListMediaNeedingDetailsRow, error)

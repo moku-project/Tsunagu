@@ -166,6 +166,16 @@ func TestImportMatchesTitlesAndResolvesTheirTags(t *testing.T) {
 	if res.Matched != 6 || res.Removed != 1 {
 		t.Errorf("result %+v, want 6 matched and 1 removed", res)
 	}
+	// The first import names title 5, so the next finds it by name; after that nothing changes.
+	var again dataset.Result
+	for range 2 {
+		if again, err = dataset.Match(context.Background(), conn, Source(), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if again.Matched != 0 || again.Removed != 0 || again.Held != res.Held {
+		t.Errorf("importing the same database again gave %+v, want nothing rewritten and %d still matched", again, res.Held)
+	}
 	var name, cover string
 	if err := conn.QueryRow(`SELECT title, cover_url FROM metadata_links WHERE media_id = 1 AND provider = 'mangabaka'`).Scan(&name, &cover); err != nil {
 		t.Fatal(err)

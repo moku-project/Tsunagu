@@ -228,10 +228,13 @@ func (d *dump) AniList(ctx context.Context, fn func(entry, anilist int64)) error
 }
 
 // Find goes by any site the entry lists, so a match stays put when the entry gains a site that names it.
-func (d *dump) Find(providerID string) int64 {
+func (d *dump) Find(ctx context.Context, providerID string) (int64, error) {
 	var id int64
-	_ = d.db.QueryRow(`SELECT anime FROM sources WHERE url = ?`, providerID).Scan(&id)
-	return id
+	err := d.db.QueryRowContext(ctx, `SELECT anime FROM sources WHERE url = ?`, providerID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
 
 func (d *dump) Entries(ctx context.Context, ids []int64) (map[int64]metadata.Entry, error) {

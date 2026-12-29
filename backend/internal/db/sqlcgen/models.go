@@ -271,6 +271,7 @@ type MetadataRecord struct {
 	IsAdult     bool           `json:"is_adult"`
 	FetchedAt   time.Time      `json:"fetched_at"`
 	AnilistID   string         `json:"anilist_id"`
+	Digest      string         `json:"digest"`
 }
 
 type MetadataTag struct {

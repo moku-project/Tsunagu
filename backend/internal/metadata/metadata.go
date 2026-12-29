@@ -2,7 +2,10 @@ package metadata
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"hash/fnv"
+	"strconv"
 
 	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/titlematch"
@@ -52,6 +55,14 @@ type Candidate struct {
 	IsAdult     bool
 	// AniListID is the AniList entry another provider ties this one to.
 	AniListID string
+}
+
+// Digest changes whenever anything stored from the entry would.
+func (c Candidate) Digest() string {
+	b, _ := json.Marshal(c)
+	h := fnv.New64a()
+	h.Write(b)
+	return strconv.FormatUint(h.Sum64(), 36)
 }
 
 func (c Candidate) nameTexts() []string {

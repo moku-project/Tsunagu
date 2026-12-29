@@ -218,7 +218,7 @@ func (d fakeDump) Names(_ context.Context, fn func(int64, string, bool)) error {
 }
 
 func (fakeDump) AniList(context.Context, func(int64, int64)) error { return nil }
-func (fakeDump) Find(string) int64                                 { return 0 }
+func (fakeDump) Find(context.Context, string) (int64, error)       { return 0, nil }
 
 func (d fakeDump) Entries(_ context.Context, ids []int64) (map[int64]metadata.Entry, error) {
 	out := map[int64]metadata.Entry{}
