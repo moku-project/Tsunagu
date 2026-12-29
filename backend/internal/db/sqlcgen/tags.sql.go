@@ -26,6 +26,15 @@ func (q *Queries) AddTagToMedia(ctx context.Context, arg AddTagToMediaParams) er
 	return err
 }
 
+const clearTagsForMedia = `-- name: ClearTagsForMedia :exec
+DELETE FROM media_tags WHERE media_id = ?
+`
+
+func (q *Queries) ClearTagsForMedia(ctx context.Context, mediaID int64) error {
+	_, err := q.db.ExecContext(ctx, clearTagsForMedia, mediaID)
+	return err
+}
+
 const createTag = `-- name: CreateTag :one
 INSERT INTO tags (name) VALUES (?)
 ON CONFLICT(name) DO UPDATE SET name = excluded.name
@@ -37,6 +46,15 @@ func (q *Queries) CreateTag(ctx context.Context, name string) (Tag, error) {
 	var i Tag
 	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
 	return i, err
+}
+
+const deleteUnusedTags = `-- name: DeleteUnusedTags :exec
+DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM media_tags mt WHERE mt.tag_id = tags.id)
+`
+
+func (q *Queries) DeleteUnusedTags(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteUnusedTags)
+	return err
 }
 
 const listTagsByMediaIDs = `-- name: ListTagsByMediaIDs :many

@@ -34,9 +34,10 @@ type Syncer struct {
 	cacheDir string
 	mediaDir string
 
-	installMu sync.Mutex
-	locks     map[string]*sync.Mutex // one per extension package
-	fetches   singleflight.Group
+	installMu   sync.Mutex
+	locks       map[string]*sync.Mutex // one per extension package
+	fetches     singleflight.Group
+	detailsWake chan struct{}
 
 	updateMu   sync.Mutex
 	updateProg LibraryUpdateProgress
@@ -73,7 +74,7 @@ func (s *Syncer) SetLibraryUpdateHooks(
 }
 
 func New(db *sql.DB, q *sqlcgen.Queries, cacheDir, mediaDir string) *Syncer {
-	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex)}
+	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex), detailsWake: make(chan struct{}, 1)}
 }
 
 type LibraryUpdateProgress struct {
@@ -974,12 +975,19 @@ func (s *Syncer) RefreshMetadata(ctx context.Context, c *sandbox.Client, library
 	return medium, nil
 }
 
-func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, ext sqlcgen.Extension, details *sandboxv1.EntryDetails) (sqlcgen.Medium, error) {
+// recordDetails stores what a source's details call says about its entry.
+func (s *Syncer) recordDetails(ctx context.Context, ext sqlcgen.Extension, details *sandboxv1.EntryDetails) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	entry, src, err := s.titles.ForSource(ctx, listingFromDetails(ext, details))
 	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("upsert media details: %w", err)
+		return entry, src, fmt.Errorf("upsert media details: %w", err)
 	}
-	if _, err := s.learnSeasons(ctx, src, details); err != nil {
+	src, err = s.learnSeasons(ctx, src, details)
+	return entry, src, err
+}
+
+func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, ext sqlcgen.Extension, details *sandboxv1.EntryDetails) (sqlcgen.Medium, error) {
+	entry, src, err := s.recordDetails(ctx, ext, details)
+	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
 	// A fallback source's details describe it, not the title.
@@ -1005,12 +1013,6 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 			}); err != nil {
 				log.Printf("sync: recording cover path for entry %d failed: %v", entry.ID, err)
 			}
-		}
-	}
-
-	if genres := nonEmpty(details.GetGenres()); len(genres) > 0 {
-		if err := s.replaceGenres(ctx, entry.ID, genres); err != nil {
-			return sqlcgen.Medium{}, err
 		}
 	}
 
@@ -1569,29 +1571,6 @@ func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID i
 
 func (s *Syncer) MarkChapterRead(ctx context.Context, libraryEntryID, chapterID int64) (sqlcgen.ReadingProgress, bool, error) {
 	return s.RecordProgress(ctx, libraryEntryID, chapterID, 1.0, true, nil, nil)
-}
-
-// replaceGenres swaps a title's genres in one transaction, so a failure never leaves it with none.
-func (s *Syncer) replaceGenres(ctx context.Context, mediaID int64, genres []string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	q := s.q.WithTx(tx)
-	if err := q.ClearGenresForMedia(ctx, mediaID); err != nil {
-		return fmt.Errorf("clear genres for media %d: %w", mediaID, err)
-	}
-	for _, name := range genres {
-		genre, err := q.CreateGenre(ctx, name)
-		if err != nil {
-			return fmt.Errorf("create genre %q: %w", name, err)
-		}
-		if err := q.AddGenreToMedia(ctx, sqlcgen.AddGenreToMediaParams{MediaID: mediaID, GenreID: genre.ID}); err != nil {
-			return fmt.Errorf("add genre %q to media %d: %w", name, mediaID, err)
-		}
-	}
-	return tx.Commit()
 }
 
 // PruneBrowsed deletes titles that were only ever browsed, with their cached covers, so browsing doesn't grow the database for good.

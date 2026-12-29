@@ -12,6 +12,13 @@ type Provider interface {
 	Fetch(ctx context.Context, providerID string) (*Candidate, error)
 }
 
+// Tag is one of a provider's tags, with how strongly it applies (0-100) and whether naming it spoils the story.
+type Tag struct {
+	Name    string
+	Weight  int
+	Spoiler bool
+}
+
 type ContentType string
 
 const (
@@ -31,8 +38,7 @@ type Candidate struct {
 	Status      string
 	Authors     []string
 	Genres      []string
-	Tags        []string
-	TagWeights  []int
+	Tags        []Tag
 	StartYear   int
 	IsAdult     bool
 }

@@ -47,6 +47,15 @@ func (q *Queries) CreateGenre(ctx context.Context, name string) (Genre, error) {
 	return i, err
 }
 
+const deleteUnusedGenres = `-- name: DeleteUnusedGenres :exec
+DELETE FROM genres WHERE NOT EXISTS (SELECT 1 FROM media_genres mg WHERE mg.genre_id = genres.id)
+`
+
+func (q *Queries) DeleteUnusedGenres(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteUnusedGenres)
+	return err
+}
+
 const listGenresByMediaIDs = `-- name: ListGenresByMediaIDs :many
 
 SELECT mg.media_id, g.name
@@ -122,15 +131,4 @@ func (q *Queries) ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genr
 		return nil, err
 	}
 	return items, nil
-}
-
-const mediaHasGenres = `-- name: MediaHasGenres :one
-SELECT EXISTS (SELECT 1 FROM media_genres WHERE media_id = ?)
-`
-
-func (q *Queries) MediaHasGenres(ctx context.Context, mediaID int64) (bool, error) {
-	row := q.db.QueryRowContext(ctx, mediaHasGenres, mediaID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }

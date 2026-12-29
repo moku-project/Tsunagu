@@ -15,6 +15,9 @@ type Querier interface {
 	AddMediaSyncAlias(ctx context.Context, arg AddMediaSyncAliasParams) error
 	AddMediaToFolder(ctx context.Context, arg AddMediaToFolderParams) error
 	AddMediaToLibrary(ctx context.Context, id int64) (Medium, error)
+	// A name listed twice keeps its strongest role and weight.
+	AddMetadataTag(ctx context.Context, arg AddMetadataTagParams) error
+	AddSourceGenre(ctx context.Context, arg AddSourceGenreParams) error
 	AddTagToMedia(ctx context.Context, arg AddTagToMediaParams) error
 	AddTitleName(ctx context.Context, arg AddTitleNameParams) error
 	BackfillMissingCoversFromMetadata(ctx context.Context) (int64, error)
@@ -28,6 +31,9 @@ type Querier interface {
 	ClearExtensionIconPaths(ctx context.Context) error
 	ClearGenresForMedia(ctx context.Context, mediaID int64) error
 	ClearMediaCoverPaths(ctx context.Context) error
+	ClearMetadataTags(ctx context.Context, arg ClearMetadataTagsParams) error
+	ClearSourceGenres(ctx context.Context, sourceID int64) error
+	ClearTagsForMedia(ctx context.Context, mediaID int64) error
 	CompleteDownload(ctx context.Context, id int64) error
 	CountBookmarkedChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountBookmarkedChaptersByMediaIDsRow, error)
 	// A chapter number counts once however many scanlators released it.
@@ -63,19 +69,22 @@ type Querier interface {
 	DeleteMediaAutomation(ctx context.Context, mediaID int64) error
 	DeleteMediaSource(ctx context.Context, id int64) error
 	DeleteMetadataLink(ctx context.Context, arg DeleteMetadataLinkParams) error
+	DeleteMetadataRecord(ctx context.Context, arg DeleteMetadataRecordParams) error
 	DeleteMetadataTitleNames(ctx context.Context, arg DeleteMetadataTitleNamesParams) error
 	DeleteNovelChapterContent(ctx context.Context, chapterID int64) error
 	DeleteRepository(ctx context.Context, id int64) error
 	DeleteSourceTitleNames(ctx context.Context, sourceID sql.NullInt64) error
 	DeleteTrackerAccountByType(ctx context.Context, trackerType string) error
 	DeleteTrackerLink(ctx context.Context, id int64) error
+	DeleteUnusedGenres(ctx context.Context) error
+	DeleteUnusedTags(ctx context.Context) error
 	DeleteUserContentFilterRules(ctx context.Context) error
 	DismissDuplicate(ctx context.Context, arg DismissDuplicateParams) error
 	// No row when the chapter is already queued, downloading, or downloaded.
 	// Files on record block it whatever the history says, since a new download would replace them.
 	EnqueueDownload(ctx context.Context, chapterID int64) (Download, error)
 	FailDownload(ctx context.Context, arg FailDownloadParams) error
-	GapFillMediaMetadata(ctx context.Context, arg GapFillMediaMetadataParams) (Medium, error)
+	GapFillMediaCover(ctx context.Context, arg GapFillMediaCoverParams) error
 	GetAnimeEpisodeStream(ctx context.Context, chapterID int64) (AnimeEpisodeStream, error)
 	GetAutomationSettings(ctx context.Context) (AutomationSetting, error)
 	GetChapter(ctx context.Context, id int64) (Chapter, error)
@@ -165,15 +174,21 @@ type Querier interface {
 	ListMangaPages(ctx context.Context, chapterID int64) ([]MangaPage, error)
 	ListMediaAutomation(ctx context.Context) ([]MediaAutomation, error)
 	ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error)
+	ListMediaIDs(ctx context.Context) ([]int64, error)
 	ListMediaIDsWithSparseTags(ctx context.Context, mediaID int64) ([]int64, error)
 	ListMediaIDsWithTrackerLinks(ctx context.Context) ([]int64, error)
 	ListMediaIDsWithoutMetadataLink(ctx context.Context) ([]int64, error)
 	ListMediaInFolder(ctx context.Context, folderID int64) ([]Medium, error)
+	// Titles a source listed but nobody opened, newest first, skipping any tried in the last day and any
+	// PruneBrowsedMedia is about to delete.
+	ListMediaNeedingDetails(ctx context.Context, limit int64) ([]ListMediaNeedingDetailsRow, error)
 	ListMediaSources(ctx context.Context, mediaID int64) ([]MediaSource, error)
 	ListMetadataLinksByMedia(ctx context.Context, mediaID int64) ([]MetadataLink, error)
 	ListMetadataLinksByMediaIDs(ctx context.Context, mediaIds []int64) ([]MetadataLink, error)
 	// Metadata matches whose names aren't recorded: those made before names were kept.
 	ListMetadataLinksWithoutNames(ctx context.Context, provider string) ([]ListMetadataLinksWithoutNamesRow, error)
+	ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error)
+	ListMetadataTags(ctx context.Context, mediaID int64) ([]MetadataTag, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
 	// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
@@ -184,6 +199,7 @@ type Querier interface {
 	ListRecentChapters(ctx context.Context, arg ListRecentChaptersParams) ([]ListRecentChaptersRow, error)
 	ListRecomputableMediaIDs(ctx context.Context) ([]int64, error)
 	ListRepositories(ctx context.Context) ([]Repository, error)
+	ListSourceGenres(ctx context.Context, sourceID int64) ([]string, error)
 	// Page rows of source titles; local rows point at the user's own files, so they're left out.
 	ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error)
 	// Every source of the given titles in order, with its extension's install state and chapter count.
@@ -212,7 +228,6 @@ type Querier interface {
 	MarkMediaSourceChaptersSynced(ctx context.Context, id int64) error
 	MarkSourcesExtensionRemoved(ctx context.Context, extensionID sql.NullInt64) error
 	MaxReadChapterNumber(ctx context.Context, mediaID int64) (float64, error)
-	MediaHasGenres(ctx context.Context, mediaID int64) (bool, error)
 	MediaInAutoDownloadFolder(ctx context.Context, mediaID int64) (bool, error)
 	// The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
 	MetadataConflict(ctx context.Context, arg MetadataConflictParams) (MetadataConflictRow, error)
@@ -248,6 +263,7 @@ type Querier interface {
 	SetAnimeEpisodeStreamPath(ctx context.Context, arg SetAnimeEpisodeStreamPathParams) error
 	SetChapterBookmarked(ctx context.Context, arg SetChapterBookmarkedParams) (Chapter, error)
 	SetChapterNumber(ctx context.Context, arg SetChapterNumberParams) error
+	SetDetailsAttempted(ctx context.Context, id int64) error
 	SetDownloadPosition(ctx context.Context, arg SetDownloadPositionParams) error
 	SetFolderContentTypes(ctx context.Context, arg SetFolderContentTypesParams) (Folder, error)
 	SetFolderSortOrder(ctx context.Context, arg SetFolderSortOrderParams) (Folder, error)
@@ -262,7 +278,9 @@ type Querier interface {
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
 	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error
+	SetResolvedDetails(ctx context.Context, arg SetResolvedDetailsParams) error
 	SetSetting(ctx context.Context, arg SetSettingParams) error
+	SourceHasGenres(ctx context.Context, sourceID int64) (bool, error)
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
 	TouchMediaViewed(ctx context.Context, id int64) error
 	TouchRepositorySync(ctx context.Context, id int64) error
@@ -289,6 +307,7 @@ type Querier interface {
 	UpsertMangaPage(ctx context.Context, arg UpsertMangaPageParams) error
 	UpsertMediaAutomation(ctx context.Context, arg UpsertMediaAutomationParams) (MediaAutomation, error)
 	UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLinkParams) (MetadataLink, error)
+	UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRecordParams) error
 	UpsertNovelChapterContent(ctx context.Context, arg UpsertNovelChapterContentParams) error
 	UpsertReadingProgress(ctx context.Context, arg UpsertReadingProgressParams) (ReadingProgress, error)
 	// A sideload replaces whatever version a repo provided.

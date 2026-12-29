@@ -7,8 +7,40 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 )
+
+const addMetadataTag = `-- name: AddMetadataTag :exec
+INSERT INTO metadata_tags (media_id, provider, name, role, weight, spoiler)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_id, provider, name) DO UPDATE SET
+    role    = CASE WHEN metadata_tags.role = 'genre' THEN 'genre' ELSE excluded.role END,
+    weight  = MAX(metadata_tags.weight, excluded.weight),
+    spoiler = metadata_tags.spoiler AND excluded.spoiler
+`
+
+type AddMetadataTagParams struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Weight   int64  `json:"weight"`
+	Spoiler  bool   `json:"spoiler"`
+}
+
+// A name listed twice keeps its strongest role and weight.
+func (q *Queries) AddMetadataTag(ctx context.Context, arg AddMetadataTagParams) error {
+	_, err := q.db.ExecContext(ctx, addMetadataTag,
+		arg.MediaID,
+		arg.Provider,
+		arg.Name,
+		arg.Role,
+		arg.Weight,
+		arg.Spoiler,
+	)
+	return err
+}
 
 const backfillMissingCoversFromMetadata = `-- name: BackfillMissingCoversFromMetadata :execrows
 UPDATE media SET cover_path = (
@@ -33,6 +65,20 @@ func (q *Queries) BackfillMissingCoversFromMetadata(ctx context.Context) (int64,
 	return result.RowsAffected()
 }
 
+const clearMetadataTags = `-- name: ClearMetadataTags :exec
+DELETE FROM metadata_tags WHERE media_id = ? AND provider = ?
+`
+
+type ClearMetadataTagsParams struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) ClearMetadataTags(ctx context.Context, arg ClearMetadataTagsParams) error {
+	_, err := q.db.ExecContext(ctx, clearMetadataTags, arg.MediaID, arg.Provider)
+	return err
+}
+
 const deleteMetadataLink = `-- name: DeleteMetadataLink :exec
 DELETE FROM metadata_links WHERE media_id = ? AND provider = ?
 `
@@ -47,68 +93,36 @@ func (q *Queries) DeleteMetadataLink(ctx context.Context, arg DeleteMetadataLink
 	return err
 }
 
-const gapFillMediaMetadata = `-- name: GapFillMediaMetadata :one
-
-UPDATE media SET
-    description = CASE WHEN description IS NULL OR description = ''
-        THEN NULLIF(CAST(?1 AS TEXT), '') ELSE description END,
-    status = CASE WHEN status IS NULL OR status = ''
-        THEN NULLIF(CAST(?2 AS TEXT), '') ELSE status END,
-    author = CASE WHEN author IS NULL OR author = ''
-        THEN NULLIF(CAST(?3 AS TEXT), '') ELSE author END,
-    cover_path = CASE
-        WHEN (cover_path IS NULL OR cover_path = '')
-         AND (cover_local_path IS NULL OR cover_local_path = '')
-         AND (cover_override IS NULL OR cover_override = '')
-        THEN NULLIF(CAST(?4 AS TEXT), '') ELSE cover_path END,
-    updated_at = CURRENT_TIMESTAMP
-WHERE id = ?5
-RETURNING id, extension_id, extension_name, external_id, content_type, title, cover_path, cover_local_path, description, status, author, artist, extension_removed_at, added_at, last_viewed_at, details_fetched_at, updated_at, chapters_synced_at, cover_override, content_block_rank, metadata_search_failed_at, chapters_checked_at, sync_key
+const deleteMetadataRecord = `-- name: DeleteMetadataRecord :exec
+DELETE FROM metadata_records WHERE media_id = ? AND provider = ?
 `
 
-type GapFillMediaMetadataParams struct {
-	Description string `json:"description"`
-	Status      string `json:"status"`
-	Author      string `json:"author"`
-	CoverPath   string `json:"cover_path"`
-	ID          int64  `json:"id"`
+type DeleteMetadataRecordParams struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
 }
 
-func (q *Queries) GapFillMediaMetadata(ctx context.Context, arg GapFillMediaMetadataParams) (Medium, error) {
-	row := q.db.QueryRowContext(ctx, gapFillMediaMetadata,
-		arg.Description,
-		arg.Status,
-		arg.Author,
-		arg.CoverPath,
-		arg.ID,
-	)
-	var i Medium
-	err := row.Scan(
-		&i.ID,
-		&i.ExtensionID,
-		&i.ExtensionName,
-		&i.ExternalID,
-		&i.ContentType,
-		&i.Title,
-		&i.CoverPath,
-		&i.CoverLocalPath,
-		&i.Description,
-		&i.Status,
-		&i.Author,
-		&i.Artist,
-		&i.ExtensionRemovedAt,
-		&i.AddedAt,
-		&i.LastViewedAt,
-		&i.DetailsFetchedAt,
-		&i.UpdatedAt,
-		&i.ChaptersSyncedAt,
-		&i.CoverOverride,
-		&i.ContentBlockRank,
-		&i.MetadataSearchFailedAt,
-		&i.ChaptersCheckedAt,
-		&i.SyncKey,
-	)
-	return i, err
+func (q *Queries) DeleteMetadataRecord(ctx context.Context, arg DeleteMetadataRecordParams) error {
+	_, err := q.db.ExecContext(ctx, deleteMetadataRecord, arg.MediaID, arg.Provider)
+	return err
+}
+
+const gapFillMediaCover = `-- name: GapFillMediaCover :exec
+UPDATE media SET cover_path = NULLIF(CAST(?1 AS TEXT), '')
+WHERE id = ?2
+  AND (cover_path IS NULL OR cover_path = '')
+  AND (cover_local_path IS NULL OR cover_local_path = '')
+  AND (cover_override IS NULL OR cover_override = '')
+`
+
+type GapFillMediaCoverParams struct {
+	CoverPath string `json:"cover_path"`
+	ID        int64  `json:"id"`
+}
+
+func (q *Queries) GapFillMediaCover(ctx context.Context, arg GapFillMediaCoverParams) error {
+	_, err := q.db.ExecContext(ctx, gapFillMediaCover, arg.CoverPath, arg.ID)
+	return err
 }
 
 const getMediaMetadataCover = `-- name: GetMediaMetadataCover :one
@@ -267,6 +281,77 @@ func (q *Queries) ListMetadataLinksByMediaIDs(ctx context.Context, mediaIds []in
 	return items, nil
 }
 
+const listMetadataRecords = `-- name: ListMetadataRecords :many
+SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at FROM metadata_records WHERE media_id = ?
+`
+
+func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error) {
+	rows, err := q.db.QueryContext(ctx, listMetadataRecords, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetadataRecord{}
+	for rows.Next() {
+		var i MetadataRecord
+		if err := rows.Scan(
+			&i.MediaID,
+			&i.Provider,
+			&i.Description,
+			&i.Status,
+			&i.Authors,
+			&i.CoverUrl,
+			&i.StartYear,
+			&i.IsAdult,
+			&i.FetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMetadataTags = `-- name: ListMetadataTags :many
+SELECT media_id, provider, name, role, weight, spoiler FROM metadata_tags WHERE media_id = ?
+`
+
+func (q *Queries) ListMetadataTags(ctx context.Context, mediaID int64) ([]MetadataTag, error) {
+	rows, err := q.db.QueryContext(ctx, listMetadataTags, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MetadataTag{}
+	for rows.Next() {
+		var i MetadataTag
+		if err := rows.Scan(
+			&i.MediaID,
+			&i.Provider,
+			&i.Name,
+			&i.Role,
+			&i.Weight,
+			&i.Spoiler,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setMediaMetadataSearchFailed = `-- name: SetMediaMetadataSearchFailed :exec
 UPDATE media SET metadata_search_failed_at = CURRENT_TIMESTAMP WHERE id = ?
 `
@@ -322,4 +407,42 @@ func (q *Queries) UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLink
 		&i.CoverUrl,
 	)
 	return i, err
+}
+
+const upsertMetadataRecord = `-- name: UpsertMetadataRecord :exec
+INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_id, provider) DO UPDATE SET
+    description = excluded.description,
+    status      = excluded.status,
+    authors     = excluded.authors,
+    cover_url   = excluded.cover_url,
+    start_year  = excluded.start_year,
+    is_adult    = excluded.is_adult,
+    fetched_at  = CURRENT_TIMESTAMP
+`
+
+type UpsertMetadataRecordParams struct {
+	MediaID     int64          `json:"media_id"`
+	Provider    string         `json:"provider"`
+	Description sql.NullString `json:"description"`
+	Status      sql.NullString `json:"status"`
+	Authors     sql.NullString `json:"authors"`
+	CoverUrl    sql.NullString `json:"cover_url"`
+	StartYear   sql.NullInt64  `json:"start_year"`
+	IsAdult     bool           `json:"is_adult"`
+}
+
+func (q *Queries) UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRecordParams) error {
+	_, err := q.db.ExecContext(ctx, upsertMetadataRecord,
+		arg.MediaID,
+		arg.Provider,
+		arg.Description,
+		arg.Status,
+		arg.Authors,
+		arg.CoverUrl,
+		arg.StartYear,
+		arg.IsAdult,
+	)
+	return err
 }

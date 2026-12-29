@@ -38,24 +38,6 @@ ORDER BY confidence DESC LIMIT 1;
 -- name: DeleteMetadataLink :exec
 DELETE FROM metadata_links WHERE media_id = ? AND provider = ?;
 
--- name: GapFillMediaMetadata :one
-
-UPDATE media SET
-    description = CASE WHEN description IS NULL OR description = ''
-        THEN NULLIF(CAST(sqlc.arg(description) AS TEXT), '') ELSE description END,
-    status = CASE WHEN status IS NULL OR status = ''
-        THEN NULLIF(CAST(sqlc.arg(status) AS TEXT), '') ELSE status END,
-    author = CASE WHEN author IS NULL OR author = ''
-        THEN NULLIF(CAST(sqlc.arg(author) AS TEXT), '') ELSE author END,
-    cover_path = CASE
-        WHEN (cover_path IS NULL OR cover_path = '')
-         AND (cover_local_path IS NULL OR cover_local_path = '')
-         AND (cover_override IS NULL OR cover_override = '')
-        THEN NULLIF(CAST(sqlc.arg(cover_path) AS TEXT), '') ELSE cover_path END,
-    updated_at = CURRENT_TIMESTAMP
-WHERE id = sqlc.arg(id)
-RETURNING *;
-
 -- name: ListMediaIDsWithoutMetadataLink :many
 
 SELECT m.id
@@ -70,3 +52,43 @@ UPDATE media SET metadata_search_failed_at = CURRENT_TIMESTAMP WHERE id = ?;
 
 -- name: ListMetadataLinksByMediaIDs :many
 SELECT * FROM metadata_links WHERE media_id IN (sqlc.slice('media_ids'));
+
+-- name: UpsertMetadataRecord :exec
+INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_id, provider) DO UPDATE SET
+    description = excluded.description,
+    status      = excluded.status,
+    authors     = excluded.authors,
+    cover_url   = excluded.cover_url,
+    start_year  = excluded.start_year,
+    is_adult    = excluded.is_adult,
+    fetched_at  = CURRENT_TIMESTAMP;
+
+-- name: DeleteMetadataRecord :exec
+DELETE FROM metadata_records WHERE media_id = ? AND provider = ?;
+
+-- name: ListMetadataRecords :many
+SELECT * FROM metadata_records WHERE media_id = ?;
+
+-- name: ClearMetadataTags :exec
+DELETE FROM metadata_tags WHERE media_id = ? AND provider = ?;
+
+-- name: AddMetadataTag :exec
+-- A name listed twice keeps its strongest role and weight.
+INSERT INTO metadata_tags (media_id, provider, name, role, weight, spoiler)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_id, provider, name) DO UPDATE SET
+    role    = CASE WHEN metadata_tags.role = 'genre' THEN 'genre' ELSE excluded.role END,
+    weight  = MAX(metadata_tags.weight, excluded.weight),
+    spoiler = metadata_tags.spoiler AND excluded.spoiler;
+
+-- name: ListMetadataTags :many
+SELECT * FROM metadata_tags WHERE media_id = ?;
+
+-- name: GapFillMediaCover :exec
+UPDATE media SET cover_path = NULLIF(CAST(sqlc.arg(cover_path) AS TEXT), '')
+WHERE id = sqlc.arg(id)
+  AND (cover_path IS NULL OR cover_path = '')
+  AND (cover_local_path IS NULL OR cover_local_path = '')
+  AND (cover_override IS NULL OR cover_override = '');

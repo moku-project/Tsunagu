@@ -106,6 +106,9 @@ func (s *Store) Attach(ctx context.Context, mediaID int64, l Listing, force bool
 		if src, err = q.CreateMediaSource(ctx, sourceParams(mediaID, l, next)); err != nil {
 			return err
 		}
+		if err := SetSourceGenres(ctx, q, src.ID, l.Genres); err != nil {
+			return err
+		}
 		return recordSourceName(ctx, q, src)
 	})
 	return src, err
@@ -139,7 +142,15 @@ func setOrder(ctx context.Context, q *sqlcgen.Queries, order []int64) error {
 			return err
 		}
 	}
-	return nil
+	if len(order) == 0 {
+		return nil
+	}
+	// The first source may have changed, and the title takes its details from it.
+	first, err := q.GetMediaSource(ctx, order[0])
+	if err != nil {
+		return err
+	}
+	return Resolve(ctx, q, first.MediaID)
 }
 
 func without(sources []sqlcgen.MediaSource, id int64) []int64 {
@@ -330,6 +341,10 @@ func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium
 			from.SyncKey.String, Key(src.PackageName, src.ExternalID)); err != nil {
 			return sqlcgen.Medium{}, err
 		}
+	}
+	// The split title has its source's genres and nothing from the providers it was matched to.
+	if err := Resolve(ctx, q, newTitle.ID); err != nil {
+		return sqlcgen.Medium{}, err
 	}
 	return q.GetMedia(ctx, newTitle.ID)
 }

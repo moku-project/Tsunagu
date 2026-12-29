@@ -158,3 +158,22 @@ DELETE FROM media WHERE id IN (
     LIMIT 500
 )
 RETURNING id;
+
+-- name: SetResolvedDetails :exec
+UPDATE media SET description = ?, status = ?, author = ? WHERE id = ?;
+
+-- name: ListMediaIDs :many
+SELECT id FROM media ORDER BY id;
+
+-- name: ListMediaNeedingDetails :many
+-- Titles a source listed but nobody opened, newest first, skipping any tried in the last day and any
+-- PruneBrowsedMedia is about to delete.
+SELECT id, extension_id FROM media
+WHERE details_fetched_at IS NULL AND extension_id IS NOT NULL AND extension_removed_at IS NULL
+  AND COALESCE(last_viewed_at, updated_at) >= datetime('now', '-30 days')
+  AND (details_attempted_at IS NULL OR details_attempted_at < datetime('now', '-1 day'))
+ORDER BY id DESC
+LIMIT ?;
+
+-- name: SetDetailsAttempted :exec
+UPDATE media SET details_attempted_at = CURRENT_TIMESTAMP WHERE id = ?;

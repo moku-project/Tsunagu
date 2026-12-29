@@ -21,6 +21,7 @@ func listingFromDetails(ext sqlcgen.Extension, d *sandboxv1.EntryDetails) titles
 		Description: d.Description,
 		Status:      d.Status,
 		Author:      strings.Join(d.GetAuthors(), ", "),
+		Genres:      nonEmpty(d.GetGenres()),
 		WithDetails: true,
 	}
 }
@@ -230,11 +231,6 @@ func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, seaso
 		}
 		if !isActiveSource(f.Title, f.Source) {
 			continue
-		}
-		if genres := nonEmpty(seasons[i].GetGenres()); len(genres) > 0 {
-			if err := s.replaceGenres(ctx, f.Title.ID, genres); err != nil {
-				return nil, err
-			}
 		}
 		s.detailsChanged(ctx, f.Title.ID)
 	}

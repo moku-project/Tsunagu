@@ -26,6 +26,29 @@ func (q *Queries) AddMediaSyncAlias(ctx context.Context, arg AddMediaSyncAliasPa
 	return err
 }
 
+const addSourceGenre = `-- name: AddSourceGenre :exec
+INSERT INTO media_source_genres (source_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type AddSourceGenreParams struct {
+	SourceID int64  `json:"source_id"`
+	Name     string `json:"name"`
+}
+
+func (q *Queries) AddSourceGenre(ctx context.Context, arg AddSourceGenreParams) error {
+	_, err := q.db.ExecContext(ctx, addSourceGenre, arg.SourceID, arg.Name)
+	return err
+}
+
+const clearSourceGenres = `-- name: ClearSourceGenres :exec
+DELETE FROM media_source_genres WHERE source_id = ?
+`
+
+func (q *Queries) ClearSourceGenres(ctx context.Context, sourceID int64) error {
+	_, err := q.db.ExecContext(ctx, clearSourceGenres, sourceID)
+	return err
+}
+
 const createMediaSource = `-- name: CreateMediaSource :one
 INSERT INTO media_sources (media_id, kind, extension_id, extension_name, package_name, external_id, title,
     cover_url, description, status, author, artist, priority)
@@ -266,6 +289,33 @@ func (q *Queries) ListMediaSources(ctx context.Context, mediaID int64) ([]MediaS
 	return items, nil
 }
 
+const listSourceGenres = `-- name: ListSourceGenres :many
+SELECT name FROM media_source_genres WHERE source_id = ? ORDER BY name
+`
+
+func (q *Queries) ListSourceGenres(ctx context.Context, sourceID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listSourceGenres, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSourcesOfTitles = `-- name: ListSourcesOfTitles :many
 SELECT s.id, s.media_id, s.kind, s.extension_id, s.extension_name, s.package_name, s.external_id, s.title, s.cover_url, s.description, s.status, s.author, s.artist, s.priority, s.added_at, s.chapters_synced_at, s.extension_removed_at, s.has_seasons,
     CAST(COALESCE(e.installed, FALSE) AS BOOLEAN) AS available,
@@ -456,6 +506,17 @@ type SetMediaSourcePriorityParams struct {
 func (q *Queries) SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error {
 	_, err := q.db.ExecContext(ctx, setMediaSourcePriority, arg.Priority, arg.ID)
 	return err
+}
+
+const sourceHasGenres = `-- name: SourceHasGenres :one
+SELECT EXISTS (SELECT 1 FROM media_source_genres WHERE source_id = ?)
+`
+
+func (q *Queries) SourceHasGenres(ctx context.Context, sourceID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, sourceHasGenres, sourceID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const syncKeyTaken = `-- name: SyncKeyTaken :one

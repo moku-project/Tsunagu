@@ -880,6 +880,8 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	if err != nil {
 		return nil, fmt.Errorf("record search results: %w", err)
 	}
+	// Most sources list no genres, so their details are fetched in the background.
+	r.Sy.WakeDetailsFetch()
 	results := make([]*model.Media, 0, len(found))
 	for i, f := range found {
 		// Stored titles are listed by genre, so they need the rank their genres give them.

@@ -341,8 +341,23 @@ func Start(opts Options) (*Server, error) {
 	if cfg.MetadataBackfill {
 		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
 	}
-	s.goBG(func() { cfMgr.RecomputeIfStale(life) })
+	s.goBG(func() {
+		// Ranks read genres, so they wait for titles resolved under a new vocabulary.
+		resolved, err := syncer.Titles().ResolveAll(life)
+		if err != nil {
+			log.Printf("resolve titles: %v", err)
+		}
+		if resolved {
+			_ = cfMgr.RecomputeAll(life)
+			return
+		}
+		cfMgr.RecomputeIfStale(life)
+	})
 	s.goBG(func() { pruneBrowsedDaily(life, syncer) })
+	s.goBG(func() {
+		syncer.RunDetailsFetch(life, supervised, func() bool { return store.Config().SourceDetailsFetch })
+	})
+	store.OnChange("source_details_fetch", func(context.Context) { syncer.WakeDetailsFetch() })
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

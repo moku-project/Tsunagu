@@ -20,7 +20,7 @@ type Listing struct {
 	Status      string
 	Author      string
 	Artist      string
-	// Genres a search listed; details carry their own genres, which replace these.
+	// Genres the source lists; a details call's replace a search's.
 	Genres []string
 	// WithDetails is set when the listing came from the source's details call rather than a search.
 	WithDetails bool
@@ -43,7 +43,28 @@ var (
 
 func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
+// ForSource finds or makes the title for a source's entry and records what the listing says about it.
 func ForSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
+	m, src, err := forSource(ctx, q, l)
+	if err != nil || !l.WithDetails {
+		return m, src, err
+	}
+	if len(l.Genres) > 0 {
+		if err := SetSourceGenres(ctx, q, src.ID, l.Genres); err != nil {
+			return m, src, err
+		}
+	}
+	if src.Priority != 0 {
+		return m, src, nil
+	}
+	if err := Resolve(ctx, q, src.MediaID); err != nil {
+		return m, src, err
+	}
+	m, err = q.GetMedia(ctx, src.MediaID)
+	return m, src, err
+}
+
+func forSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	src, err := q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{
 		PackageName: l.Extension.PackageName, ExternalID: l.ExternalID,
 	})
@@ -151,25 +172,22 @@ func applyListing(ctx context.Context, q *sqlcgen.Queries, mediaID int64, l List
 	return m, nil
 }
 
-// listedGenres gives a title the genres its active source listed, if it has none; it reports whether it did.
+// listedGenres keeps the genres a search listed for a source that has none yet; it reports whether the title's genres changed.
 func listedGenres(ctx context.Context, q *sqlcgen.Queries, src sqlcgen.MediaSource, l Listing) (bool, error) {
-	if l.WithDetails || len(l.Genres) == 0 || src.Priority != 0 {
+	if l.WithDetails || len(l.Genres) == 0 {
 		return false, nil
 	}
-	has, err := q.MediaHasGenres(ctx, src.MediaID)
+	has, err := q.SourceHasGenres(ctx, src.ID)
 	if err != nil || has {
 		return false, err
 	}
-	for _, name := range l.Genres {
-		g, err := q.CreateGenre(ctx, name)
-		if err != nil {
-			return false, fmt.Errorf("create genre %q: %w", name, err)
-		}
-		if err := q.AddGenreToMedia(ctx, sqlcgen.AddGenreToMediaParams{MediaID: src.MediaID, GenreID: g.ID}); err != nil {
-			return false, fmt.Errorf("add genre %q to title %d: %w", name, src.MediaID, err)
-		}
+	if err := SetSourceGenres(ctx, q, src.ID, l.Genres); err != nil {
+		return false, err
 	}
-	return true, nil
+	if src.Priority != 0 {
+		return false, nil
+	}
+	return true, Resolve(ctx, q, src.MediaID)
 }
 
 // EnsureLocalSource returns a local-library title's source, creating it if the title has none yet.

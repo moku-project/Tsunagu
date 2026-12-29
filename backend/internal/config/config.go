@@ -36,6 +36,7 @@ type Config struct {
 
 	NovelEnabled         bool
 	MetadataBackfill     bool
+	SourceDetailsFetch   bool
 	IdleTimeoutMin       int
 	TrackerPollHours     int
 	BackupIntervalHours  int
@@ -93,6 +94,7 @@ func Defaults() Config {
 		SandboxStorageDir:    "data/plugin-storage",
 		NovelEnabled:         true,
 		MetadataBackfill:     true,
+		SourceDetailsFetch:   true,
 		IdleTimeoutMin:       15,
 		TrackerPollHours:     6,
 		BackupIntervalHours:  24,

@@ -22,3 +22,9 @@ JOIN media_tags mt ON mt.tag_id = t.id
 WHERE mt.media_id IN (sqlc.slice('media_ids'))
 ORDER BY mt.media_id, t.name;
 
+
+-- name: ClearTagsForMedia :exec
+DELETE FROM media_tags WHERE media_id = ?;
+
+-- name: DeleteUnusedTags :exec
+DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM media_tags mt WHERE mt.tag_id = tags.id);

@@ -258,7 +258,7 @@ func (m *Manager) Refresh(ctx context.Context, mediaID int64) (sqlcgen.Medium, e
 	return m.applyCandidate(ctx, mediaID, DefaultProvider, best, score, false)
 }
 
-// Unlink drops a title's match and the names it listed.
+// Unlink drops a title's match and everything it brought: names, details and tags.
 func (m *Manager) Unlink(ctx context.Context, mediaID int64) error {
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -272,7 +272,22 @@ func (m *Manager) Unlink(ctx context.Context, mediaID int64) error {
 	if err := titles.ClearMetadataNames(ctx, qtx, mediaID, DefaultProvider); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := qtx.DeleteMetadataRecord(ctx, sqlcgen.DeleteMetadataRecordParams{MediaID: mediaID, Provider: DefaultProvider}); err != nil {
+		return err
+	}
+	if err := qtx.ClearMetadataTags(ctx, sqlcgen.ClearMetadataTagsParams{MediaID: mediaID, Provider: DefaultProvider}); err != nil {
+		return err
+	}
+	if err := titles.Resolve(ctx, qtx, mediaID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if m.recompute != nil {
+		go func() { _ = m.recompute.RecomputeMedia(context.Background(), mediaID) }()
+	}
+	return nil
 }
 
 func (m *Manager) Link(ctx context.Context, mediaID int64) (*sqlcgen.MetadataLink, error) {
@@ -386,45 +401,23 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider st
 	defer tx.Rollback()
 	qtx := m.q.WithTx(tx)
 
-	updated, err := qtx.GapFillMediaMetadata(ctx, sqlcgen.GapFillMediaMetadataParams{
-		Description: c.Description,
-		Status:      c.Status,
-		Author:      strings.Join(c.Authors, ", "),
-		CoverPath:   c.CoverURL,
-		ID:          mediaID,
-	})
-	if err != nil {
-		return sqlcgen.Medium{}, fmt.Errorf("gap-fill media %d: %w", mediaID, err)
+	if err := qtx.UpsertMetadataRecord(ctx, sqlcgen.UpsertMetadataRecordParams{
+		MediaID:     mediaID,
+		Provider:    provider,
+		Description: nullString(c.Description),
+		Status:      nullString(c.Status),
+		Authors:     nullString(strings.Join(c.Authors, ", ")),
+		CoverUrl:    nullString(c.CoverURL),
+		StartYear:   sql.NullInt64{Int64: int64(c.StartYear), Valid: c.StartYear > 0},
+		IsAdult:     c.IsAdult,
+	}); err != nil {
+		return sqlcgen.Medium{}, fmt.Errorf("record %s for media %d: %w", provider, mediaID, err)
 	}
-
-	for _, name := range c.Genres {
-		if name == "" {
-			continue
-		}
-		g, err := qtx.CreateGenre(ctx, name)
-		if err != nil {
-			return sqlcgen.Medium{}, err
-		}
-		if err := qtx.AddGenreToMedia(ctx, sqlcgen.AddGenreToMediaParams{MediaID: mediaID, GenreID: g.ID}); err != nil {
-			return sqlcgen.Medium{}, err
-		}
+	if err := setProviderTags(ctx, qtx, mediaID, provider, c); err != nil {
+		return sqlcgen.Medium{}, err
 	}
-
-	for i, name := range c.Tags {
-		if name == "" {
-			continue
-		}
-		t, err := qtx.CreateTag(ctx, name)
-		if err != nil {
-			return sqlcgen.Medium{}, err
-		}
-		var w int64
-		if i < len(c.TagWeights) {
-			w = int64(c.TagWeights[i])
-		}
-		if err := qtx.AddTagToMedia(ctx, sqlcgen.AddTagToMediaParams{MediaID: mediaID, TagID: t.ID, Weight: w}); err != nil {
-			return sqlcgen.Medium{}, err
-		}
+	if err := qtx.GapFillMediaCover(ctx, sqlcgen.GapFillMediaCoverParams{CoverPath: c.CoverURL, ID: mediaID}); err != nil {
+		return sqlcgen.Medium{}, fmt.Errorf("fill cover of media %d: %w", mediaID, err)
 	}
 
 	if _, err := qtx.UpsertMetadataLink(ctx, sqlcgen.UpsertMetadataLinkParams{
@@ -441,6 +434,9 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider st
 	if err := titles.SetMetadataNames(ctx, qtx, mediaID, provider, c.Names); err != nil {
 		return sqlcgen.Medium{}, err
 	}
+	if err := titles.Resolve(ctx, qtx, mediaID); err != nil {
+		return sqlcgen.Medium{}, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return sqlcgen.Medium{}, err
@@ -448,8 +444,39 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider st
 	if m.recompute != nil {
 		go func() { _ = m.recompute.RecomputeMedia(context.Background(), mediaID) }()
 	}
-	return updated, nil
+	return m.q.GetMedia(ctx, mediaID)
 }
+
+// setProviderTags replaces the genres and tags a provider lists for a title.
+func setProviderTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, provider string, c Candidate) error {
+	if err := q.ClearMetadataTags(ctx, sqlcgen.ClearMetadataTagsParams{MediaID: mediaID, Provider: provider}); err != nil {
+		return fmt.Errorf("clear %s tags of media %d: %w", provider, mediaID, err)
+	}
+	add := func(name, role string, weight int, spoiler bool) error {
+		if name == "" {
+			return nil
+		}
+		if err := q.AddMetadataTag(ctx, sqlcgen.AddMetadataTagParams{
+			MediaID: mediaID, Provider: provider, Name: name, Role: role, Weight: int64(weight), Spoiler: spoiler,
+		}); err != nil {
+			return fmt.Errorf("add %s %q to media %d: %w", role, name, mediaID, err)
+		}
+		return nil
+	}
+	for _, g := range c.Genres {
+		if err := add(g, titles.RoleGenre, 0, false); err != nil {
+			return err
+		}
+	}
+	for _, t := range c.Tags {
+		if err := add(t.Name, titles.RoleTag, t.Weight, t.Spoiler); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
 func contentTypeOf(media sqlcgen.Medium) ContentType {
 	switch media.ContentType {

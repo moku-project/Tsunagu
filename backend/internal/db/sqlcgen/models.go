@@ -183,6 +183,11 @@ type MediaSource struct {
 	HasSeasons         sql.NullBool   `json:"has_seasons"`
 }
 
+type MediaSourceGenre struct {
+	SourceID int64  `json:"source_id"`
+	Name     string `json:"name"`
+}
+
 type MediaSyncAlias struct {
 	Key     string `json:"key"`
 	MediaID int64  `json:"media_id"`
@@ -229,6 +234,7 @@ type Medium struct {
 	MetadataSearchFailedAt sql.NullTime   `json:"metadata_search_failed_at"`
 	ChaptersCheckedAt      sql.NullTime   `json:"chapters_checked_at"`
 	SyncKey                sql.NullString `json:"sync_key"`
+	DetailsAttemptedAt     sql.NullTime   `json:"details_attempted_at"`
 }
 
 type MetadataLink struct {
@@ -241,6 +247,27 @@ type MetadataLink struct {
 	Locked      int64     `json:"locked"`
 	MatchedAt   time.Time `json:"matched_at"`
 	CoverUrl    string    `json:"cover_url"`
+}
+
+type MetadataRecord struct {
+	MediaID     int64          `json:"media_id"`
+	Provider    string         `json:"provider"`
+	Description sql.NullString `json:"description"`
+	Status      sql.NullString `json:"status"`
+	Authors     sql.NullString `json:"authors"`
+	CoverUrl    sql.NullString `json:"cover_url"`
+	StartYear   sql.NullInt64  `json:"start_year"`
+	IsAdult     bool           `json:"is_adult"`
+	FetchedAt   time.Time      `json:"fetched_at"`
+}
+
+type MetadataTag struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+	Name     string `json:"name"`
+	Role     string `json:"role"`
+	Weight   int64  `json:"weight"`
+	Spoiler  bool   `json:"spoiler"`
 }
 
 type NovelChapterContent struct {

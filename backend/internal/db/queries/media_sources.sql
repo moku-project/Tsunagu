@@ -76,3 +76,15 @@ ORDER BY s.media_id, s.priority;
 
 -- name: SetMediaSourceHasSeasons :one
 UPDATE media_sources SET has_seasons = ? WHERE id = ? RETURNING *;
+
+-- name: ClearSourceGenres :exec
+DELETE FROM media_source_genres WHERE source_id = ?;
+
+-- name: AddSourceGenre :exec
+INSERT INTO media_source_genres (source_id, name) VALUES (?, ?) ON CONFLICT DO NOTHING;
+
+-- name: ListSourceGenres :many
+SELECT name FROM media_source_genres WHERE source_id = ? ORDER BY name;
+
+-- name: SourceHasGenres :one
+SELECT EXISTS (SELECT 1 FROM media_source_genres WHERE source_id = ?);

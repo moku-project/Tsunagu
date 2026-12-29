@@ -18,7 +18,7 @@ import (
 const anilistAPI = "https://graphql.anilist.co"
 
 const (
-	maxTags    = 40
+	maxTags    = 60
 	maxAuthors = 4
 )
 
@@ -226,14 +226,9 @@ func toCandidate(m alMedia) Candidate {
 		}
 	}
 
-	var tags []string
-	var tagWeights []int
+	var tags []Tag
 	for _, t := range m.Tags {
-		if t.IsGeneralSpoiler || t.IsMediaSpoiler {
-			continue
-		}
-		tags = append(tags, t.Name)
-		tagWeights = append(tagWeights, t.Rank)
+		tags = append(tags, Tag{Name: t.Name, Weight: t.Rank, Spoiler: t.IsGeneralSpoiler || t.IsMediaSpoiler})
 		if len(tags) == maxTags {
 			break
 		}
@@ -255,7 +250,6 @@ func toCandidate(m alMedia) Candidate {
 		Authors:      authors,
 		Genres:       m.Genres,
 		Tags:         tags,
-		TagWeights:   tagWeights,
 		StartYear:    m.StartDate.Year,
 		IsAdult:      m.IsAdult,
 	}

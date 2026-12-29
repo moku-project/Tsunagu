@@ -25,5 +25,5 @@ WHERE mg.media_id IN (sqlc.slice('media_ids'))
 ORDER BY mg.media_id, g.name;
 
 
--- name: MediaHasGenres :one
-SELECT EXISTS (SELECT 1 FROM media_genres WHERE media_id = ?);
+-- name: DeleteUnusedGenres :exec
+DELETE FROM genres WHERE NOT EXISTS (SELECT 1 FROM media_genres mg WHERE mg.genre_id = genres.id);
