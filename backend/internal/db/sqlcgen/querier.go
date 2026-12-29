@@ -202,7 +202,7 @@ type Querier interface {
 	ListMetadataProviders(ctx context.Context) ([]string, error)
 	ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error)
 	ListMetadataTags(ctx context.Context, mediaID int64) ([]MetadataTag, error)
-	ListNamesToMatch(ctx context.Context, jsonEach interface{}) ([]ListNamesToMatchRow, error)
+	ListNamesToMatch(ctx context.Context, arg ListNamesToMatchParams) ([]ListNamesToMatchRow, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
 	// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.

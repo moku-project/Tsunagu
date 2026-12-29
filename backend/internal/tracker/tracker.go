@@ -111,6 +111,8 @@ type Service interface {
 	Name() string
 	Configured() bool
 	IconURL() string
+	// ContentTypes are the kinds of title it keeps lists of.
+	ContentTypes() []string
 
 	AuthURL() string
 

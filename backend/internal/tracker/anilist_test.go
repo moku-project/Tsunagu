@@ -269,3 +269,12 @@ func TestRefreshSkipsListCache(t *testing.T) {
 		t.Errorf("Refresh should ask AniList: %+v, %v", tr, err)
 	}
 }
+
+func TestNovelsAreToldFromManga(t *testing.T) {
+	if got := alSearchResult(alMedia{Type: "MANGA", Format: "NOVEL"}).MediaType; got != "NOVEL" {
+		t.Errorf("a light novel came back as %q", got)
+	}
+	if got := alSearchResult(alMedia{Type: "MANGA", Format: "MANGA"}).MediaType; got != "MANGA" {
+		t.Errorf("a manga came back as %q", got)
+	}
+}

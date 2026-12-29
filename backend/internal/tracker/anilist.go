@@ -41,9 +41,10 @@ func NewAniList(clientID string) *AniList {
 
 const AniListKey = "anilist"
 
-func (a *AniList) Key() string      { return AniListKey }
-func (a *AniList) Name() string     { return "AniList" }
-func (a *AniList) Configured() bool { return a.clientID != "" }
+func (a *AniList) Key() string            { return AniListKey }
+func (a *AniList) Name() string           { return "AniList" }
+func (a *AniList) Configured() bool       { return a.clientID != "" }
+func (a *AniList) ContentTypes() []string { return contenttype.All }
 func (a *AniList) IconURL() string {
 	return "https://anilist.co/img/icons/android-chrome-512x512.png"
 }
@@ -184,6 +185,14 @@ func (d alFuzzyDate) time() *time.Time {
 	return &t
 }
 
+// kind is ANIME, MANGA or NOVEL; AniList files novels under manga.
+func (m alMedia) kind() string {
+	if m.Format == "NOVEL" {
+		return "NOVEL"
+	}
+	return m.Type
+}
+
 func (m alMedia) title() string {
 	switch {
 	case m.Title.English != "":
@@ -208,11 +217,11 @@ func alSearchResult(m alMedia) SearchResult {
 		Summary:          truncate(stripTags(m.Description), 500),
 		TotalChapters:    count,
 		PublishingStatus: m.Status,
-		MediaType:        m.Type,
+		MediaType:        m.kind(),
 	}
 }
 
-const alMediaFields = `id siteUrl chapters episodes type status
+const alMediaFields = `id siteUrl chapters episodes type format status
   title { romaji english native }
   description(asHtml: false)
   coverImage { large }`
@@ -399,7 +408,7 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 					Progress:      item.Progress,
 					Score:         item.Score,
 					CoverURL:      item.Media.CoverImage.Large,
-					MediaType:     item.Media.Type,
+					MediaType:     item.Media.kind(),
 					URL:           item.Media.SiteURL,
 					TotalChapters: totalCount,
 				})

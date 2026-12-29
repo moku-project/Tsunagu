@@ -342,6 +342,7 @@ FROM media m
 LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?1
 WHERE m.content_type IN (SELECT value FROM json_each(?2))
   AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?1)
+  AND (?3 IS NULL OR m.id = ?3)
   AND (m.added_at IS NOT NULL
        OR m.external_id LIKE 'local:%'
        OR COALESCE(m.last_viewed_at, m.updated_at) >= datetime('now', '-30 days')
@@ -352,6 +353,7 @@ ORDER BY m.id
 type ListMediaToMatchParams struct {
 	Provider string      `json:"provider"`
 	Kinds    interface{} `json:"kinds"`
+	Only     interface{} `json:"only"`
 }
 
 type ListMediaToMatchRow struct {
@@ -367,7 +369,7 @@ type ListMediaToMatchRow struct {
 
 // Titles worth matching against a source's download: the library, local titles, anything read, and anything browsed recently.
 func (q *Queries) ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Provider, arg.Kinds)
+	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Provider, arg.Kinds, arg.Only)
 	if err != nil {
 		return nil, err
 	}
@@ -620,16 +622,22 @@ func (q *Queries) ListMetadataTags(ctx context.Context, mediaID int64) ([]Metada
 
 const listNamesToMatch = `-- name: ListNamesToMatch :many
 SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
-WHERE m.content_type IN (SELECT value FROM json_each(?))
+WHERE m.content_type IN (SELECT value FROM json_each(?1))
+  AND (?2 IS NULL OR m.id = ?2)
 `
+
+type ListNamesToMatchParams struct {
+	Kinds interface{} `json:"kinds"`
+	Only  interface{} `json:"only"`
+}
 
 type ListNamesToMatchRow struct {
 	MediaID int64  `json:"media_id"`
 	Name    string `json:"name"`
 }
 
-func (q *Queries) ListNamesToMatch(ctx context.Context, jsonEach interface{}) ([]ListNamesToMatchRow, error) {
-	rows, err := q.db.QueryContext(ctx, listNamesToMatch, jsonEach)
+func (q *Queries) ListNamesToMatch(ctx context.Context, arg ListNamesToMatchParams) ([]ListNamesToMatchRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNamesToMatch, arg.Kinds, arg.Only)
 	if err != nil {
 		return nil, err
 	}

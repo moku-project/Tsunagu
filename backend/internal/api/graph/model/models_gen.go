@@ -441,6 +441,12 @@ type MetadataDownload struct {
 	Error *string `json:"error,omitempty"`
 	// The network or disk check stopped the last attempt, rather than a failure.
 	Skipped bool `json:"skipped"`
+	// Kept on disk after each download, so titles added later match against it straight away.
+	Keep bool `json:"keep"`
+	// On disk now.
+	Kept bool `json:"kept"`
+	// Bytes it takes on disk: the kept copy, or what the last download took; null before the first.
+	Size *float64 `json:"size,omitempty"`
 }
 
 type MetadataMatch struct {
@@ -897,7 +903,8 @@ type TrackSearchResult struct {
 	Summary          *string `json:"summary,omitempty"`
 	TotalChapters    *int32  `json:"totalChapters,omitempty"`
 	PublishingStatus *string `json:"publishingStatus,omitempty"`
-	MediaType        *string `json:"mediaType,omitempty"`
+	// ANIME, MANGA or NOVEL.
+	MediaType *string `json:"mediaType,omitempty"`
 }
 
 type TrackStatus struct {
@@ -917,6 +924,8 @@ type Tracker struct {
 	StatusOptions         []*TrackStatus `json:"statusOptions"`
 	IconURL               *string        `json:"iconUrl,omitempty"`
 	SupportsLibraryImport bool           `json:"supportsLibraryImport"`
+	// The kinds of title it keeps lists of; a title of another kind can't be tracked on it.
+	ContentTypes []ContentType `json:"contentTypes"`
 }
 
 type TrackerLibraryEntry struct {

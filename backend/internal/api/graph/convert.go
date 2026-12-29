@@ -137,6 +137,7 @@ func toTracker(i tracker.Info) *model.Tracker {
 		StatusOptions: trackStatusOptions(),
 
 		SupportsLibraryImport: i.SupportsLibraryImport,
+		ContentTypes:          contentTypes(i.ContentTypes),
 	}
 	if m.ScoreOptions == nil {
 		m.ScoreOptions = []string{}
@@ -906,14 +907,18 @@ func (r *Resolver) listedMedia(ext sqlcgen.Extension, f titles.Found, listedTitl
 	return m
 }
 
-func folderContentTypes(s string) []model.ContentType {
+func contentTypes(kinds []string) []model.ContentType {
 	out := []model.ContentType{}
-	for _, part := range strings.Split(s, ",") {
-		if part = strings.TrimSpace(part); part != "" {
-			out = append(out, contentType(part))
+	for _, k := range kinds {
+		if k = strings.TrimSpace(k); k != "" {
+			out = append(out, contentType(k))
 		}
 	}
 	return out
+}
+
+func folderContentTypes(s string) []model.ContentType {
+	return contentTypes(strings.Split(s, ","))
 }
 
 func folderContentTypesToString(cts []model.ContentType) string {
@@ -1013,7 +1018,12 @@ func (r *Resolver) toMetadataSource(ctx context.Context, src metadata.Source) *m
 	}
 	if im := r.Imports[src.Key]; im != nil {
 		st := im.Status(ctx)
-		d := &model.MetadataDownload{Running: st.Running, EveryDays: int32(st.Every / (24 * time.Hour)), Matched: int32(st.Matched), NextRunAt: st.NextRunAt, Skipped: st.Skipped}
+		d := &model.MetadataDownload{Running: st.Running, EveryDays: int32(st.Every / (24 * time.Hour)), Matched: int32(st.Matched), NextRunAt: st.NextRunAt, Skipped: st.Skipped,
+			Keep: st.Keep, Kept: st.Kept}
+		if st.Size > 0 {
+			size := float64(st.Size)
+			d.Size = &size
+		}
 		if st.Error != "" {
 			d.Error = &st.Error
 		}

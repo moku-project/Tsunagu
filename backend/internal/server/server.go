@@ -232,6 +232,29 @@ func Start(opts Options) (*Server, error) {
 	if err := metadataMgr.RecordOrder(context.Background()); err != nil {
 		return nil, fmt.Errorf("record the metadata sources: %w", err)
 	}
+	// Unpacked beside the database, so the free-space check looks at the disk it lands on and leftovers are found again.
+	datasetDir, err := filepath.Abs(filepath.Dir(cfg.DBPath))
+	if err != nil {
+		return nil, fmt.Errorf("resolve the database folder: %w", err)
+	}
+	imports := map[string]*dataset.Importer{}
+	for _, src := range metadataMgr.Sources() {
+		if src.Download == nil {
+			continue
+		}
+		im := dataset.New(conn, datasetDir, src, dataset.Settings{
+			Enabled:      func() bool { return metadataMgr.Enabled(life, src) },
+			AllowMetered: func() bool { return store.Config().MetadataImportMetered },
+			Keep:         func() bool { return metadataMgr.Keeps(life, src) },
+		}, cfMgr)
+		imports[src.Key] = im
+		metadataMgr.UseLocal(src.Key, im)
+	}
+	store.OnChange("metadata_import_metered", func(ctx context.Context) {
+		for _, im := range imports {
+			im.Wake(ctx)
+		}
+	})
 	syncer.SetEnricher(metadataMgr)
 	syncer.SetRecomputer(cfMgr)
 
@@ -363,28 +386,9 @@ func Start(opts Options) (*Server, error) {
 		syncer.RunDetailsFetch(life, supervised, func() bool { return store.Config().SourceDetailsFetch })
 	})
 	store.OnChange("source_details_fetch", func(context.Context) { syncer.WakeDetailsFetch() })
-	// Unpacked beside the database, so the free-space check looks at the disk it lands on and leftovers are found again.
-	datasetDir, err := filepath.Abs(filepath.Dir(cfg.DBPath))
-	if err != nil {
-		return nil, fmt.Errorf("resolve the database folder: %w", err)
-	}
-	imports := map[string]*dataset.Importer{}
-	for _, src := range metadataMgr.Sources() {
-		if src.Download == nil {
-			continue
-		}
-		im := dataset.New(conn, datasetDir, src, dataset.Settings{
-			Enabled:      func() bool { return metadataMgr.Enabled(life, src) },
-			AllowMetered: func() bool { return store.Config().MetadataImportMetered },
-		}, cfMgr)
-		imports[src.Key] = im
+	for _, im := range imports {
 		s.goBG(func() { im.Run(life) })
 	}
-	store.OnChange("metadata_import_metered", func(ctx context.Context) {
-		for _, im := range imports {
-			im.Wake(ctx)
-		}
-	})
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

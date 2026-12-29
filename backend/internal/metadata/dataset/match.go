@@ -58,14 +58,9 @@ type Result struct {
 
 // Match matches the titles a source covers against its dump, and stores what it finds.
 func Match(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Dump) (Result, error) {
-	ours, err := loadTitles(ctx, sqlcgen.New(conn), src)
+	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, nil)
 	if err != nil {
 		return Result{}, err
-	}
-	for _, t := range ours {
-		if t.stored != "" {
-			t.current = d.Find(t.stored)
-		}
 	}
 	byAniList, err := readAniList(ctx, d, ours)
 	if err != nil {
@@ -74,6 +69,17 @@ func Match(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Du
 	cands, err := readNames(ctx, d, ours)
 	if err != nil {
 		return Result{}, err
+	}
+	return settle(ctx, conn, src, d, ours, byAniList, cands)
+}
+
+// settle decides each title's match from the entries found for it, and stores the decisions.
+func settle(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Dump, ours map[int64]*title,
+	byAniList map[int64]int64, cands tally) (Result, error) {
+	for _, t := range ours {
+		if t.stored != "" {
+			t.current = d.Find(t.stored)
+		}
 	}
 	need := map[int64]bool{}
 	for _, t := range ours {
@@ -125,9 +131,10 @@ type entry struct {
 	creators creators
 }
 
-func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source) (map[int64]*title, error) {
+// loadTitles reads the titles worth matching, or only one when only is set.
+func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, only any) (map[int64]*title, error) {
 	kinds, _ := json.Marshal(src.Covers)
-	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Provider: src.Key, Kinds: string(kinds)})
+	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Provider: src.Key, Kinds: string(kinds), Only: only})
 	if err != nil {
 		return nil, fmt.Errorf("list titles to match: %w", err)
 	}
@@ -141,7 +148,7 @@ func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source) (m
 		}
 		ours[r.ID] = t
 	}
-	names, err := q.ListNamesToMatch(ctx, string(kinds))
+	names, err := q.ListNamesToMatch(ctx, sqlcgen.ListNamesToMatchParams{Kinds: string(kinds), Only: only})
 	if err != nil {
 		return nil, fmt.Errorf("list names to match: %w", err)
 	}
@@ -175,41 +182,62 @@ func readAniList(ctx context.Context, d metadata.Dump, ours map[int64]*title) (m
 	return out, err
 }
 
-// readNames finds, for each of our titles, every entry going by one of its names.
-func readNames(ctx context.Context, d metadata.Dump, ours map[int64]*title) (map[int64]map[int64]*candidate, error) {
-	byKey := map[int64][]*title{}
+// tally is, per title, the entries going by one of its names.
+type tally map[int64]map[int64]*candidate
+
+// add counts one of a title's names that an entry goes by; each name counts once.
+func (tl tally) add(t, e int64, strength int) {
+	cs := tl[t]
+	if cs == nil {
+		cs = map[int64]*candidate{}
+		tl[t] = cs
+	}
+	c := cs[e]
+	if c == nil {
+		c = &candidate{}
+		cs[e] = c
+	}
+	c.strength = max(c.strength, strength)
+	c.hits++
+}
+
+// strength is how much a name match counts: little without its bracketed part, most for a main name.
+func strength(k nameKey, main bool) int {
+	switch {
+	case k.stripped:
+		return 0
+	case main:
+		return 2
+	}
+	return 1
+}
+
+func byKey(ours map[int64]*title) map[int64][]*title {
+	out := map[int64][]*title{}
 	for _, t := range ours {
 		for k := range t.keys {
-			byKey[k] = append(byKey[k], t)
+			out[k] = append(out[k], t)
 		}
 	}
+	return out
+}
+
+// readNames finds, for each of our titles, every entry going by one of its names.
+func readNames(ctx context.Context, d metadata.Dump, ours map[int64]*title) (tally, error) {
+	titlesOf := byKey(ours)
 	type hit struct{ title, entry, key int64 }
 	seen := map[hit]bool{}
-	out := map[int64]map[int64]*candidate{}
+	out := tally{}
 	err := d.Names(ctx, func(e int64, name string, main bool) {
 		for _, k := range nameKeys(name) {
-			s := 1
-			switch {
-			case k.stripped:
-				s = 0
-			case main:
-				s = 2
-			}
-			for _, t := range byKey[k.key] {
-				cs := out[t.id]
-				if cs == nil {
-					cs = map[int64]*candidate{}
-					out[t.id] = cs
-				}
-				c := cs[e]
-				if c == nil {
-					c = &candidate{}
-					cs[e] = c
-				}
-				c.strength = max(c.strength, s)
-				if h := (hit{t.id, e, k.key}); !seen[h] {
+			s := strength(k, main)
+			for _, t := range titlesOf[k.key] {
+				if h := (hit{t.id, e, k.key}); seen[h] {
+					c := out[t.id][e]
+					c.strength = max(c.strength, s)
+				} else {
 					seen[h] = true
-					c.hits++
+					out.add(t.id, e, s)
 				}
 			}
 		}

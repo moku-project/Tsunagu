@@ -52,6 +52,7 @@ type Info struct {
 	Username     string
 	ScoreOptions []string
 	IconURL      string
+	ContentTypes []string
 
 	SupportsLibraryImport bool
 }
@@ -69,11 +70,12 @@ func (m *Manager) List(ctx context.Context) ([]Info, error) {
 	for _, key := range m.order {
 		svc := m.services[key]
 		info := Info{
-			Key:        key,
-			Name:       svc.Name(),
-			Configured: svc.Configured(),
-			AuthURL:    svc.AuthURL(),
-			IconURL:    svc.IconURL(),
+			Key:          key,
+			Name:         svc.Name(),
+			Configured:   svc.Configured(),
+			AuthURL:      svc.AuthURL(),
+			IconURL:      svc.IconURL(),
+			ContentTypes: svc.ContentTypes(),
 		}
 		_, info.SupportsLibraryImport = svc.(LibraryLister)
 		if acct, ok := byType[key]; ok {

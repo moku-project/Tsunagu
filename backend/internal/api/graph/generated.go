@@ -355,10 +355,13 @@ type ComplexityRoot struct {
 	MetadataDownload struct {
 		Error          func(childComplexity int) int
 		EveryDays      func(childComplexity int) int
+		Keep           func(childComplexity int) int
+		Kept           func(childComplexity int) int
 		LastImportedAt func(childComplexity int) int
 		Matched        func(childComplexity int) int
 		NextRunAt      func(childComplexity int) int
 		Running        func(childComplexity int) int
+		Size           func(childComplexity int) int
 		Skipped        func(childComplexity int) int
 	}
 
@@ -504,6 +507,7 @@ type ComplexityRoot struct {
 		SetMediaAutomation         func(childComplexity int, mediaID string, input model.MediaAutomationInput) int
 		SetMediaCover              func(childComplexity int, mediaID string, url *string) int
 		SetMetadataSourceEnabled   func(childComplexity int, key string, enabled bool) int
+		SetMetadataSourceKeep      func(childComplexity int, key string, keep bool) int
 		SetPassword                func(childComplexity int, newPassword string) int
 		SetSourcePreference        func(childComplexity int, extensionID string, key string, value string) int
 		SetSyncDeviceName          func(childComplexity int, name string) int
@@ -870,6 +874,7 @@ type ComplexityRoot struct {
 	Tracker struct {
 		AuthURL               func(childComplexity int) int
 		Configured            func(childComplexity int) int
+		ContentTypes          func(childComplexity int) int
 		IconURL               func(childComplexity int) int
 		IsLoggedIn            func(childComplexity int) int
 		Key                   func(childComplexity int) int
@@ -1059,6 +1064,7 @@ type MutationResolver interface {
 	ClearReadingHistory(ctx context.Context, mediaID *string) (int32, error)
 	ResetReadingStats(ctx context.Context) (bool, error)
 	SetMetadataSourceEnabled(ctx context.Context, key string, enabled bool) (*model.MetadataSource, error)
+	SetMetadataSourceKeep(ctx context.Context, key string, keep bool) (*model.MetadataSource, error)
 	RunMetadataDownload(ctx context.Context, key string) (*model.MetadataSource, error)
 	StartMigration(ctx context.Context, items []*model.MigrationItemInput) (*model.MigrationJob, error)
 	CancelMigration(ctx context.Context) (*model.MigrationJob, error)
@@ -2568,6 +2574,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataDownload.EveryDays(childComplexity), true
+	case "MetadataDownload.keep":
+		if e.ComplexityRoot.MetadataDownload.Keep == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Keep(childComplexity), true
+	case "MetadataDownload.kept":
+		if e.ComplexityRoot.MetadataDownload.Kept == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Kept(childComplexity), true
 	case "MetadataDownload.lastImportedAt":
 		if e.ComplexityRoot.MetadataDownload.LastImportedAt == nil {
 			break
@@ -2592,6 +2610,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataDownload.Running(childComplexity), true
+	case "MetadataDownload.size":
+		if e.ComplexityRoot.MetadataDownload.Size == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Size(childComplexity), true
 	case "MetadataDownload.skipped":
 		if e.ComplexityRoot.MetadataDownload.Skipped == nil {
 			break
@@ -3653,6 +3677,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetMetadataSourceEnabled(childComplexity, args["key"].(string), args["enabled"].(bool)), true
+	case "Mutation.setMetadataSourceKeep":
+		if e.ComplexityRoot.Mutation.SetMetadataSourceKeep == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setMetadataSourceKeep_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetMetadataSourceKeep(childComplexity, args["key"].(string), args["keep"].(bool)), true
 	case "Mutation.setPassword":
 		if e.ComplexityRoot.Mutation.SetPassword == nil {
 			break
@@ -5515,6 +5550,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Tracker.Configured(childComplexity), true
+	case "Tracker.contentTypes":
+		if e.ComplexityRoot.Tracker.ContentTypes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tracker.ContentTypes(childComplexity), true
 	case "Tracker.iconUrl":
 		if e.ComplexityRoot.Tracker.IconURL == nil {
 			break
@@ -6507,6 +6548,12 @@ func (ec *executionContext) childFields_MetadataDownload(ctx context.Context, fi
 		return ec.fieldContext_MetadataDownload_error(ctx, field)
 	case "skipped":
 		return ec.fieldContext_MetadataDownload_skipped(ctx, field)
+	case "keep":
+		return ec.fieldContext_MetadataDownload_keep(ctx, field)
+	case "kept":
+		return ec.fieldContext_MetadataDownload_kept(ctx, field)
+	case "size":
+		return ec.fieldContext_MetadataDownload_size(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MetadataDownload", field.Name)
 }
@@ -7179,6 +7226,8 @@ func (ec *executionContext) childFields_Tracker(ctx context.Context, field graph
 		return ec.fieldContext_Tracker_iconUrl(ctx, field)
 	case "supportsLibraryImport":
 		return ec.fieldContext_Tracker_supportsLibraryImport(ctx, field)
+	case "contentTypes":
+		return ec.fieldContext_Tracker_contentTypes(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Tracker", field.Name)
 }
@@ -8722,6 +8771,28 @@ func (ec *executionContext) field_Mutation_setMetadataSourceEnabled_args(ctx con
 		return nil, err
 	}
 	args["enabled"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setMetadataSourceKeep_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "keep",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["keep"] = arg1
 	return args, nil
 }
 
@@ -15626,6 +15697,75 @@ func (ec *executionContext) fieldContext_MetadataDownload_skipped(_ context.Cont
 	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _MetadataDownload_keep(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_keep(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Keep, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_keep(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_kept(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_kept(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kept, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_kept(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_size(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_size(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Size, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_size(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Float does not have child fields"))
+}
+
 func (ec *executionContext) _MetadataMatch_mediaId(ctx context.Context, field graphql.CollectedField, obj *model.MetadataMatch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -20022,6 +20162,50 @@ func (ec *executionContext) fieldContext_Mutation_setMetadataSourceEnabled(ctx c
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setMetadataSourceEnabled_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setMetadataSourceKeep(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setMetadataSourceKeep(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetMetadataSourceKeep(ctx, fc.Args["key"].(string), fc.Args["keep"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MetadataSource) graphql.Marshaler {
+			return ec.marshalNMetadataSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSource(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setMetadataSourceKeep(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MetadataSource(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setMetadataSourceKeep_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -27526,6 +27710,29 @@ func (ec *executionContext) fieldContext_Tracker_supportsLibraryImport(_ context
 	return graphql.NewScalarFieldContext("Tracker", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _Tracker_contentTypes(ctx context.Context, field graphql.CollectedField, obj *model.Tracker) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tracker_contentTypes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContentTypes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []model.ContentType) graphql.Marshaler {
+			return ec.marshalNContentType2ᚕtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐContentTypeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tracker_contentTypes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tracker", field, false, false, errors.New("field of type ContentType does not have child fields"))
+}
+
 func (ec *executionContext) _TrackerLibraryEntry_remoteId(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33377,6 +33584,21 @@ func (ec *executionContext) _MetadataDownload(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "keep":
+			out.Values[i] = ec._MetadataDownload_keep(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kept":
+			out.Values[i] = ec._MetadataDownload_kept(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "size":
+			out.Values[i] = ec._MetadataDownload_size(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -34476,6 +34698,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setMetadataSourceEnabled":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setMetadataSourceEnabled(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setMetadataSourceKeep":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setMetadataSourceKeep(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -37917,6 +38146,11 @@ func (ec *executionContext) _Tracker(ctx context.Context, sel ast.SelectionSet, 
 			}
 		case "supportsLibraryImport":
 			out.Values[i] = ec._Tracker_supportsLibraryImport(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "contentTypes":
+			out.Values[i] = ec._Tracker_contentTypes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

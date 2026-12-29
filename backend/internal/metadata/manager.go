@@ -32,17 +32,27 @@ type Recomputer interface {
 	RecomputeMedia(ctx context.Context, mediaID int64) error
 }
 
+// Local matches titles against a source's database kept on disk.
+type Local interface {
+	// MatchTitle reports whether it matched the title; false too when nothing is kept.
+	MatchTitle(ctx context.Context, mediaID int64) bool
+}
+
 // Manager matches titles with the server's sources, listed in the order their details win.
 type Manager struct {
 	db        *sql.DB
 	q         *sqlcgen.Queries
 	sources   []Source
 	recompute Recomputer
+	locals    map[string]Local
 }
 
 func NewManager(db *sql.DB, q *sqlcgen.Queries, sources []Source, r Recomputer) *Manager {
-	return &Manager{db: db, q: q, sources: sources, recompute: r}
+	return &Manager{db: db, q: q, sources: sources, recompute: r, locals: map[string]Local{}}
 }
+
+// UseLocal tries a source's kept database before looking titles up online; call it before matching starts.
+func (m *Manager) UseLocal(key string, l Local) { m.locals[key] = l }
 
 // SettingKey is where a source keeps one of its settings.
 func SettingKey(source, name string) string { return "source." + source + "." + name }
@@ -74,14 +84,7 @@ func (m *Manager) lookup(ctx context.Context, key string) (Source, error) {
 
 // Enabled reports whether a source is on; only optional sources can be off.
 func (m *Manager) Enabled(ctx context.Context, src Source) bool {
-	if !src.Optional {
-		return true
-	}
-	v, err := m.q.GetSetting(ctx, SettingKey(src.Key, "enabled"))
-	if err != nil {
-		return src.OnByDefault
-	}
-	return v == "1"
+	return !src.Optional || m.flag(ctx, src, "enabled", src.OnByDefault)
 }
 
 func (m *Manager) SetEnabled(ctx context.Context, key string, on bool) error {
@@ -92,11 +95,39 @@ func (m *Manager) SetEnabled(ctx context.Context, key string, on bool) error {
 	if !src.Optional {
 		return fmt.Errorf("%s can't be switched off", src.Label)
 	}
+	return m.setFlag(ctx, src, "enabled", on)
+}
+
+// Keeps reports whether a source's database stays on disk after each download.
+func (m *Manager) Keeps(ctx context.Context, src Source) bool {
+	return src.Download != nil && m.flag(ctx, src, "keep", false)
+}
+
+func (m *Manager) SetKeep(ctx context.Context, key string, on bool) error {
+	src, err := m.Source(key)
+	if err != nil {
+		return err
+	}
+	if src.Download == nil {
+		return fmt.Errorf("%s publishes no database to keep", src.Label)
+	}
+	return m.setFlag(ctx, src, "keep", on)
+}
+
+func (m *Manager) flag(ctx context.Context, src Source, name string, def bool) bool {
+	v, err := m.q.GetSetting(ctx, SettingKey(src.Key, name))
+	if err != nil {
+		return def
+	}
+	return v == "1"
+}
+
+func (m *Manager) setFlag(ctx context.Context, src Source, name string, on bool) error {
 	v := "0"
 	if on {
 		v = "1"
 	}
-	return m.q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: SettingKey(key, "enabled"), Value: v})
+	return m.q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: SettingKey(src.Key, name), Value: v})
 }
 
 // AutoEnrich looks a title up on every source that may match it automatically, in order, so later ones can follow its AniList match.
@@ -113,6 +144,10 @@ func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) error {
 func (m *Manager) autoMatch(ctx context.Context, mediaID int64, src Source, patient bool) {
 	media, err := m.q.GetMedia(ctx, mediaID)
 	if err != nil || !src.covers(contentTypeOf(media)) || !m.mayAutoMatch(ctx, mediaID, src.Key) {
+		return
+	}
+	if l := m.locals[src.Key]; l != nil && l.MatchTitle(ctx, mediaID) {
+		go m.rerank(mediaID)
 		return
 	}
 	if patient {

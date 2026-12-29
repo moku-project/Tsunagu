@@ -33,6 +33,12 @@ type MetadataDownload {
   error: String
   "The network or disk check stopped the last attempt, rather than a failure."
   skipped: Boolean!
+  "Kept on disk after each download, so titles added later match against it straight away."
+  keep: Boolean!
+  "On disk now."
+  kept: Boolean!
+  "Bytes it takes on disk: the kept copy, or what the last download took; null before the first."
+  size: Float
 }
 
 extend type Query {
@@ -41,6 +47,8 @@ extend type Query {
 
 extend type Mutation {
   setMetadataSourceEnabled(key: String!, enabled: Boolean!): MetadataSource!
+  "Keeps a source's database on disk, or deletes the kept copy."
+  setMetadataSourceKeep(key: String!, keep: Boolean!): MetadataSource!
   "Starts a source's download now, even on a metered or slow connection."
   runMetadataDownload(key: String!): MetadataSource!
 }

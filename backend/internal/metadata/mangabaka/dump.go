@@ -26,7 +26,6 @@ const (
 	fileBase    = "https://api.mangabaka.org/v2/database/"
 	// The unpacked dump is about 600 MB; this only stops a broken stream filling the disk.
 	maxDumpBytes = 8 << 30
-	queryChunk   = 500
 )
 
 // download is the MangaBaka database: every series, its names, tags and AniList entry.
@@ -106,6 +105,10 @@ func (download) Unpack(ctx context.Context, r io.Reader, dir string) (metadata.D
 		return nil, errors.New("the MangaBaka dump has no series.sqlite")
 	}
 	return open(ctx, path)
+}
+
+func (download) Open(ctx context.Context, dir string) (metadata.Dump, error) {
+	return open(ctx, filepath.Join(dir, "series.sqlite"))
 }
 
 func extract(tr *tar.Reader, name, dest string) (bool, error) {
@@ -241,7 +244,7 @@ func (d *dump) AniList(ctx context.Context, fn func(entry, anilist int64)) error
 
 func (d *dump) Entries(ctx context.Context, ids []int64) (map[int64]metadata.Entry, error) {
 	out := make(map[int64]metadata.Entry, len(ids))
-	err := inChunks(ids, func(in string, args []any) error {
+	err := db.InChunks(ids, func(in string, args []any) error {
 		rows, err := d.db.QueryContext(ctx, `SELECT id, type, COALESCE(authors, '[]'), COALESCE(artists, '[]')
 			FROM series WHERE id IN `+in, args...)
 		if err != nil {
@@ -270,7 +273,7 @@ func (d *dump) Entries(ctx context.Context, ids []int64) (map[int64]metadata.Ent
 
 func (d *dump) Candidates(ctx context.Context, ids []int64) (map[int64]metadata.Candidate, error) {
 	known := make(map[int64]*series, len(ids))
-	err := inChunks(ids, func(in string, args []any) error {
+	err := db.InChunks(ids, func(in string, args []any) error {
 		if err := d.readSeries(ctx, in, args, known); err != nil {
 			return err
 		}
@@ -349,19 +352,4 @@ func (d *dump) readTags(ctx context.Context, in string, args []any, known map[in
 		}
 	}
 	return rows.Err()
-}
-
-// inChunks runs fn over ids a chunk at a time, with the chunk's "(?,?,…)" and its arguments.
-func inChunks(ids []int64, fn func(in string, args []any) error) error {
-	for start := 0; start < len(ids); start += queryChunk {
-		chunk := ids[start:min(start+queryChunk, len(ids))]
-		args := make([]any, len(chunk))
-		for i, id := range chunk {
-			args[i] = id
-		}
-		if err := fn(`(?`+strings.Repeat(",?", len(chunk)-1)+`)`, args); err != nil {
-			return err
-		}
-	}
-	return nil
 }

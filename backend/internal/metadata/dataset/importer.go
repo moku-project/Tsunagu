@@ -1,4 +1,4 @@
-// Package dataset downloads the databases sources publish, matches titles against them, keeps the matches and deletes them.
+// Package dataset downloads the databases sources publish, matches titles against them and keeps the matches; the databases too, when asked.
 package dataset
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -39,6 +40,8 @@ type Recomputer interface {
 type Settings struct {
 	Enabled      func() bool
 	AllowMetered func() bool
+	// Keep leaves the database on disk after an import, so titles added later match against it straight away.
+	Keep func() bool
 }
 
 // Importer keeps one source's matches as fresh as its download.
@@ -57,6 +60,10 @@ type Importer struct {
 	running bool
 	// stop ends the import under way.
 	stop context.CancelFunc
+
+	keptMu    sync.RWMutex
+	kept      *kept
+	keptBytes int64
 }
 
 // New makes an importer for a source with a download, which unpacks it under dir.
@@ -78,6 +85,11 @@ type Status struct {
 	Error       string
 	// Skipped means the network or disk check stopped the last attempt, rather than a failure.
 	Skipped bool
+	// Keep asks for the database to stay on disk; Kept says it's there.
+	Keep bool
+	Kept bool
+	// Size is the bytes the kept copy takes, or the last download took; 0 before the first.
+	Size int64
 }
 
 // nextDue is when the next import runs: every after the last one, but never sooner than retryAfter after the last try.
@@ -87,6 +99,14 @@ func (s Status) nextDue() time.Time {
 		return retry
 	}
 	return due
+}
+
+// due is when the next import runs; one asked to keep the database and holding none runs as soon as it may try again.
+func (im *Importer) due(s Status) time.Time {
+	if im.settings.Keep() && !im.holding() {
+		return s.AttemptedAt.Add(retryAfter)
+	}
+	return s.nextDue()
 }
 
 func (im *Importer) key(name string) string { return metadata.SettingKey(im.src.Key, name) }
@@ -110,8 +130,15 @@ func (im *Importer) Status(ctx context.Context) Status {
 	if v, err := im.q.GetSetting(ctx, im.key("skipped")); err == nil {
 		s.Skipped = v == "1"
 	}
+	s.Keep = im.settings.Keep()
+	im.keptMu.RLock()
+	s.Kept, s.Size = im.kept != nil, im.keptBytes
+	im.keptMu.RUnlock()
+	if v, err := im.q.GetSetting(ctx, im.key("size")); err == nil && !s.Kept {
+		s.Size, _ = strconv.ParseInt(v, 10, 64)
+	}
 	// A download that is overdue runs as soon as the loop gets to it.
-	s.NextRunAt = s.nextDue()
+	s.NextRunAt = im.due(s)
 	if now := time.Now(); s.NextRunAt.Before(now) {
 		s.NextRunAt = now
 	}
@@ -126,7 +153,7 @@ func (im *Importer) Wake(ctx context.Context) {
 			im.stop()
 		}
 		im.mu.Unlock()
-	} else if !time.Now().Before(im.Status(ctx).nextDue()) {
+	} else if !time.Now().Before(im.due(im.Status(ctx))) {
 		im.setRunning(true)
 	}
 	im.signal()
@@ -154,6 +181,8 @@ func (im *Importer) signal() {
 // Run imports whenever the last import has gone stale, until ctx ends.
 func (im *Importer) Run(ctx context.Context) {
 	im.removeLeftovers()
+	im.settleKept(ctx)
+	defer im.closeKept()
 	select {
 	case <-ctx.Done():
 		return
@@ -176,11 +205,12 @@ func (im *Importer) Run(ctx context.Context) {
 // pass imports if one is due or forced, and says how long until the next look.
 func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	every := im.src.Download.Every()
+	im.settleKept(ctx)
 	if !im.settings.Enabled() {
 		im.setRunning(false)
 		return every
 	}
-	if due := im.Status(ctx).nextDue(); !force && time.Now().Before(due) {
+	if due := im.due(im.Status(ctx)); !force && time.Now().Before(due) {
 		im.setRunning(false)
 		return time.Until(due)
 	}
@@ -246,10 +276,21 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 		}
 		return Result{}, fmt.Errorf("download the %s database: %w", im.src.Label, err)
 	}
-	defer d.Close()
 	res, err := Match(ctx, im.db, im.src, d)
+	keep := err == nil && im.settings.Keep()
+	if keep {
+		if err := buildIndex(ctx, d, tmp); err != nil {
+			log.Printf("%s: index the database to keep: %v", im.src.Key, err)
+			keep = false
+		}
+	}
+	d.Close()
 	if err != nil {
 		return res, fmt.Errorf("match titles: %w", err)
+	}
+	im.save(ctx, "size", strconv.FormatInt(dirSize(tmp), 10))
+	if keep {
+		im.adopt(ctx, tmp)
 	}
 	if res.Matched+res.Removed > 0 {
 		if err := im.recompute.RecomputeAll(ctx); err != nil {
@@ -266,6 +307,100 @@ func (im *Importer) removeLeftovers() {
 	old, _ := filepath.Glob(filepath.Join(im.dir, im.tempPattern()))
 	for _, p := range old {
 		os.RemoveAll(p)
+	}
+}
+
+// MatchTitle matches one title against the kept database, if there is one.
+func (im *Importer) MatchTitle(ctx context.Context, mediaID int64) bool {
+	im.keptMu.RLock()
+	defer im.keptMu.RUnlock()
+	if im.kept == nil {
+		return false
+	}
+	res, err := im.kept.match(ctx, im.db, im.src, mediaID)
+	if err != nil {
+		log.Printf("%s: match title %d against the kept database: %v", im.src.Key, mediaID, err)
+	}
+	return res.Matched > 0
+}
+
+func (im *Importer) keptDir() string { return filepath.Join(im.dir, im.src.Key+".kept") }
+
+func (im *Importer) holding() bool {
+	im.keptMu.RLock()
+	defer im.keptMu.RUnlock()
+	return im.kept != nil
+}
+
+// settleKept opens the kept database while it should be kept, and deletes it once it shouldn't.
+func (im *Importer) settleKept(ctx context.Context) {
+	im.keptMu.Lock()
+	defer im.keptMu.Unlock()
+	if !im.settings.Enabled() || !im.settings.Keep() {
+		im.dropLocked()
+		return
+	}
+	if im.kept != nil {
+		return
+	}
+	k, err := openKept(ctx, im.src.Download, im.keptDir())
+	switch {
+	case err == nil:
+		im.kept, im.keptBytes = k, dirSize(im.keptDir())
+	case !errors.Is(err, fs.ErrNotExist):
+		log.Printf("%s: open the kept database: %v", im.src.Key, err)
+		im.dropLocked()
+	}
+}
+
+// adopt keeps a freshly imported database in place of the last one.
+func (im *Importer) adopt(ctx context.Context, tmp string) {
+	im.keptMu.Lock()
+	defer im.keptMu.Unlock()
+	im.dropLocked()
+	dir := im.keptDir()
+	if err := os.Rename(tmp, dir); err != nil {
+		log.Printf("%s: keep the database: %v", im.src.Key, err)
+		return
+	}
+	k, err := openKept(ctx, im.src.Download, dir)
+	if err != nil {
+		log.Printf("%s: open the kept database: %v", im.src.Key, err)
+		im.dropLocked()
+		return
+	}
+	im.kept, im.keptBytes = k, dirSize(dir)
+}
+
+func (im *Importer) dropLocked() {
+	if im.kept != nil {
+		im.kept.Close()
+		im.kept, im.keptBytes = nil, 0
+	}
+	if err := os.RemoveAll(im.keptDir()); err != nil {
+		log.Printf("%s: delete the kept database: %v", im.src.Key, err)
+	}
+}
+
+func dirSize(dir string) int64 {
+	var n int64
+	filepath.WalkDir(dir, func(_ string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			if info, err := e.Info(); err == nil {
+				n += info.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+func (im *Importer) closeKept() {
+	im.keptMu.Lock()
+	defer im.keptMu.Unlock()
+	if im.kept != nil {
+		im.kept.Close()
+		im.kept = nil
 	}
 }
 

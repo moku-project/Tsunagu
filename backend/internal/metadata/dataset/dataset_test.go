@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -148,6 +150,10 @@ func (hangingDownload) Unpack(context.Context, io.Reader, string) (metadata.Dump
 	return nil, errors.New("never reached")
 }
 
+func (hangingDownload) Open(context.Context, string) (metadata.Dump, error) {
+	return nil, errors.New("never reached")
+}
+
 func TestSwitchingASourceOffStopsItsImport(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
@@ -158,7 +164,7 @@ func TestSwitchingASourceOffStopsItsImport(t *testing.T) {
 	on.Store(true)
 	dl := hangingDownload{asked: make(chan struct{})}
 	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: dl}, Settings{
-		Enabled: on.Load, AllowMetered: func() bool { return true },
+		Enabled: on.Load, AllowMetered: func() bool { return true }, Keep: func() bool { return false },
 	}, nil)
 	done := make(chan time.Duration)
 	go func() { done <- im.pass(context.Background(), true) }()
@@ -185,7 +191,7 @@ func TestWakingADueSourceReadsAsRunningAndAskingAgainQueuesNothing(t *testing.T)
 	}
 	t.Cleanup(func() { conn.Close() })
 	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: hangingDownload{asked: make(chan struct{})}}, Settings{
-		Enabled: func() bool { return true }, AllowMetered: func() bool { return true },
+		Enabled: func() bool { return true }, AllowMetered: func() bool { return true }, Keep: func() bool { return false },
 	}, nil)
 	ctx := context.Background()
 	im.Wake(ctx)
@@ -195,5 +201,96 @@ func TestWakingADueSourceReadsAsRunningAndAskingAgainQueuesNothing(t *testing.T)
 	im.RunNow()
 	if im.forced.Load() {
 		t.Error("asking to update during an import queued a second one")
+	}
+}
+
+// fakeDump holds a few entries in memory, named by the dump.
+type fakeDump struct{ names map[int64][]string }
+
+func (d fakeDump) Names(_ context.Context, fn func(int64, string, bool)) error {
+	for e, names := range d.names {
+		for i, n := range names {
+			fn(e, n, i == 0)
+		}
+	}
+	return nil
+}
+
+func (fakeDump) AniList(context.Context, func(int64, int64)) error { return nil }
+func (fakeDump) Find(string) int64                                 { return 0 }
+
+func (d fakeDump) Entries(_ context.Context, ids []int64) (map[int64]metadata.Entry, error) {
+	out := map[int64]metadata.Entry{}
+	for _, id := range ids {
+		if _, ok := d.names[id]; ok {
+			out[id] = metadata.Entry{Kind: metadata.Manga}
+		}
+	}
+	return out, nil
+}
+
+func (d fakeDump) Candidates(_ context.Context, ids []int64) (map[int64]metadata.Candidate, error) {
+	out := map[int64]metadata.Candidate{}
+	for _, id := range ids {
+		out[id] = metadata.Candidate{Provider: "test", ProviderID: strconv.FormatInt(id, 10), PrimaryTitle: d.names[id][0]}
+	}
+	return out, nil
+}
+
+func (fakeDump) Close() error { return nil }
+
+func TestAKeptDatabaseMatchesATitleByAnyOfItsNames(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := conn.Exec(`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES
+		(1, 'a', 'manga', 'Jeoldaehoegwi', CURRENT_TIMESTAMP),
+		(2, 'b', 'manga', 'Nothing Like It', CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	d := fakeDump{names: map[int64][]string{10: {"Absolute Regression", "Jeoldaehoegwi"}, 11: {"Regression"}}}
+	dir := t.TempDir()
+	if err := buildIndex(context.Background(), d, dir); err != nil {
+		t.Fatal(err)
+	}
+	ix, err := db.OpenRaw(filepath.Join(dir, indexFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := &kept{dump: d, index: ix}
+	t.Cleanup(k.Close)
+	src := metadata.Source{Key: "test", Covers: []metadata.ContentType{metadata.Manga}}
+	for id, want := range map[int64]string{1: "10", 2: ""} {
+		if _, err := k.match(context.Background(), conn, src, id); err != nil {
+			t.Fatal(err)
+		}
+		if got := linkOf(t, conn, id); got != want {
+			t.Errorf("title %d matched %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestSwitchingKeepOffDeletesTheKeptDatabase(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	var keep atomic.Bool
+	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: hangingDownload{asked: make(chan struct{})}}, Settings{
+		Enabled: func() bool { return true }, AllowMetered: func() bool { return true }, Keep: keep.Load,
+	}, nil)
+	if err := os.MkdirAll(im.keptDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	im.settleKept(context.Background())
+	if _, err := os.Stat(im.keptDir()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("kept database still there with keep off: %v", err)
+	}
+	keep.Store(true)
+	if due := im.due(im.Status(context.Background())); due.After(time.Now()) {
+		t.Errorf("asked to keep a database it never downloaded: due %v, want now", due)
 	}
 }

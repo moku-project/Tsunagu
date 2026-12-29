@@ -204,6 +204,9 @@ type Tracker {
   iconUrl: String
 
   supportsLibraryImport: Boolean!
+
+  "The kinds of title it keeps lists of; a title of another kind can't be tracked on it."
+  contentTypes: [ContentType!]!
 }
 
 type TrackStatus {
@@ -224,6 +227,7 @@ type TrackSearchResult {
   totalChapters: Int
   publishingStatus: String
 
+  "ANIME, MANGA or NOVEL."
   mediaType: String
 }
 

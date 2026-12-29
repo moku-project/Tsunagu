@@ -27,10 +27,10 @@ func TestPruneBrowsedKeepsAnythingUsed(t *testing.T) {
 			(4, 'stale', 'manga', 'Only browsed', NULL, ` + old + `),
 			(5, 'local:manga/x', 'manga', 'Local', NULL, ` + old + `),
 			(6, 'kept-files', 'manga', 'Downloads cleared, files kept', NULL, ` + old + `),
-			(7, 'auto-matched', 'manga', 'Matched by the MangaBaka import', NULL, ` + old + `),
+			(7, 'auto-matched', 'manga', 'Matched automatically by AniList', NULL, ` + old + `),
 			(8, 'locked', 'manga', 'MangaBaka match picked by hand', NULL, ` + old + `);
 		INSERT INTO metadata_links (media_id, provider, provider_id, provider_url, confidence, locked) VALUES
-			(7, 'mangabaka', '1', 'u', 0.95, 0),
+			(7, 'anilist', '1', 'u', 0.95, 0),
 			(8, 'mangabaka', '2', 'u', 1, 1);
 		INSERT INTO media_sources (id, media_id, kind, package_name, external_id) VALUES (3, 3, 'extension', 'p', 'read');
 		INSERT INTO chapters (id, media_id, source_id, external_id, source_order) VALUES (1, 3, 3, 'c1', 1);

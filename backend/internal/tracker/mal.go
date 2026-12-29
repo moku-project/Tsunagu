@@ -83,6 +83,8 @@ func (m *MAL) Name() string { return "MyAnimeList" }
 
 func (m *MAL) Configured() bool { return m.clientID != "" }
 
+func (m *MAL) ContentTypes() []string { return contenttype.All }
+
 func (m *MAL) addClientAuth(form url.Values) {
 	form.Set("client_id", m.clientID)
 	if m.clientSecret != "" {
@@ -372,8 +374,11 @@ func (m *MAL) Search(ctx context.Context, a Auth, q, contentType string) ([]Sear
 			n := d.Node
 			count := n.NumChapters
 			mt := "MANGA"
-			if kind == "anime" {
+			switch {
+			case kind == "anime":
 				count, mt = n.NumEpisodes, "ANIME"
+			case strings.Contains(n.MediaType, "novel"):
+				mt = "NOVEL"
 			}
 
 			if contentType == contenttype.Novel && !strings.Contains(n.MediaType, "novel") {

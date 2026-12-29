@@ -41,6 +41,8 @@ type Download interface {
 	Latest(ctx context.Context, client *http.Client) (File, error)
 	// Unpack reads the file as it downloads, keeps what it needs under dir, and opens it.
 	Unpack(ctx context.Context, r io.Reader, dir string) (Dump, error)
+	// Open opens what an earlier Unpack kept under dir.
+	Open(ctx context.Context, dir string) (Dump, error)
 }
 
 type File struct {
