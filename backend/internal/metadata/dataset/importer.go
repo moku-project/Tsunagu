@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -336,7 +337,22 @@ func (im *Importer) keeps() bool {
 	return err == nil && on
 }
 
-func (im *Importer) keptDir() string { return filepath.Join(im.dir, im.src.Key+".kept") }
+const keptSuffix = ".kept"
+
+func (im *Importer) keptDir() string { return filepath.Join(im.dir, im.src.Key+keptSuffix) }
+
+// RemoveRetired deletes the kept databases in dir of sources no longer offered.
+func RemoveRetired(dir string, offered map[string]*Importer) {
+	kept, _ := filepath.Glob(filepath.Join(dir, "*"+keptSuffix))
+	for _, p := range kept {
+		if _, ok := offered[strings.TrimSuffix(filepath.Base(p), keptSuffix)]; ok {
+			continue
+		}
+		if err := os.RemoveAll(p); err != nil {
+			log.Printf("metadata: removing %s, kept for a source no longer offered: %v", p, err)
+		}
+	}
+}
 
 func (im *Importer) holding() bool {
 	im.keptMu.RLock()

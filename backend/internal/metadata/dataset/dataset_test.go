@@ -313,3 +313,19 @@ func TestSwitchingKeepOffDeletesTheKeptDatabaseButAFailedReadDoesNot(t *testing.
 		t.Errorf("asked to keep a database it never downloaded: due %v, want now", due)
 	}
 }
+
+func TestKeptDatabasesOfRetiredSourcesAreRemoved(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"offered.kept", "retired.kept"} {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	RemoveRetired(dir, map[string]*Importer{"offered": nil})
+	if _, err := os.Stat(filepath.Join(dir, "offered.kept")); err != nil {
+		t.Fatalf("an offered source's kept database was removed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "retired.kept")); !os.IsNotExist(err) {
+		t.Fatal("a retired source's kept database was left behind")
+	}
+}

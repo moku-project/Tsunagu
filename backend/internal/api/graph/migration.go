@@ -23,7 +23,7 @@ func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, 
 	}
 
 	if r.Md != nil {
-		go r.Md.AutoEnrich(context.Background(), m.ID)
+		r.Md.Enrich(m.ID)
 	}
 	go r.Tk.SyncMediaProgress(context.Background(), m.ID)
 	return m, nil

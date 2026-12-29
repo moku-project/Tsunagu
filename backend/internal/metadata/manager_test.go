@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -160,12 +162,24 @@ func TestUnlinkingTakesBackTheCoverAMatchFilledIn(t *testing.T) {
 type stubProvider struct {
 	found   []Candidate
 	fetched int
+
+	mu       sync.Mutex
+	searched []string
 }
 
 func (p *stubProvider) Key() string { return other }
 
-func (p *stubProvider) Search(context.Context, string, ContentType) ([]Candidate, error) {
+func (p *stubProvider) Search(_ context.Context, query string, _ ContentType) ([]Candidate, error) {
+	p.mu.Lock()
+	p.searched = append(p.searched, query)
+	p.mu.Unlock()
 	return p.found, nil
+}
+
+func (p *stubProvider) heard(query string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Contains(p.searched, query)
 }
 
 func (p *stubProvider) Fetch(_ context.Context, id string) (*Candidate, error) {
@@ -323,5 +337,30 @@ func TestStoredTitlesAreMatchedLocallyInOneBatch(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, []int64{1, 2, 3}) {
 		t.Fatalf("matched %v, want the two batches as one: [1 2 3]", got)
+	}
+}
+
+func TestQueuedLookupsSkipTitlesOutsideTheLibrary(t *testing.T) {
+	m, ctx := newTestManager(t)
+	if _, err := m.db.Exec(`INSERT INTO media (id, external_id, content_type, title) VALUES (2, 'b', 'manga', 'Tap Tower')`); err != nil {
+		t.Fatal(err)
+	}
+	stub := m.stub(AniList)
+	m.Enrich(2)
+	m.Enrich(1)
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { m.RunLookups(run); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !stub.heard("Tower Climber") {
+		if time.Now().After(deadline) {
+			t.Fatal("the library title was never looked up")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if stub.heard("Tap Tower") {
+		t.Fatal("a title outside the library was looked up")
 	}
 }

@@ -42,7 +42,7 @@ func (r *mediaResolver) Seasons(ctx context.Context, obj *model.Media) ([]*model
 	}
 	var seasons []*sandboxv1.EntryDetails
 	for _, d := range resp.Seasons {
-		if r.Cf == nil || r.Cf.BrowseAllowed(d.Title, d.GetGenres()) {
+		if r.Cf.BrowseAllowed(d.Title, d.GetGenres()) {
 			seasons = append(seasons, d)
 		}
 	}

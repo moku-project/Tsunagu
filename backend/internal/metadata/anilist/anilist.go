@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/metadata"
+	"tsunagu/backend/internal/ratelimit"
 	"tsunagu/backend/internal/titlematch"
 )
 
@@ -41,7 +41,7 @@ func Source() metadata.Source {
 
 func (a *api) query(ctx context.Context, doc string, vars map[string]any, out any) error {
 	for attempt := 0; ; attempt++ {
-		if err := anilistrl.Wait(ctx); err != nil {
+		if err := ratelimit.AniList.Wait(ctx); err != nil {
 			return err
 		}
 		body, _ := json.Marshal(map[string]any{"query": doc, "variables": vars})
@@ -60,11 +60,11 @@ func (a *api) query(ctx context.Context, doc string, vars map[string]any, out an
 
 		if resp.StatusCode == http.StatusTooManyRequests {
 			n, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
-			anilistrl.Backoff(n)
+			ratelimit.AniList.Backoff(n)
 			if attempt == 0 {
 				continue
 			}
-			return fmt.Errorf("%w: %w: %s: %s", metadata.ErrRateLimited, anilistrl.ErrRateLimited, resp.Status, raw[:min(len(raw), 200)])
+			return fmt.Errorf("anilist: %w: %s: %s", metadata.ErrRateLimited, resp.Status, raw[:min(len(raw), 200)])
 		}
 		if resp.StatusCode != http.StatusOK {
 			return fmt.Errorf("anilist: %s: %s", resp.Status, raw[:min(len(raw), 200)])
@@ -84,11 +84,11 @@ func (a *api) query(ctx context.Context, doc string, vars map[string]any, out an
 			// AniList sometimes rate-limits with a 200 and a GraphQL error instead of a 429.
 			if strings.Contains(strings.ToLower(msg), "too many requests") {
 				n, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
-				anilistrl.Backoff(n)
+				ratelimit.AniList.Backoff(n)
 				if attempt == 0 {
 					continue
 				}
-				return fmt.Errorf("%w: %w: %s", metadata.ErrRateLimited, anilistrl.ErrRateLimited, msg)
+				return fmt.Errorf("anilist: %w: %s", metadata.ErrRateLimited, msg)
 			}
 			return fmt.Errorf("anilist: %s", msg)
 		}

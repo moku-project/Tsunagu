@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/metadata"
+	"tsunagu/backend/internal/ratelimit"
 	"tsunagu/backend/internal/titlematch"
 )
 
@@ -22,11 +22,11 @@ const apiURL = "https://api.mangabaka.org/v2/series"
 // api looks series up on MangaBaka, which allows 30 requests a minute: enough for single titles, not bulk.
 type api struct {
 	http  *http.Client
-	limit *anilistrl.Limiter
+	limit *ratelimit.Limiter
 }
 
 func newAPI() *api {
-	return &api{http: &http.Client{Timeout: 15 * time.Second}, limit: anilistrl.NewLimiter(2 * time.Second)}
+	return &api{http: &http.Client{Timeout: 15 * time.Second}, limit: ratelimit.New(2 * time.Second)}
 }
 
 // pageURL is a series' page.

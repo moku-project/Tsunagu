@@ -12,10 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 	"unicode"
 
-	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/image"
@@ -23,7 +21,7 @@ import (
 )
 
 type Enricher interface {
-	AutoEnrich(ctx context.Context, mediaID int64) error
+	Enrich(mediaID int64)
 }
 
 type Scanner struct {
@@ -443,7 +441,7 @@ func (s *Scanner) upsertMedia(ctx context.Context, externalID, ct, title, cover 
 			return created, fmt.Errorf("local source of media %d: %w", created.ID, err)
 		}
 		if s.enricher != nil {
-			s.maybeEnrich(created.ID)
+			s.enricher.Enrich(created.ID)
 		}
 		return created, nil
 	}
@@ -454,14 +452,6 @@ func (s *Scanner) upsertMedia(ctx context.Context, externalID, ct, title, cover 
 		Title:          title,
 		CoverLocalPath: coverArg,
 		ID:             existing.ID,
-	})
-}
-
-func (s *Scanner) maybeEnrich(mediaID int64) {
-	anilistrl.Go(30*time.Second, func(ctx context.Context) {
-		if err := s.enricher.AutoEnrich(ctx, mediaID); err != nil {
-			log.Printf("localsource: metadata auto-enrich for media %d: %v", mediaID, err)
-		}
 	})
 }
 

@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"time"
 
-	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/image"
 	"tsunagu/backend/internal/sandbox"
@@ -115,7 +114,7 @@ func (s *Syncer) SetInLibrary(ctx context.Context, c *sandbox.Client, mediaID in
 	if inLibrary {
 		added, err := s.q.AddMediaToLibrary(ctx, mediaID)
 		if err == nil {
-			anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, mediaID) })
+			s.enrich(mediaID)
 		}
 		return added, err
 	}
@@ -231,8 +230,7 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 }
 
 func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
-	// Backgrounded: metadata lookups can take the full timeout, and this runs inside mutation resolvers.
-	anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, id) })
+	s.enrich(id)
 	s.rerank(ctx, id)
 }
 
@@ -265,17 +263,9 @@ func (s *Syncer) rerank(ctx context.Context, ids ...int64) {
 	}
 }
 
-const enrichTimeout = 30 * time.Second
-
-func (s *Syncer) maybeEnrich(ctx context.Context, mediaID int64) {
-	if s.enricher == nil {
-		return
-	}
-	if m, err := s.q.GetMedia(ctx, mediaID); err != nil || !m.AddedAt.Valid {
-		return
-	}
-	if err := s.enricher.AutoEnrich(ctx, mediaID); err != nil {
-		log.Printf("sync: metadata auto-enrich for media %d: %v", mediaID, err)
+func (s *Syncer) enrich(id int64) {
+	if s.enricher != nil {
+		s.enricher.Enrich(id)
 	}
 }
 

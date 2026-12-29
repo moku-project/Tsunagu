@@ -38,7 +38,7 @@ type Syncer struct {
 }
 
 type Enricher interface {
-	AutoEnrich(ctx context.Context, mediaID int64) error
+	Enrich(mediaID int64)
 }
 
 type Recomputer interface {

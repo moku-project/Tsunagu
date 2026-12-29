@@ -259,6 +259,7 @@ func Start(opts Options) (*Server, error) {
 		imports[src.Key] = im
 		metadataMgr.UseLocal(src.Key, im)
 	}
+	dataset.RemoveRetired(datasetDir, imports)
 	store.OnChange("metadata_import_metered", func(ctx context.Context) {
 		for _, im := range imports {
 			im.Wake(ctx)
@@ -268,6 +269,7 @@ func Start(opts Options) (*Server, error) {
 	syncer.SetRecomputer(cfMgr)
 	syncer.Titles().OnStored(metadataMgr.Stored)
 	s.goBG(func() { metadataMgr.RunLocalMatching(life) })
+	s.goBG(func() { metadataMgr.RunLookups(life) })
 
 	sandboxAddr := cfg.SandboxAddr
 	if opts.ExternalSandbox {

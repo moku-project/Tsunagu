@@ -140,19 +140,11 @@ func (s Status) Valid() bool {
 
 // LegacyStatus reads the AniList words trackerLibrary took before canonical statuses.
 func LegacyStatus(key string) (Status, bool) {
-	switch strings.ToUpper(strings.TrimSpace(key)) {
-	case "CURRENT":
-		return StatusReading, true
-	case "PLANNING":
-		return StatusPlanToRead, true
-	case "COMPLETED":
-		return StatusCompleted, true
-	case "PAUSED":
-		return StatusOnHold, true
-	case "DROPPED":
-		return StatusDropped, true
-	case "REPEATING":
-		return StatusRereading, true
+	key = strings.ToUpper(strings.TrimSpace(key))
+	for st, word := range aniListStatuses {
+		if word == key {
+			return st, true
+		}
 	}
 	return 0, false
 }

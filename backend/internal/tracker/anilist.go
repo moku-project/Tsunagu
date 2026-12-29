@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/contenttype"
+	"tsunagu/backend/internal/ratelimit"
 )
 
 var (
@@ -58,7 +58,7 @@ func (a *AniList) AuthURL() string {
 
 func (a *AniList) query(ctx context.Context, token, doc string, vars map[string]any, out any) error {
 	for attempt := 0; ; attempt++ {
-		if err := anilistrl.Wait(ctx); err != nil {
+		if err := ratelimit.AniList.Wait(ctx); err != nil {
 			return err
 		}
 		body, _ := json.Marshal(map[string]any{"query": doc, "variables": vars})
@@ -78,7 +78,7 @@ func (a *AniList) query(ctx context.Context, token, doc string, vars map[string]
 		raw, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusTooManyRequests {
-			anilistrl.Backoff(retryAfterSeconds(resp))
+			ratelimit.AniList.Backoff(retryAfterSeconds(resp))
 			if attempt == 0 {
 				continue
 			}
@@ -593,42 +593,27 @@ func (a *AniList) ScoreOptions(auth Auth) []string {
 	}
 }
 
+var aniListStatuses = map[Status]string{
+	StatusReading:    "CURRENT",
+	StatusPlanToRead: "PLANNING",
+	StatusCompleted:  "COMPLETED",
+	StatusDropped:    "DROPPED",
+	StatusOnHold:     "PAUSED",
+	StatusRereading:  "REPEATING",
+}
+
 func statusFromAniList(s string) Status {
-	switch s {
-	case "CURRENT":
-		return StatusReading
-	case "PLANNING":
-		return StatusPlanToRead
-	case "COMPLETED":
-		return StatusCompleted
-	case "DROPPED":
-		return StatusDropped
-	case "PAUSED":
-		return StatusOnHold
-	case "REPEATING":
-		return StatusRereading
-	default:
-		return StatusPlanToRead
+	if st, ok := LegacyStatus(s); ok {
+		return st
 	}
+	return StatusPlanToRead
 }
 
 func statusToAniList(s Status) string {
-	switch s {
-	case StatusReading:
-		return "CURRENT"
-	case StatusPlanToRead:
-		return "PLANNING"
-	case StatusCompleted:
-		return "COMPLETED"
-	case StatusDropped:
-		return "DROPPED"
-	case StatusOnHold:
-		return "PAUSED"
-	case StatusRereading:
-		return "REPEATING"
-	default:
-		return "PLANNING"
+	if v, ok := aniListStatuses[s]; ok {
+		return v
 	}
+	return "PLANNING"
 }
 
 func extractToken(s string) string {
