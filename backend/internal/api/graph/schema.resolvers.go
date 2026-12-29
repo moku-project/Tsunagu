@@ -1715,6 +1715,39 @@ func (r *queryResolver) LibraryGenres(ctx context.Context, minCount *int32) ([]*
 	return out, nil
 }
 
+func (r *queryResolver) TitlesByGenre(ctx context.Context, genres []string, matchAll *bool, statuses []string, contentType *model.ContentType, limit *int32, offset *int32) (*model.MediaPage, error) {
+	if len(genres) == 0 && len(statuses) == 0 {
+		return &model.MediaPage{Items: []*model.Media{}}, nil
+	}
+	q := syncpkg.LibraryQuery{
+		GenreNames:        genres,
+		AnyGenre:          matchAll != nil && !*matchAll,
+		Statuses:          statuses,
+		SortBy:            "library_first",
+		Ascending:         true,
+		Limit:             100,
+		ContentFilterRank: int(r.Cf.Level()),
+	}
+	if contentType != nil {
+		q.ContentType = contentTypeToString(contentType)
+	}
+	if limit != nil {
+		q.Limit = int(*limit)
+	}
+	if offset != nil {
+		q.Offset = int(*offset)
+	}
+	rows, total, err := r.Sy.QueryLibrary(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*model.Media, 0, len(rows))
+	for _, m := range rows {
+		items = append(items, toMedia(m, r.MediaDir))
+	}
+	return &model.MediaPage{Items: items, Total: int32(total), HasMore: q.Offset+len(items) < total}, nil
+}
+
 func (r *queryResolver) Extensions(ctx context.Context, repositoryID *string, query *string, contentType *model.ContentType, lang *string, installed *bool, limit *int32, offset *int32) (*model.ExtensionPage, error) {
 	var q syncpkg.ExtensionQuery
 	if repositoryID != nil && *repositoryID != "" {

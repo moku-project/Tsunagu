@@ -543,6 +543,7 @@ type ComplexityRoot struct {
 		StorageInfo              func(childComplexity int) int
 		SyncNearby               func(childComplexity int) int
 		SyncStatus               func(childComplexity int) int
+		TitlesByGenre            func(childComplexity int, genres []string, matchAll *bool, statuses []string, contentType *model.ContentType, limit *int32, offset *int32) int
 		TrackSearch              func(childComplexity int, trackerKey string, query string, contentType *model.ContentType) int
 		TrackerLibrary           func(childComplexity int, trackerKey string, contentType model.ContentType, statuses []string) int
 		Trackers                 func(childComplexity int) int
@@ -1053,6 +1054,7 @@ type QueryResolver interface {
 	ContentFilterRules(ctx context.Context) ([]*model.ContentFilterRule, error)
 	LibraryTags(ctx context.Context, minCount *int32) ([]*model.TagFacet, error)
 	LibraryGenres(ctx context.Context, minCount *int32) ([]*model.TagFacet, error)
+	TitlesByGenre(ctx context.Context, genres []string, matchAll *bool, statuses []string, contentType *model.ContentType, limit *int32, offset *int32) (*model.MediaPage, error)
 	Extensions(ctx context.Context, repositoryID *string, query *string, contentType *model.ContentType, lang *string, installed *bool, limit *int32, offset *int32) (*model.ExtensionPage, error)
 	Library(ctx context.Context, filter *model.LibraryFilter, sort *model.LibrarySortInput, limit *int32, offset *int32) (*model.MediaPage, error)
 	Media(ctx context.Context, id string) (*model.Media, error)
@@ -4105,6 +4107,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.SyncStatus(childComplexity), true
+	case "Query.titlesByGenre":
+		if e.ComplexityRoot.Query.TitlesByGenre == nil {
+			break
+		}
+
+		args, err := ec.field_Query_titlesByGenre_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.TitlesByGenre(childComplexity, args["genres"].([]string), args["matchAll"].(*bool), args["statuses"].([]string), args["contentType"].(*model.ContentType), args["limit"].(*int32), args["offset"].(*int32)), true
 	case "Query.trackSearch":
 		if e.ComplexityRoot.Query.TrackSearch == nil {
 			break
@@ -9397,6 +9410,60 @@ func (ec *executionContext) field_Query_sourcePreferences_args(ctx context.Conte
 		return nil, err
 	}
 	args["extensionId"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_titlesByGenre_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "genres",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalNString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["genres"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "matchAll",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["matchAll"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "statuses",
+		func(ctx context.Context, v any) ([]string, error) {
+			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["statuses"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "contentType",
+		func(ctx context.Context, v any) (*model.ContentType, error) {
+			return ec.unmarshalOContentType2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐContentType(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["contentType"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "offset",
+		func(ctx context.Context, v any) (*int32, error) {
+			return ec.unmarshalOInt2ᚖint32(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["offset"] = arg5
 	return args, nil
 }
 
@@ -20265,6 +20332,50 @@ func (ec *executionContext) fieldContext_Query_libraryGenres(ctx context.Context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_libraryGenres_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_titlesByGenre(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_titlesByGenre(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().TitlesByGenre(ctx, fc.Args["genres"].([]string), fc.Args["matchAll"].(*bool), fc.Args["statuses"].([]string), fc.Args["contentType"].(*model.ContentType), fc.Args["limit"].(*int32), fc.Args["offset"].(*int32))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MediaPage) graphql.Marshaler {
+			return ec.marshalNMediaPage2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_titlesByGenre(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MediaPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_titlesByGenre_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -33403,6 +33514,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_libraryGenres(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "titlesByGenre":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_titlesByGenre(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}

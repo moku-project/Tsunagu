@@ -1160,6 +1160,12 @@ type LibraryQuery struct {
 	Limit          int
 	Offset         int
 
+	// GenreNames match ignoring case; all of them unless AnyGenre.
+	GenreNames []string
+	AnyGenre   bool
+	// Statuses match ignoring case and spacing, so ON_HIATUS finds "On Hiatus".
+	Statuses []string
+
 	ContentFilterRank int
 }
 
@@ -1209,6 +1215,27 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		}
 		args = append(args, len(q.GenreIDs))
 	}
+	if len(q.GenreNames) > 0 {
+		const hasGenre = "EXISTS (SELECT 1 FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = m.id AND g.name COLLATE NOCASE IN (%s))"
+		if q.AnyGenre {
+			where = append(where, fmt.Sprintf(hasGenre, strings.TrimSuffix(strings.Repeat("?,", len(q.GenreNames)), ",")))
+			for _, n := range q.GenreNames {
+				args = append(args, strings.TrimSpace(n))
+			}
+		} else {
+			for _, n := range q.GenreNames {
+				where = append(where, fmt.Sprintf(hasGenre, "?"))
+				args = append(args, strings.TrimSpace(n))
+			}
+		}
+	}
+	if len(q.Statuses) > 0 {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.Statuses)), ",")
+		where = append(where, "UPPER(REPLACE(TRIM(m.status), ' ', '_')) IN ("+ph+")")
+		for _, s := range q.Statuses {
+			args = append(args, strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", "_")))
+		}
+	}
 	if q.ContentFilterRank > 0 {
 		where = append(where, "(m.content_block_rank IS NULL OR m.content_block_rank > ?)")
 		args = append(args, q.ContentFilterRank)
@@ -1240,6 +1267,8 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	switch q.SortBy {
 	case "title":
 		orderSQL = "ORDER BY m.title COLLATE NOCASE " + dir
+	case "library_first":
+		orderSQL = "ORDER BY m.added_at IS NULL, m.title COLLATE NOCASE " + dir
 	case "last_read_at":
 		orderJoin = "LEFT JOIN (SELECT media_id, MAX(updated_at) v FROM reading_progress GROUP BY media_id) rp ON rp.media_id = m.id"
 		orderSQL = "ORDER BY rp.v " + dir

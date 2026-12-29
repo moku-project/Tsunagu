@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"tsunagu/backend/internal/db"
@@ -44,6 +45,60 @@ func TestLibraryPagesReturnEveryTitleOnce(t *testing.T) {
 	for id, n := range seen {
 		if n != 1 {
 			t.Errorf("title %d returned %d times", id, n)
+		}
+	}
+}
+
+func TestTitlesByGenreNameStatusAndFilter(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO media (id, external_id, content_type, title, status, added_at, content_block_rank) VALUES
+			(1, '/1', 'manga', 'Browsed Both', 'On Hiatus', NULL, NULL),
+			(2, '/2', 'manga', 'Library Action', 'Ongoing', '2026-01-01 00:00:00', NULL),
+			(3, '/3', 'anime', 'Browsed Drama', 'Ongoing', NULL, NULL),
+			(4, '/4', 'manga', 'Hidden Action', 'Ongoing', NULL, 1)`,
+		`INSERT INTO genres (id, name) VALUES (1, 'Action'), (2, 'drama')`,
+		`INSERT INTO media_genres (media_id, genre_id) VALUES (1, 1), (1, 2), (2, 1), (3, 2), (4, 1)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(conn, sqlcgen.New(conn), t.TempDir(), t.TempDir())
+	ids := func(q LibraryQuery) []int64 {
+		t.Helper()
+		q.SortBy, q.Ascending, q.ContentFilterRank = "library_first", true, 1
+		rows, total, err := s.QueryLibrary(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []int64{}
+		for _, m := range rows {
+			out = append(out, m.ID)
+		}
+		if total != len(out) {
+			t.Fatalf("total %d for %v", total, out)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name string
+		q    LibraryQuery
+		want []int64
+	}{
+		{"one genre, library first, filtered out hidden", LibraryQuery{GenreNames: []string{"action"}}, []int64{2, 1}},
+		{"every genre", LibraryQuery{GenreNames: []string{"Action", "Drama"}}, []int64{1}},
+		{"any genre", LibraryQuery{GenreNames: []string{"Action", "Drama"}, AnyGenre: true}, []int64{2, 1, 3}},
+		{"content type", LibraryQuery{GenreNames: []string{"Drama"}, ContentType: "anime"}, []int64{3}},
+		{"status spelled as Moku does", LibraryQuery{GenreNames: []string{"Action"}, Statuses: []string{"ON_HIATUS"}}, []int64{1}},
+	} {
+		if got := ids(c.q); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
 }

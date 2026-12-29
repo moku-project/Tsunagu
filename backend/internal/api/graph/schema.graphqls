@@ -488,6 +488,19 @@ type Query {
   contentFilterRules: [ContentFilterRule!]!
   libraryTags(minCount: Int = 1): [TagFacet!]!
   libraryGenres(minCount: Int = 1): [TagFacet!]!
+  """
+  Stored titles with the given genres, in the library or seen while browsing, library first. Genre names
+  match ignoring case; matchAll asks for every genre, else any. Statuses match ignoring case and spacing,
+  so ON_HIATUS finds "On Hiatus". Titles the content filter hides are left out.
+  """
+  titlesByGenre(
+    genres: [String!]!
+    matchAll: Boolean = true
+    statuses: [String!]
+    contentType: ContentType
+    limit: Int = 100
+    offset: Int = 0
+  ): MediaPage!
   extensions(
     repositoryId: ID
     query: String
