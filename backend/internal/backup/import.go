@@ -239,7 +239,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 	}
 
 	for _, bt := range bm.Tracking {
-		trackerType, ok := trackerSyncIDToKey[bt.SyncId]
+		trackerType, ok := trackerKeyForSyncID(bt.SyncId)
 		if !ok {
 			continue
 		}

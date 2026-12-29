@@ -5,11 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html"
 	"log"
+	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
+	"tsunagu/backend/internal/config"
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
@@ -22,15 +26,17 @@ type Manager struct {
 	acctKeys map[int64]string
 }
 
-type MALConfig struct {
-	ClientID     string
-	ClientSecret string
-	CallbackURL  string
+// The trackers on offer; retiring one is deleting its file and its line here.
+func offered(c *config.Config) []Service {
+	return []Service{
+		NewAniList(c.AniListClientID),
+		NewMAL(MALConfig{ClientID: c.MALClientID, ClientSecret: c.MALClientSecret, PublicURL: c.PublicURL}),
+	}
 }
 
-func NewManager(q *sqlcgen.Queries, anilistClientID string, mal MALConfig) *Manager {
+func NewManager(q *sqlcgen.Queries, c *config.Config) *Manager {
 	m := &Manager{q: q, services: map[string]Service{}}
-	for _, s := range []Service{NewAniList(anilistClientID), NewMAL(mal)} {
+	for _, s := range offered(c) {
 		m.services[s.Key()] = s
 		m.order = append(m.order, s.Key())
 	}
@@ -92,7 +98,34 @@ func (m *Manager) Login(ctx context.Context, key, pasted string) (Info, error) {
 	return m.finishLogin(ctx, key, auth)
 }
 
-func (m *Manager) OAuthCallback(ctx context.Context, key string, q url.Values) (Info, error) {
+// Name is the display name of an offered tracker, or the key itself for one that isn't.
+func (m *Manager) Name(key string) string {
+	if svc, ok := m.services[key]; ok {
+		return svc.Name()
+	}
+	return key
+}
+
+// CallbackPattern is where the server mounts ServeCallback.
+const CallbackPattern = "/api/tracker/{key}/callback"
+
+func callbackURL(publicURL, key string) string {
+	return strings.TrimRight(publicURL, "/") + strings.Replace(CallbackPattern, "{key}", key, 1)
+}
+
+func (m *Manager) ServeCallback(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	info, err := m.oauthCallback(r.Context(), key, r.URL.Query())
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte("<h2>" + html.EscapeString(m.Name(key)) + " connection failed</h2><p>" + html.EscapeString(err.Error()) + "</p>"))
+		return
+	}
+	_, _ = w.Write([]byte("<h2>Connected to " + html.EscapeString(info.Name) + " as " + html.EscapeString(info.Username) + "</h2><p>You can close this tab.</p>"))
+}
+
+func (m *Manager) oauthCallback(ctx context.Context, key string, q url.Values) (Info, error) {
 	svc, ok := m.services[key]
 	if !ok {
 		return Info{}, fmt.Errorf("unknown tracker %q", key)
@@ -234,6 +267,7 @@ func (m *Manager) LinksByMedia(ctx context.Context, mediaID int64) ([]sqlcgen.Tr
 	return m.q.ListTrackerLinksByMedia(ctx, mediaID)
 }
 
+// KeyForAccountID is "" for an account whose tracker is no longer offered.
 func (m *Manager) KeyForAccountID(ctx context.Context, accountID int64) string {
 	m.acctMu.RLock()
 	if m.acctKeys != nil {
@@ -252,7 +286,9 @@ func (m *Manager) KeyForAccountID(ctx context.Context, accountID int64) string {
 	}
 	fresh := make(map[int64]string, len(accounts))
 	for _, a := range accounts {
-		fresh[a.ID] = a.TrackerType
+		if _, ok := m.services[a.TrackerType]; ok {
+			fresh[a.ID] = a.TrackerType
+		}
 	}
 	m.acctMu.Lock()
 	m.acctKeys = fresh
@@ -274,7 +310,7 @@ func (m *Manager) SyncMediaProgress(ctx context.Context, mediaID int64) {
 	maxRead, _ := m.maxRead(ctx, mediaID)
 
 	for _, link := range links {
-		if !link.SyncProgress {
+		if !link.SyncProgress || m.KeyForAccountID(ctx, link.TrackerAccountID) == "" {
 			continue
 		}
 		acct, svc, auth, err := m.loadByAccountID(ctx, link.TrackerAccountID)

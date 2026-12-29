@@ -1,0 +1,373 @@
+package dataset
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"hash/fnv"
+	"regexp"
+	"sort"
+	"strconv"
+
+	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/metadata"
+	"tsunagu/backend/internal/titlematch"
+	"tsunagu/backend/internal/titles"
+)
+
+const (
+	// writeBatch keeps each write short, so the app's own writes aren't held up for long.
+	writeBatch = 200
+	// A name match is this sure, or sureName when it's a main name or the creators agree.
+	nameScore = 0.85
+	sureName  = 0.95
+)
+
+// title is one of ours to match.
+type title struct {
+	id      int64
+	kind    metadata.ContentType
+	anilist int64
+	// stored is the match it has, current the entry that match points to now.
+	stored     string
+	current    int64
+	confidence float64
+	locked     bool
+	keys       map[int64]bool
+	creators   creators
+}
+
+type candidate struct {
+	strength int
+	hits     int
+	// agree means the title and the entry name the same creator.
+	agree bool
+}
+
+type choice struct {
+	entry      int64
+	confidence float64
+}
+
+// Result is what an import changed.
+type Result struct {
+	Matched int
+	Removed int
+}
+
+// Match matches the titles a source covers against its dump, and stores what it finds.
+func Match(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Dump) (Result, error) {
+	ours, err := loadTitles(ctx, sqlcgen.New(conn), src)
+	if err != nil {
+		return Result{}, err
+	}
+	for _, t := range ours {
+		if t.stored != "" {
+			t.current = d.Find(t.stored)
+		}
+	}
+	byAniList, err := readAniList(ctx, d, ours)
+	if err != nil {
+		return Result{}, err
+	}
+	cands, err := readNames(ctx, d, ours)
+	if err != nil {
+		return Result{}, err
+	}
+	need := map[int64]bool{}
+	for _, t := range ours {
+		if t.current != 0 {
+			need[t.current] = true
+		}
+	}
+	for _, e := range byAniList {
+		need[e] = true
+	}
+	for _, cs := range cands {
+		for id := range cs {
+			need[id] = true
+		}
+	}
+	entries, err := d.Entries(ctx, keys(need))
+	if err != nil {
+		return Result{}, err
+	}
+	known := make(map[int64]entry, len(entries))
+	for id, e := range entries {
+		known[id] = entry{kind: e.Kind, creators: creatorsOf(e.Creators...)}
+	}
+
+	chosen := map[int64]choice{}
+	var removed []int64
+	for _, t := range ours {
+		c, ok := decide(t, byAniList, cands[t.id], known)
+		switch {
+		case ok:
+			chosen[t.id] = c
+		case t.stored != "" && !t.locked:
+			removed = append(removed, t.id)
+		}
+	}
+	ids := map[int64]bool{}
+	for _, c := range chosen {
+		ids[c.entry] = true
+	}
+	matches, err := d.Candidates(ctx, keys(ids))
+	if err != nil {
+		return Result{}, err
+	}
+	return write(ctx, conn, src.Key, ours, chosen, removed, matches)
+}
+
+type entry struct {
+	kind     metadata.ContentType
+	creators creators
+}
+
+func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source) (map[int64]*title, error) {
+	kinds, _ := json.Marshal(src.Covers)
+	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Provider: src.Key, Kinds: string(kinds)})
+	if err != nil {
+		return nil, fmt.Errorf("list titles to match: %w", err)
+	}
+	ours := make(map[int64]*title, len(rows))
+	for _, r := range rows {
+		t := &title{id: r.ID, kind: metadata.ContentType(r.ContentType), stored: r.ProviderID, confidence: r.Confidence,
+			locked: r.Locked != 0, keys: map[int64]bool{}, creators: creatorsOf(r.Creators)}
+		t.anilist, _ = strconv.ParseInt(r.AnilistID, 10, 64)
+		for _, k := range nameKeys(r.Title) {
+			t.keys[k.key] = true
+		}
+		ours[r.ID] = t
+	}
+	names, err := q.ListNamesToMatch(ctx, string(kinds))
+	if err != nil {
+		return nil, fmt.Errorf("list names to match: %w", err)
+	}
+	for _, n := range names {
+		if t := ours[n.MediaID]; t != nil {
+			for _, k := range nameKeys(n.Name) {
+				t.keys[k.key] = true
+			}
+		}
+	}
+	return ours, nil
+}
+
+// readAniList maps our titles' AniList entries to the dump's.
+func readAniList(ctx context.Context, d metadata.Dump, ours map[int64]*title) (map[int64]int64, error) {
+	want := map[int64]bool{}
+	for _, t := range ours {
+		if t.anilist != 0 {
+			want[t.anilist] = true
+		}
+	}
+	out := map[int64]int64{}
+	if len(want) == 0 {
+		return out, nil
+	}
+	err := d.AniList(ctx, func(e, al int64) {
+		if prev, ok := out[al]; want[al] && (!ok || e < prev) {
+			out[al] = e
+		}
+	})
+	return out, err
+}
+
+// readNames finds, for each of our titles, every entry going by one of its names.
+func readNames(ctx context.Context, d metadata.Dump, ours map[int64]*title) (map[int64]map[int64]*candidate, error) {
+	byKey := map[int64][]*title{}
+	for _, t := range ours {
+		for k := range t.keys {
+			byKey[k] = append(byKey[k], t)
+		}
+	}
+	type hit struct{ title, entry, key int64 }
+	seen := map[hit]bool{}
+	out := map[int64]map[int64]*candidate{}
+	err := d.Names(ctx, func(e int64, name string, main bool) {
+		for _, k := range nameKeys(name) {
+			s := 1
+			switch {
+			case k.stripped:
+				s = 0
+			case main:
+				s = 2
+			}
+			for _, t := range byKey[k.key] {
+				cs := out[t.id]
+				if cs == nil {
+					cs = map[int64]*candidate{}
+					out[t.id] = cs
+				}
+				c := cs[e]
+				if c == nil {
+					c = &candidate{}
+					cs[e] = c
+				}
+				c.strength = max(c.strength, s)
+				if h := (hit{t.id, e, k.key}); !seen[h] {
+					seen[h] = true
+					c.hits++
+				}
+			}
+		}
+	})
+	return out, err
+}
+
+// decide picks an entry: the locked match, then the AniList entry's, then a clear name match, then the current one.
+func decide(t *title, byAniList map[int64]int64, cands map[int64]*candidate, known map[int64]entry) (choice, bool) {
+	_, exists := known[t.current]
+	if t.locked {
+		return choice{entry: t.current, confidence: t.confidence}, exists
+	}
+	if e, ok := byAniList[t.anilist]; ok && t.anilist != 0 {
+		if _, found := known[e]; found {
+			return choice{entry: e, confidence: 1}, true
+		}
+	}
+	type ranked struct {
+		id int64
+		candidate
+	}
+	var fit []ranked
+	for id, c := range cands {
+		if e, ok := known[id]; ok && e.kind == t.kind {
+			c := *c
+			c.agree = t.creators.agree(e.creators)
+			fit = append(fit, ranked{id, c})
+		}
+	}
+	sort.Slice(fit, func(i, j int) bool {
+		if fit[i].candidate != fit[j].candidate {
+			return better(fit[i].candidate, fit[j].candidate)
+		}
+		return fit[i].id < fit[j].id
+	})
+	// A name match counts only when it beats every other entry outright.
+	if len(fit) > 0 && (fit[0].strength >= 1 || fit[0].agree) && (len(fit) == 1 || better(fit[0].candidate, fit[1].candidate)) {
+		conf := nameScore
+		if fit[0].strength == 2 || fit[0].agree {
+			conf = sureName
+		}
+		return choice{entry: fit[0].id, confidence: conf}, true
+	}
+	if exists {
+		return choice{entry: t.current, confidence: t.confidence}, true
+	}
+	return choice{}, false
+}
+
+func better(a, b candidate) bool {
+	if a.agree != b.agree {
+		return a.agree
+	}
+	if a.strength != b.strength {
+		return a.strength > b.strength
+	}
+	return a.hits > b.hits
+}
+
+// op is one title's decision: a match to store, or one to drop.
+type op struct {
+	media int64
+	c     choice
+	drop  bool
+}
+
+// write stores the decisions in batches, leaving any title whose match changed since it was read as it is now.
+func write(ctx context.Context, conn *sql.DB, provider string, ours map[int64]*title, chosen map[int64]choice, removed []int64,
+	matches map[int64]metadata.Candidate) (Result, error) {
+	ops := make([]op, 0, len(chosen)+len(removed))
+	for id, c := range chosen {
+		ops = append(ops, op{media: id, c: c})
+	}
+	for _, id := range removed {
+		ops = append(ops, op{media: id, drop: true})
+	}
+	var res Result
+	for start := 0; start < len(ops); start += writeBatch {
+		if err := writeOps(ctx, conn, provider, ours, ops[start:min(start+writeBatch, len(ops))], matches, &res); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+// writeOps stores one batch in one transaction, and counts it once it's committed.
+func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64]*title, ops []op,
+	matches map[int64]metadata.Candidate, res *Result) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := sqlcgen.New(tx)
+	var batch Result
+	for _, o := range ops {
+		t := ours[o.media]
+		now, err := q.GetMetadataStanding(ctx, sqlcgen.GetMetadataStandingParams{MediaID: o.media, Provider: provider})
+		if err != nil {
+			return err
+		}
+		if !t.unchanged(now) {
+			continue
+		}
+		if o.drop {
+			err = titles.RemoveMetadata(ctx, q, o.media, provider)
+			batch.Removed++
+		} else if c, ok := matches[o.c.entry]; ok {
+			err = metadata.WriteCandidate(ctx, q, o.media, c, o.c.confidence, t.locked)
+			batch.Matched++
+		}
+		if err != nil {
+			return fmt.Errorf("store the %s match of title %d: %w", provider, o.media, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	res.Matched += batch.Matched
+	res.Removed += batch.Removed
+	return nil
+}
+
+// unchanged reports whether a title's match is still what the import read.
+func (t *title) unchanged(now sqlcgen.GetMetadataStandingRow) bool {
+	return now.Present && !now.Dismissed && now.ProviderID == t.stored && (now.Locked != 0) == t.locked
+}
+
+func keys(set map[int64]bool) []int64 {
+	out := make([]int64, 0, len(set))
+	for id := range set {
+		out = append(out, id)
+	}
+	return out
+}
+
+var bracketed = regexp.MustCompile(`\s*[(\[][^()\[\]]*[)\]]\s*$`)
+
+type nameKey struct {
+	key      int64
+	stripped bool
+}
+
+// nameKeys is how a name is compared: its normalized form, and without a trailing "(Author)" or "[Year]".
+func nameKeys(name string) []nameKey {
+	var keys []nameKey
+	for i, n := range []string{name, bracketed.ReplaceAllString(name, "")} {
+		norm := titlematch.Normalize(n)
+		if norm == "" {
+			continue
+		}
+		h := fnv.New64a()
+		h.Write([]byte(norm))
+		k := int64(h.Sum64())
+		if len(keys) == 0 || keys[0].key != k {
+			keys = append(keys, nameKey{k, i == 1})
+		}
+	}
+	return keys
+}

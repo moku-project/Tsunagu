@@ -7,15 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
 )
-
-// Must match the folder names in Moku's src/lib/core/localImport.ts.
-var kindDirName = map[string]string{
-	"manga": "manga",
-	"anime": "anime",
-	"novel": "novels",
-}
 
 // Downloads don't cascade off the media row, so they're cleared first.
 func (s *Scanner) DeleteLocalSeries(ctx context.Context, mediaID int64) error {
@@ -23,7 +17,7 @@ func (s *Scanner) DeleteLocalSeries(ctx context.Context, mediaID int64) error {
 	if err != nil {
 		return fmt.Errorf("get media %d: %w", mediaID, err)
 	}
-	if media.ExtensionID.Valid || media.ExtensionName != "Local" {
+	if media.ExtensionID.Valid || media.ExtensionName != ExtensionName {
 		return fmt.Errorf("media %d is not a local-source series", mediaID)
 	}
 
@@ -45,7 +39,7 @@ func (s *Scanner) DeleteLocalSeries(ctx context.Context, mediaID int64) error {
 		return fmt.Errorf("delete media %d: %w", mediaID, err)
 	}
 
-	dirName, ok := kindDirName[media.ContentType]
+	dirName, ok := contenttype.Dirs[media.ContentType]
 	if !ok {
 		return nil
 	}
@@ -61,7 +55,7 @@ func (s *Scanner) RenameLocalSeries(ctx context.Context, mediaID int64, newTitle
 	if err != nil {
 		return fmt.Errorf("get media %d: %w", mediaID, err)
 	}
-	if media.ExtensionID.Valid || media.ExtensionName != "Local" {
+	if media.ExtensionID.Valid || media.ExtensionName != ExtensionName {
 		return fmt.Errorf("media %d is not a local-source series", mediaID)
 	}
 	oldTitle := media.Title
@@ -69,7 +63,7 @@ func (s *Scanner) RenameLocalSeries(ctx context.Context, mediaID int64, newTitle
 		return nil
 	}
 
-	dirName, ok := kindDirName[media.ContentType]
+	dirName, ok := contenttype.Dirs[media.ContentType]
 	if !ok {
 		return fmt.Errorf("unknown content type %q", media.ContentType)
 	}

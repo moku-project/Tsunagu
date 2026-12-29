@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"tsunagu/backend/internal/anilistrl"
+	"tsunagu/backend/internal/contenttype"
 )
 
 var (
@@ -38,7 +39,9 @@ func NewAniList(clientID string) *AniList {
 	return &AniList{clientID: clientID, http: &http.Client{Timeout: 20 * time.Second}}
 }
 
-func (a *AniList) Key() string      { return "anilist" }
+const AniListKey = "anilist"
+
+func (a *AniList) Key() string      { return AniListKey }
 func (a *AniList) Name() string     { return "AniList" }
 func (a *AniList) Configured() bool { return a.clientID != "" }
 func (a *AniList) IconURL() string {
@@ -218,11 +221,11 @@ func (a *AniList) Search(ctx context.Context, auth Auth, q, contentType string) 
 
 	var pages []struct{ alias, args string }
 	switch contentType {
-	case "anime":
+	case contenttype.Anime:
 		pages = []struct{ alias, args string }{{"anime", "type: ANIME"}}
-	case "novel":
+	case contenttype.Novel:
 		pages = []struct{ alias, args string }{{"novel", "type: MANGA, format: NOVEL"}}
-	case "manga":
+	case contenttype.Manga:
 		pages = []struct{ alias, args string }{{"manga", "type: MANGA, format_not: NOVEL"}}
 	default:
 		pages = []struct{ alias, args string }{
@@ -329,7 +332,7 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 	}
 
 	alType := "MANGA"
-	if strings.EqualFold(contentType, "anime") {
+	if strings.EqualFold(contentType, contenttype.Anime) {
 		alType = "ANIME"
 	}
 
@@ -368,10 +371,10 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 				if item.Media.ID == 0 || seen[item.Media.ID] {
 					continue
 				}
-				if strings.EqualFold(contentType, "novel") && !strings.EqualFold(item.Media.Format, "NOVEL") {
+				if strings.EqualFold(contentType, contenttype.Novel) && !strings.EqualFold(item.Media.Format, "NOVEL") {
 					continue
 				}
-				if strings.EqualFold(contentType, "manga") && strings.EqualFold(item.Media.Format, "NOVEL") {
+				if strings.EqualFold(contentType, contenttype.Manga) && strings.EqualFold(item.Media.Format, "NOVEL") {
 					continue
 				}
 				seen[item.Media.ID] = true

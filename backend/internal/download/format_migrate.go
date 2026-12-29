@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/localsource"
 )
@@ -39,7 +40,7 @@ func (m *Manager) MigrateMangaFormat(ctx context.Context, target string) (Migrat
 		byChapter[r.ChapterID] = append(byChapter[r.ChapterID], r)
 	}
 
-	downloads := filepath.Join(m.DownloadsDir(), contentTypeDir("manga"))
+	downloads := filepath.Join(m.DownloadsDir(), contenttype.Dirs[contenttype.Manga])
 	var res MigrateFormatResult
 	for chapterID, pages := range byChapter {
 		if ctx.Err() != nil {

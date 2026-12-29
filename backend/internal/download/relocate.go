@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/fsmove"
 	"tsunagu/backend/internal/localsource"
@@ -48,7 +49,13 @@ type RelocateOptions struct {
 	Commit   func(newPath string) error
 }
 
-var downloadSubdirs = []string{"manga", "anime", "novels"}
+var downloadSubdirs = func() []string {
+	out := make([]string, len(contenttype.All))
+	for i, ct := range contenttype.All {
+		out[i] = contenttype.Dirs[ct]
+	}
+	return out
+}()
 
 // DownloadFolders are the folders under the downloads folder that hold downloaded chapters.
 func (m *Manager) DownloadFolders() []string {

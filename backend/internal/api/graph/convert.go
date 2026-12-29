@@ -22,7 +22,6 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/localsource"
-	"tsunagu/backend/internal/mangabaka"
 	"tsunagu/backend/internal/metadata"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/titles"
@@ -251,6 +250,17 @@ func toTrackerLibraryEntry(e tracker.LibraryEntry) *model.TrackerLibraryEntry {
 	return m
 }
 
+// Links to a tracker that is no longer offered are left out.
+func (r *Resolver) toTrackLinks(ctx context.Context, links []sqlcgen.TrackerLink) []*model.TrackLink {
+	out := make([]*model.TrackLink, 0, len(links))
+	for _, l := range links {
+		if key := r.Tk.KeyForAccountID(ctx, l.TrackerAccountID); key != "" {
+			out = append(out, toTrackLink(l, key))
+		}
+	}
+	return out
+}
+
 func toTrackLink(l sqlcgen.TrackerLink, trackerKey string) *model.TrackLink {
 	return &model.TrackLink{
 		ID:              strconv.FormatInt(l.ID, 10),
@@ -332,30 +342,17 @@ func epochToTimePtr(v sql.NullInt64) *time.Time {
 }
 
 func contentType(s string) model.ContentType {
-	switch s {
-	case "novel":
-		return model.ContentTypeNovel
-	case "manga":
-		return model.ContentTypeManga
-	case "anime":
-		return model.ContentTypeAnime
+	if c := model.ContentType(strings.ToUpper(s)); c.IsValid() {
+		return c
 	}
 	return model.ContentTypeManga
 }
 
 func contentTypeToString(c *model.ContentType) string {
-	if c == nil {
+	if c == nil || !c.IsValid() {
 		return ""
 	}
-	switch *c {
-	case model.ContentTypeNovel:
-		return "novel"
-	case model.ContentTypeManga:
-		return "manga"
-	case model.ContentTypeAnime:
-		return "anime"
-	}
-	return ""
+	return strings.ToLower(string(*c))
 }
 
 func toRepository(r sqlcgen.Repository) *model.Repository {
@@ -991,21 +988,39 @@ func toMediaSource(row sqlcgen.ListSourcesOfTitlesRow) *model.MediaSource {
 	}
 }
 
-func mangaBakaStatus(st mangabaka.Status) *model.MangaBakaStatus {
-	out := &model.MangaBakaStatus{Enabled: st.Enabled, Running: st.Running, Matched: int32(st.Matched), NextRunAt: st.NextRunAt, Skipped: st.Skipped}
-	if st.Error != "" {
-		out.Error = &st.Error
-	}
-	if !st.ImportedAt.IsZero() {
-		out.LastImportedAt = &st.ImportedAt
-	}
-	return out
-}
-
 // providerOr is the provider asked for, or AniList when none was.
 func providerOr(p *string) string {
 	if p == nil || *p == "" {
-		return metadata.DefaultProvider
+		return metadata.AniList
 	}
 	return *p
+}
+
+func (r *Resolver) toMetadataSource(ctx context.Context, src metadata.Source) *model.MetadataSource {
+	out := &model.MetadataSource{
+		Key:        src.Key,
+		Label:      src.Label,
+		Site:       src.Site,
+		Searchable: src.Lookup != nil,
+		Optional:   src.Optional,
+		Enabled:    r.Md.Enabled(ctx, src),
+	}
+	if src.Credit != "" {
+		out.Credit, out.CreditURL = &src.Credit, &src.CreditURL
+	}
+	for _, ct := range src.Covers {
+		out.Covers = append(out.Covers, contentType(string(ct)))
+	}
+	if im := r.Imports[src.Key]; im != nil {
+		st := im.Status(ctx)
+		d := &model.MetadataDownload{Running: st.Running, EveryDays: int32(st.Every / (24 * time.Hour)), Matched: int32(st.Matched), NextRunAt: st.NextRunAt, Skipped: st.Skipped}
+		if st.Error != "" {
+			d.Error = &st.Error
+		}
+		if !st.ImportedAt.IsZero() {
+			d.LastImportedAt = &st.ImportedAt
+		}
+		out.Download = d
+	}
+	return out
 }

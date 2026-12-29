@@ -17,20 +17,22 @@ const (
 
 const keyProviderOrder = "metadata.provider_order"
 
-// DefaultProviderOrder is the providers whose values win over the source's, first to last.
-var DefaultProviderOrder = []string{"anilist", "mangabaka"}
-
-// ProviderOrder is the user's provider order, or the default.
+// ProviderOrder is the server's metadata sources, in the order their details win over the source's.
 func ProviderOrder(ctx context.Context, q *sqlcgen.Queries) []string {
-	v, err := q.GetSetting(ctx, keyProviderOrder)
-	if err != nil {
-		return DefaultProviderOrder
-	}
 	var order []string
-	if json.Unmarshal([]byte(v), &order) != nil {
-		return DefaultProviderOrder
+	if v, err := q.GetSetting(ctx, keyProviderOrder); err == nil {
+		_ = json.Unmarshal([]byte(v), &order)
 	}
 	return order
+}
+
+// SetProviderOrder records the server's metadata sources; a change resolves every title again.
+func SetProviderOrder(ctx context.Context, q *sqlcgen.Queries, order []string) error {
+	v, err := json.Marshal(order)
+	if err != nil {
+		return err
+	}
+	return q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: keyProviderOrder, Value: string(v)})
 }
 
 // SetSourceGenres replaces what a source lists as its entry's genres.

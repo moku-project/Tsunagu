@@ -31,6 +31,10 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { conn.Close() })
 	f := &fixture{t: t, ctx: context.Background(), db: conn, q: sqlcgen.New(conn), store: titles.New(conn), exts: map[string]sqlcgen.Extension{}}
+	// The order the server records for its metadata sources at startup.
+	if err := titles.SetProviderOrder(f.ctx, f.q, []string{"anilist", "mangabaka"}); err != nil {
+		t.Fatal(err)
+	}
 	f.exec(`INSERT INTO repositories (id, index_url) VALUES (1, 'https://r/index.min.json')`)
 	for i, pkg := range []string{"src.a", "src.b", "src.c"} {
 		f.exec(`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)

@@ -94,6 +94,15 @@ func (q *Queries) ClearMetadataTags(ctx context.Context, arg ClearMetadataTagsPa
 	return err
 }
 
+const deleteMetadataDismissals = `-- name: DeleteMetadataDismissals :exec
+DELETE FROM metadata_dismissed WHERE provider = ?
+`
+
+func (q *Queries) DeleteMetadataDismissals(ctx context.Context, provider string) error {
+	_, err := q.db.ExecContext(ctx, deleteMetadataDismissals, provider)
+	return err
+}
+
 const deleteMetadataLink = `-- name: DeleteMetadataLink :exec
 DELETE FROM metadata_links WHERE media_id = ? AND provider = ?
 `
@@ -105,6 +114,15 @@ type DeleteMetadataLinkParams struct {
 
 func (q *Queries) DeleteMetadataLink(ctx context.Context, arg DeleteMetadataLinkParams) error {
 	_, err := q.db.ExecContext(ctx, deleteMetadataLink, arg.MediaID, arg.Provider)
+	return err
+}
+
+const deleteMetadataMisses = `-- name: DeleteMetadataMisses :exec
+DELETE FROM metadata_misses WHERE provider = ?
+`
+
+func (q *Queries) DeleteMetadataMisses(ctx context.Context, provider string) error {
+	_, err := q.db.ExecContext(ctx, deleteMetadataMisses, provider)
 	return err
 }
 
@@ -226,39 +244,6 @@ func (q *Queries) GetMetadataStanding(ctx context.Context, arg GetMetadataStandi
 	return i, err
 }
 
-const listComicAndNovelNames = `-- name: ListComicAndNovelNames :many
-SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
-WHERE m.content_type IN ('manga', 'novel')
-`
-
-type ListComicAndNovelNamesRow struct {
-	MediaID int64  `json:"media_id"`
-	Name    string `json:"name"`
-}
-
-func (q *Queries) ListComicAndNovelNames(ctx context.Context) ([]ListComicAndNovelNamesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listComicAndNovelNames)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListComicAndNovelNamesRow{}
-	for rows.Next() {
-		var i ListComicAndNovelNamesRow
-		if err := rows.Scan(&i.MediaID, &i.Name); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDismissedMetadata = `-- name: ListDismissedMetadata :many
 SELECT provider FROM metadata_dismissed WHERE media_id = ?
 `
@@ -286,20 +271,77 @@ func (q *Queries) ListDismissedMetadata(ctx context.Context, mediaID int64) ([]s
 	return items, nil
 }
 
-const listMediaForMangaBaka = `-- name: ListMediaForMangaBaka :many
+const listMediaToBackfill = `-- name: ListMediaToBackfill :many
+SELECT m.id, CAST(m.added_at IS NOT NULL AS INTEGER) AS in_library
+FROM media m
+WHERE m.content_type IN (SELECT value FROM json_each(?1))
+  AND ((m.added_at IS NOT NULL AND m.extension_id IS NOT NULL)
+       OR m.content_type IN (SELECT value FROM json_each(?2)))
+  AND NOT EXISTS (SELECT 1 FROM metadata_links l WHERE l.media_id = m.id AND l.provider = ?3)
+  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?3)
+  AND NOT EXISTS (SELECT 1 FROM metadata_misses x WHERE x.media_id = m.id AND x.provider = ?3
+                  AND x.missed_at >= datetime('now', '-7 days'))
+ORDER BY m.added_at IS NULL, COALESCE(m.last_viewed_at, m.updated_at) DESC, m.id
+LIMIT ?4
+`
+
+type ListMediaToBackfillParams struct {
+	Covers   interface{} `json:"covers"`
+	Browsed  interface{} `json:"browsed"`
+	Provider string      `json:"provider"`
+	Lim      int64       `json:"lim"`
+}
+
+type ListMediaToBackfillRow struct {
+	ID        int64 `json:"id"`
+	InLibrary int64 `json:"in_library"`
+}
+
+// Titles a source should look up in the background: the library first, then browsed titles of the kinds asked for, newest first.
+func (q *Queries) ListMediaToBackfill(ctx context.Context, arg ListMediaToBackfillParams) ([]ListMediaToBackfillRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaToBackfill,
+		arg.Covers,
+		arg.Browsed,
+		arg.Provider,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMediaToBackfillRow{}
+	for rows.Next() {
+		var i ListMediaToBackfillRow
+		if err := rows.Scan(&i.ID, &i.InLibrary); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMediaToMatch = `-- name: ListMediaToMatch :many
 SELECT m.id, m.title, m.content_type,
     CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'anilist'), '') AS TEXT) AS anilist_id,
-    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'mangabaka'), '') AS TEXT) AS mangabaka_id,
-    CAST(COALESCE((SELECT l.locked FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'mangabaka'), 0) AS INTEGER) AS mangabaka_locked,
-    -- Who its sources and AniList say made it, to catch a name shared by an unrelated series.
+    CAST(COALESCE(l.provider_id, '') AS TEXT) AS provider_id,
+    CAST(COALESCE(l.locked, 0) AS INTEGER) AS locked,
+    CAST(COALESCE(l.confidence, 0) AS REAL) AS confidence,
+    -- Who its sources and AniList say made it, to catch a name shared by an unrelated work.
     CAST(COALESCE((SELECT group_concat(x, char(10)) FROM (
         SELECT s.author AS x FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = 'anilist'
     )), '') AS TEXT) AS creators
 FROM media m
-WHERE m.content_type IN ('manga', 'novel')
-  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = 'mangabaka')
+LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?1
+WHERE m.content_type IN (SELECT value FROM json_each(?2))
+  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?1)
   AND (m.added_at IS NOT NULL
        OR m.external_id LIKE 'local:%'
        OR COALESCE(m.last_viewed_at, m.updated_at) >= datetime('now', '-30 days')
@@ -307,33 +349,40 @@ WHERE m.content_type IN ('manga', 'novel')
 ORDER BY m.id
 `
 
-type ListMediaForMangaBakaRow struct {
-	ID              int64  `json:"id"`
-	Title           string `json:"title"`
-	ContentType     string `json:"content_type"`
-	AnilistID       string `json:"anilist_id"`
-	MangabakaID     string `json:"mangabaka_id"`
-	MangabakaLocked int64  `json:"mangabaka_locked"`
-	Creators        string `json:"creators"`
+type ListMediaToMatchParams struct {
+	Provider string      `json:"provider"`
+	Kinds    interface{} `json:"kinds"`
 }
 
-// Comics and novels worth matching: the library, local titles, anything read, and anything browsed recently.
-func (q *Queries) ListMediaForMangaBaka(ctx context.Context) ([]ListMediaForMangaBakaRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaForMangaBaka)
+type ListMediaToMatchRow struct {
+	ID          int64   `json:"id"`
+	Title       string  `json:"title"`
+	ContentType string  `json:"content_type"`
+	AnilistID   string  `json:"anilist_id"`
+	ProviderID  string  `json:"provider_id"`
+	Locked      int64   `json:"locked"`
+	Confidence  float64 `json:"confidence"`
+	Creators    string  `json:"creators"`
+}
+
+// Titles worth matching against a source's download: the library, local titles, anything read, and anything browsed recently.
+func (q *Queries) ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Provider, arg.Kinds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListMediaForMangaBakaRow{}
+	items := []ListMediaToMatchRow{}
 	for rows.Next() {
-		var i ListMediaForMangaBakaRow
+		var i ListMediaToMatchRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
 			&i.ContentType,
 			&i.AnilistID,
-			&i.MangabakaID,
-			&i.MangabakaLocked,
+			&i.ProviderID,
+			&i.Locked,
+			&i.Confidence,
 			&i.Creators,
 		); err != nil {
 			return nil, err
@@ -349,30 +398,26 @@ func (q *Queries) ListMediaForMangaBaka(ctx context.Context) ([]ListMediaForMang
 	return items, nil
 }
 
-const listMediaIDsWithoutMetadataLink = `-- name: ListMediaIDsWithoutMetadataLink :many
-
-SELECT m.id
-FROM media m
-WHERE m.added_at IS NOT NULL
-  AND m.extension_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM metadata_links ml WHERE ml.media_id = m.id AND ml.provider = 'anilist')
-  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = 'anilist')
-  AND (m.metadata_search_failed_at IS NULL OR m.metadata_search_failed_at < datetime('now', '-7 days'))
+const listMediaWithProvider = `-- name: ListMediaWithProvider :many
+SELECT l.media_id FROM metadata_links l WHERE l.provider = ?1
+UNION SELECT r.media_id FROM metadata_records r WHERE r.provider = ?1
+UNION SELECT g.media_id FROM metadata_tags g WHERE g.provider = ?1
+UNION SELECT t.media_id FROM media_titles t WHERE t.origin = 'metadata' AND t.provider = ?1
 `
 
-func (q *Queries) ListMediaIDsWithoutMetadataLink(ctx context.Context) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaIDsWithoutMetadataLink)
+func (q *Queries) ListMediaWithProvider(ctx context.Context, provider string) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaWithProvider, provider)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	items := []int64{}
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var media_id int64
+		if err := rows.Scan(&media_id); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, media_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -469,6 +514,39 @@ func (q *Queries) ListMetadataLinksByMediaIDs(ctx context.Context, mediaIds []in
 	return items, nil
 }
 
+const listMetadataProviders = `-- name: ListMetadataProviders :many
+SELECT l.provider FROM metadata_links l
+UNION SELECT r.provider FROM metadata_records r
+UNION SELECT g.provider FROM metadata_tags g
+UNION SELECT d.provider FROM metadata_dismissed d
+UNION SELECT x.provider FROM metadata_misses x
+UNION SELECT t.provider FROM media_titles t WHERE t.origin = 'metadata'
+`
+
+// Every provider anything is stored under, to find those no longer on the server's list.
+func (q *Queries) ListMetadataProviders(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listMetadataProviders)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var provider string
+		if err := rows.Scan(&provider); err != nil {
+			return nil, err
+		}
+		items = append(items, provider)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMetadataRecords = `-- name: ListMetadataRecords :many
 SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at FROM metadata_records WHERE media_id = ?
 `
@@ -540,12 +618,97 @@ func (q *Queries) ListMetadataTags(ctx context.Context, mediaID int64) ([]Metada
 	return items, nil
 }
 
-const setMediaMetadataSearchFailed = `-- name: SetMediaMetadataSearchFailed :exec
-UPDATE media SET metadata_search_failed_at = CURRENT_TIMESTAMP WHERE id = ?
+const listNamesToMatch = `-- name: ListNamesToMatch :many
+SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
+WHERE m.content_type IN (SELECT value FROM json_each(?))
 `
 
-func (q *Queries) SetMediaMetadataSearchFailed(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, setMediaMetadataSearchFailed, id)
+type ListNamesToMatchRow struct {
+	MediaID int64  `json:"media_id"`
+	Name    string `json:"name"`
+}
+
+func (q *Queries) ListNamesToMatch(ctx context.Context, jsonEach interface{}) ([]ListNamesToMatchRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNamesToMatch, jsonEach)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListNamesToMatchRow{}
+	for rows.Next() {
+		var i ListNamesToMatchRow
+		if err := rows.Scan(&i.MediaID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnlinkedAutomaticMatches = `-- name: ListUnlinkedAutomaticMatches :many
+SELECT l.provider FROM metadata_links l
+JOIN metadata_dismissed d ON d.media_id = l.media_id AND d.provider = l.provider
+WHERE l.media_id = ? AND l.locked = 0
+`
+
+// Providers a title has an automatic match with and was also unlinked from, as happens when two titles merge.
+func (q *Queries) ListUnlinkedAutomaticMatches(ctx context.Context, mediaID int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUnlinkedAutomaticMatches, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var provider string
+		if err := rows.Scan(&provider); err != nil {
+			return nil, err
+		}
+		items = append(items, provider)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const missedMetadataLately = `-- name: MissedMetadataLately :one
+SELECT EXISTS (SELECT 1 FROM metadata_misses WHERE media_id = ? AND provider = ? AND missed_at >= datetime('now', '-7 days'))
+`
+
+type MissedMetadataLatelyParams struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) MissedMetadataLately(ctx context.Context, arg MissedMetadataLatelyParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, missedMetadataLately, arg.MediaID, arg.Provider)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const recordMetadataMiss = `-- name: RecordMetadataMiss :exec
+INSERT INTO metadata_misses (media_id, provider, missed_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT (media_id, provider) DO UPDATE SET missed_at = excluded.missed_at
+`
+
+type RecordMetadataMissParams struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+}
+
+func (q *Queries) RecordMetadataMiss(ctx context.Context, arg RecordMetadataMissParams) error {
+	_, err := q.db.ExecContext(ctx, recordMetadataMiss, arg.MediaID, arg.Provider)
 	return err
 }
 

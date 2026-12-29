@@ -16,7 +16,9 @@ import (
 	"unicode"
 
 	"tsunagu/backend/internal/anilistrl"
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/image"
 	"tsunagu/backend/internal/titles"
 )
 
@@ -57,6 +59,9 @@ func (s *Scanner) inTx(ctx context.Context, fn func(*sqlcgen.Queries) error) err
 	return tx.Commit()
 }
 
+// ExtensionName marks a local-source title in media.extension_name.
+const ExtensionName = "Local"
+
 // chapterWriter writes one local title's chapter rows.
 type chapterWriter struct {
 	q          *sqlcgen.Queries
@@ -71,8 +76,10 @@ func (s *Scanner) LocalDir() string {
 	if s.localDir != "" {
 		return s.localDir
 	}
-	return filepath.Join(s.mediaDir, "local")
+	return s.DefaultDir()
 }
+
+func (s *Scanner) DefaultDir() string { return filepath.Join(s.mediaDir, "local") }
 
 func (s *Scanner) SetLocalDir(dir string) {
 	s.dirMu.Lock()
@@ -87,11 +94,15 @@ type Result struct {
 	RowsPruned    int `json:"rowsPruned"`
 }
 
-var dirKind = map[string]string{
-	"manga":  "manga",
-	"anime":  "anime",
-	"novels": "novel",
-	"novel":  "novel",
+// A singular "novel" folder is accepted alongside "novels".
+func kindOfDir(name string) (string, bool) {
+	name = strings.ToLower(name)
+	for _, ct := range contenttype.All {
+		if name == ct || name == contenttype.Dirs[ct] {
+			return ct, true
+		}
+	}
+	return "", false
 }
 
 func ParseLocalExternalID(externalID string) (contentType string, ok bool) {
@@ -100,14 +111,9 @@ func ParseLocalExternalID(externalID string) (contentType string, ok bool) {
 		return "", false
 	}
 	seg, _, _ := strings.Cut(rest, "/")
-	ct, ok := dirKind[strings.ToLower(seg)]
-	return ct, ok
+	return kindOfDir(seg)
 }
 
-var imageExts = map[string]bool{
-	".webp": true, ".jpg": true, ".jpeg": true, ".png": true,
-	".gif": true, ".avif": true, ".bmp": true,
-}
 var textExts = map[string]bool{
 	".txt": true, ".html": true, ".htm": true, ".xhtml": true, ".md": true,
 }
@@ -133,7 +139,7 @@ func (s *Scanner) Scan(ctx context.Context) (Result, error) {
 			if !kd.IsDir() {
 				continue
 			}
-			ct, ok := dirKind[strings.ToLower(kd.Name())]
+			ct, ok := kindOfDir(kd.Name())
 			if !ok {
 				log.Printf("local source: skipping %q — top-level folder must be named manga, anime, or novels", kd.Name())
 				continue
@@ -187,11 +193,11 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 				names = append(names, e.Name())
 				continue
 			}
-			if ct == "manga" && archiveExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			if ct == contenttype.Manga && archiveExts[strings.ToLower(filepath.Ext(e.Name()))] {
 				names = append(names, e.Name())
 				continue
 			}
-			if ct == "novel" && bookExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			if ct == contenttype.Novel && bookExts[strings.ToLower(filepath.Ext(e.Name()))] {
 				names = append(names, e.Name())
 				continue
 			}
@@ -221,12 +227,12 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 				w := chapterWriter{q: q, mediaID: media.ID, sourceID: src.ID, externalID: externalID}
 				var err error
 				switch {
-				case ct == "manga" && archiveExts[ext]:
+				case ct == contenttype.Manga && archiveExts[ext]:
 					name := strings.TrimSuffix(chapName, filepath.Ext(chapName))
 					created, linked, err = w.ingestArchiveChapter(ctx, name, chapPath, idx)
-				case ct == "novel" && ext == ".epub":
+				case ct == contenttype.Novel && ext == ".epub":
 					created, linked, err = w.ingestEpubBook(ctx, chapPath, idx)
-				case ct == "novel" && ext == ".docx":
+				case ct == contenttype.Novel && ext == ".docx":
 					created, linked, err = w.ingestDocxBook(ctx, chapPath, idx)
 				default:
 					created, linked, err = w.ingestChapter(ctx, ct, chapName, chapPath, idx)
@@ -372,14 +378,14 @@ func (w chapterWriter) ingestChapter(ctx context.Context, ct, chapName, chapDir 
 	}
 
 	switch ct {
-	case "manga":
+	case contenttype.Manga:
 
 		if err := w.q.DeleteMangaPages(ctx, ch.ID); err != nil {
 			return created, 0, err
 		}
 		page := 0
 		for _, f := range files {
-			if !imageExts[strings.ToLower(filepath.Ext(f))] {
+			if !image.IsImageName(f) {
 				continue
 			}
 			page++
@@ -392,7 +398,7 @@ func (w chapterWriter) ingestChapter(ctx context.Context, ct, chapName, chapDir 
 			}
 			linked++
 		}
-	case "novel":
+	case contenttype.Novel:
 		if f := firstMatch(files, textExts); f != "" {
 			if err := w.q.UpsertNovelChapterContent(ctx, sqlcgen.UpsertNovelChapterContentParams{
 				ChapterID: ch.ID,
@@ -402,7 +408,7 @@ func (w chapterWriter) ingestChapter(ctx context.Context, ct, chapName, chapDir 
 			}
 			linked++
 		}
-	case "anime":
+	case contenttype.Anime:
 		if f := firstMatch(files, videoExts); f != "" {
 			if err := w.q.UpsertAnimeEpisodeStream(ctx, sqlcgen.UpsertAnimeEpisodeStreamParams{
 				ChapterID: ch.ID,

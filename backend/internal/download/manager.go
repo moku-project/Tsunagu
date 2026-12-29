@@ -25,7 +25,9 @@ import (
 	"sync"
 	"time"
 
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/image"
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/outbound"
 	"tsunagu/backend/internal/sandbox"
@@ -267,23 +269,14 @@ func (m *Manager) runJob(ctx context.Context, jobID, chapterID int64) error {
 
 func (m *Manager) downloadFrom(ctx context.Context, jobID int64, client *sandbox.Client, dctx sqlcgen.GetChapterDownloadContextRow) error {
 	switch dctx.ContentType {
-	case "manga":
+	case contenttype.Manga:
 		return m.downloadManga(ctx, jobID, client, dctx)
-	case "novel":
+	case contenttype.Novel:
 		return m.downloadNovel(ctx, jobID, client, dctx)
-	case "anime":
+	case contenttype.Anime:
 		return m.downloadAnime(ctx, jobID, client, dctx)
 	default:
 		return fmt.Errorf("unsupported content type for download: %s", dctx.ContentType)
-	}
-}
-
-func contentTypeDir(contentType string) string {
-	switch contentType {
-	case "novel":
-		return "novels"
-	default:
-		return contentType
 	}
 }
 
@@ -333,7 +326,7 @@ func (m *Manager) buildChapterDir(dctx sqlcgen.GetChapterDownloadContextRow) str
 	}
 	return filepath.Join(
 		m.DownloadsDir(),
-		contentTypeDir(dctx.ContentType),
+		contenttype.Dirs[dctx.ContentType],
 		folderSegment(dctx.ExtensionPackageName, dctx.ExtensionPackageName),
 		folderSegment(dctx.LibraryTitle, dctx.SourceEntryID),
 		name,
@@ -381,7 +374,7 @@ func (m *Manager) downloadManga(ctx context.Context, jobID int64, client *sandbo
 			return fmt.Errorf("fetching page %d: %w", i+1, err)
 		}
 
-		ext := extFromContentType(img.GetContentType())
+		ext := image.ExtFromContentType(img.GetContentType())
 		fileName := fmt.Sprintf("%03d%s", i+1, ext)
 		if err := os.WriteFile(filepath.Join(stage, fileName), img.GetData(), 0o644); err != nil {
 			return fmt.Errorf("writing page %d: %w", i+1, err)
@@ -433,7 +426,7 @@ func (m *Manager) downloadMangaCBZ(ctx context.Context, jobID int64, client *san
 			return fmt.Errorf("fetching page %d: %w", i+1, err)
 		}
 
-		entryName := fmt.Sprintf("%03d%s", i+1, extFromContentType(img.GetContentType()))
+		entryName := fmt.Sprintf("%03d%s", i+1, image.ExtFromContentType(img.GetContentType()))
 		entries[i] = entryName
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: entryName, Method: zip.Store})
 		if err == nil {
@@ -574,7 +567,7 @@ func formatChapterNumber(n float64) string {
 
 func chapterFolderName(contentType string, title sql.NullString, number sql.NullFloat64, fallbackID string) string {
 	noun := "Chapter"
-	if contentType == "anime" {
+	if contentType == contenttype.Anime {
 		noun = "Episode"
 	}
 
@@ -597,19 +590,6 @@ func chapterFolderName(contentType string, title sql.NullString, number sql.Null
 		return sanitizeFilename(fmt.Sprintf("%s %s", noun, formatChapterNumber(number.Float64)))
 	default:
 		return safeSegment(fallbackID)
-	}
-}
-
-func extFromContentType(ct string) string {
-	switch {
-	case strings.Contains(ct, "png"):
-		return ".png"
-	case strings.Contains(ct, "webp"):
-		return ".webp"
-	case strings.Contains(ct, "gif"):
-		return ".gif"
-	default:
-		return ".jpg"
 	}
 }
 
@@ -1094,7 +1074,7 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 	}
 
 	switch contentType {
-	case "manga":
+	case contenttype.Manga:
 		pages, err := m.q.ListMangaPages(ctx, chapterID)
 		if err != nil {
 			return fmt.Errorf("listing manga pages: %w", err)
@@ -1132,7 +1112,7 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 			return fmt.Errorf("deleting manga page rows: %w", err)
 		}
 
-	case "novel":
+	case contenttype.Novel:
 		content, err := m.q.GetNovelChapterContent(ctx, chapterID)
 		if err != nil {
 			if err == sql.ErrNoRows {
@@ -1150,7 +1130,7 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 			return fmt.Errorf("deleting novel content row: %w", err)
 		}
 
-	case "anime":
+	case contenttype.Anime:
 		stream, err := m.q.GetAnimeEpisodeStream(ctx, chapterID)
 		if err != nil {
 			if err == sql.ErrNoRows {
@@ -1228,7 +1208,7 @@ func commitStage(stage, chapterDir string) error {
 // hasLocalContent reports whether the chapter has downloaded files on record.
 func (m *Manager) hasLocalContent(ctx context.Context, chapterID int64, contentType string) (bool, error) {
 	switch contentType {
-	case "manga":
+	case contenttype.Manga:
 		pages, err := m.q.ListMangaPages(ctx, chapterID)
 		if err != nil {
 			return false, err
@@ -1239,13 +1219,13 @@ func (m *Manager) hasLocalContent(ctx context.Context, chapterID int64, contentT
 			}
 		}
 		return false, nil
-	case "novel":
+	case contenttype.Novel:
 		c, err := m.q.GetNovelChapterContent(ctx, chapterID)
 		if err == sql.ErrNoRows {
 			return false, nil
 		}
 		return err == nil && c.LocalPath.Valid && c.LocalPath.String != "", err
-	case "anime":
+	case contenttype.Anime:
 		s, err := m.q.GetAnimeEpisodeStream(ctx, chapterID)
 		if err == sql.ErrNoRows {
 			return false, nil

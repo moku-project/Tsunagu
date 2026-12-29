@@ -2,12 +2,20 @@ package metadata
 
 import (
 	"context"
+	"errors"
 
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/titlematch"
 )
 
+// AniList is the source other sources tie their entries to.
+const AniList = "anilist"
+
+// ErrRateLimited means a source asked to slow down; background work stops until later.
+var ErrRateLimited = errors.New("rate limited")
+
+// Provider looks up single titles on a source.
 type Provider interface {
-	Key() string
 	Search(ctx context.Context, query string, ct ContentType) ([]Candidate, error)
 	Fetch(ctx context.Context, providerID string) (*Candidate, error)
 }
@@ -22,9 +30,9 @@ type Tag struct {
 type ContentType string
 
 const (
-	Manga ContentType = "manga"
-	Novel ContentType = "novel"
-	Anime ContentType = "anime"
+	Manga ContentType = contenttype.Manga
+	Novel ContentType = contenttype.Novel
+	Anime ContentType = contenttype.Anime
 )
 
 type Candidate struct {

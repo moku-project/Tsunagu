@@ -1,0 +1,46 @@
+"Somewhere titles' details, genres and tags come from, in the order their details win."
+type MetadataSource {
+  key: String!
+  label: String!
+  "Its home page."
+  site: String!
+  "The license its data is shared under, to credit it by; null when it asks for none."
+  credit: String
+  creditUrl: String
+  "The kinds of titles it covers."
+  covers: [ContentType!]!
+  "Titles can be searched for and matched to it by hand."
+  searchable: Boolean!
+  "It can be switched off."
+  optional: Boolean!
+  enabled: Boolean!
+  "The database it publishes, which titles are matched against in bulk; null when it has none."
+  download: MetadataDownload
+}
+
+type MetadataDownload {
+  "Downloading or matching right now."
+  running: Boolean!
+  "How often it's downloaded, in days."
+  everyDays: Int!
+  "When the last download finished."
+  lastImportedAt: Time
+  "When the next download is due, or the next try after a skip."
+  nextRunAt: Time!
+  "How many titles the last download matched."
+  matched: Int!
+  "Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours."
+  error: String
+  "The network or disk check stopped the last attempt, rather than a failure."
+  skipped: Boolean!
+}
+
+extend type Query {
+  metadataSources: [MetadataSource!]!
+}
+
+extend type Mutation {
+  setMetadataSourceEnabled(key: String!, enabled: Boolean!): MetadataSource!
+  "Starts a source's download now, even on a metered or slow connection."
+  runMetadataDownload(key: String!): MetadataSource!
+}

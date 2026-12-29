@@ -12,6 +12,8 @@ import (
 
 	"github.com/bodgit/sevenzip"
 	rardecode "github.com/nwaples/rardecode/v2"
+
+	"tsunagu/backend/internal/image"
 )
 
 type archiveKind int
@@ -251,7 +253,7 @@ func listArchiveImageNames(archivePath string) ([]string, error) {
 			if h.IsDir {
 				continue
 			}
-			if !imageExts[strings.ToLower(filepath.Ext(h.Name))] {
+			if !image.IsImageName(h.Name) {
 				continue
 			}
 			names = append(names, h.Name)
@@ -270,7 +272,7 @@ func listArchiveImageNames(archivePath string) ([]string, error) {
 			if f.FileInfo().IsDir() {
 				continue
 			}
-			if !imageExts[strings.ToLower(filepath.Ext(f.Name))] {
+			if !image.IsImageName(f.Name) {
 				continue
 			}
 			names = append(names, f.Name)
@@ -297,7 +299,7 @@ func listArchiveImageNames(archivePath string) ([]string, error) {
 			if h.Typeflag != tar.TypeReg {
 				continue
 			}
-			if !imageExts[strings.ToLower(filepath.Ext(h.Name))] {
+			if !image.IsImageName(h.Name) {
 				continue
 			}
 			names = append(names, h.Name)
@@ -316,7 +318,7 @@ func listArchiveImageNames(archivePath string) ([]string, error) {
 			if f.FileInfo().IsDir() {
 				continue
 			}
-			if !imageExts[strings.ToLower(filepath.Ext(f.Name))] {
+			if !image.IsImageName(f.Name) {
 				continue
 			}
 			names = append(names, f.Name)

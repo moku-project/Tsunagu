@@ -301,24 +301,6 @@ type LibraryUpdateStatus struct {
 	FinishedAt      *time.Time `json:"finishedAt,omitempty"`
 }
 
-// The download every 30 days that matches comics and novels against the MangaBaka database for genres and tags.
-type MangaBakaStatus struct {
-	// The download is on (mangabaka_import).
-	Enabled bool `json:"enabled"`
-	// Downloading or matching right now.
-	Running bool `json:"running"`
-	// When the last download finished.
-	LastImportedAt *time.Time `json:"lastImportedAt,omitempty"`
-	// When the next download is due, or the next try after a skip.
-	NextRunAt time.Time `json:"nextRunAt"`
-	// How many titles the last download matched.
-	Matched int32 `json:"matched"`
-	// Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours.
-	Error *string `json:"error,omitempty"`
-	// The network or disk check stopped the last attempt, rather than a failure.
-	Skipped bool `json:"skipped"`
-}
-
 type Media struct {
 	ID                 string      `json:"id"`
 	ExtensionID        *string     `json:"extensionId,omitempty"`
@@ -444,6 +426,23 @@ type MetadataCandidate struct {
 	StartYear   *int32   `json:"startYear,omitempty"`
 }
 
+type MetadataDownload struct {
+	// Downloading or matching right now.
+	Running bool `json:"running"`
+	// How often it's downloaded, in days.
+	EveryDays int32 `json:"everyDays"`
+	// When the last download finished.
+	LastImportedAt *time.Time `json:"lastImportedAt,omitempty"`
+	// When the next download is due, or the next try after a skip.
+	NextRunAt time.Time `json:"nextRunAt"`
+	// How many titles the last download matched.
+	Matched int32 `json:"matched"`
+	// Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours.
+	Error *string `json:"error,omitempty"`
+	// The network or disk check stopped the last attempt, rather than a failure.
+	Skipped bool `json:"skipped"`
+}
+
 type MetadataMatch struct {
 	MediaID    string `json:"mediaId"`
 	Provider   string `json:"provider"`
@@ -461,12 +460,35 @@ type MetadataMatch struct {
 
 // A title's standing with one metadata provider.
 type MetadataProvider struct {
-	// anilist or mangabaka.
+	// The source's key, as in metadataSources.
 	Provider string `json:"provider"`
+	Label    string `json:"label"`
+	// Titles can be searched for and matched to it by hand, and their match fetched again.
+	Searchable bool `json:"searchable"`
 	// The entry the title is matched to, if any.
 	Match *MetadataMatch `json:"match,omitempty"`
 	// Unlinked by hand, so nothing matches it to this provider automatically until a match is picked by hand.
 	Dismissed bool `json:"dismissed"`
+}
+
+// Somewhere titles' details, genres and tags come from, in the order their details win.
+type MetadataSource struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// Its home page.
+	Site string `json:"site"`
+	// The license its data is shared under, to credit it by; null when it asks for none.
+	Credit    *string `json:"credit,omitempty"`
+	CreditURL *string `json:"creditUrl,omitempty"`
+	// The kinds of titles it covers.
+	Covers []ContentType `json:"covers"`
+	// Titles can be searched for and matched to it by hand.
+	Searchable bool `json:"searchable"`
+	// It can be switched off.
+	Optional bool `json:"optional"`
+	Enabled  bool `json:"enabled"`
+	// The database it publishes, which titles are matched against in bulk; null when it has none.
+	Download *MetadataDownload `json:"download,omitempty"`
 }
 
 type MigrateMangaFormatResult struct {

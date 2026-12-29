@@ -1,4 +1,4 @@
-package mangabaka
+package dataset
 
 import (
 	"regexp"

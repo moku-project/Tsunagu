@@ -1,0 +1,179 @@
+package dataset
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io"
+	"net/http"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"tsunagu/backend/internal/db"
+	"tsunagu/backend/internal/metadata"
+)
+
+func TestGuardGivesUpOnSlowOrMeteredConnections(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	g := &guard{w: watch{metered: true, speed: true}, size: 200 << 20, start: start, metered: func() bool { return false }}
+	g.read = 1 << 20
+	if err := g.check(start.Add(probeTime / 2)); err != nil {
+		t.Errorf("judged before the probe ended: %v", err)
+	}
+	if err := g.check(start.Add(probeTime)); err != ErrSlow {
+		t.Errorf("1 MB in %s of 200 MB: %v, want ErrSlow", probeTime, err)
+	}
+	g.read = 50 << 20
+	if err := g.check(start.Add(probeTime)); err != nil {
+		t.Errorf("50 MB in %s of 200 MB: %v, want it to carry on", probeTime, err)
+	}
+	g.metered = func() bool { return true }
+	if err := g.check(start.Add(probeTime)); err != ErrMetered {
+		t.Errorf("after switching to a hotspot: %v, want ErrMetered", err)
+	}
+	g.w = watch{}
+	g.read = 1
+	if err := g.check(start.Add(probeTime)); err != nil {
+		t.Errorf("a forced download gave up: %v", err)
+	}
+}
+
+func TestCreatorsAgreeOnAWholeNameOrTwoParts(t *testing.T) {
+	cases := []struct {
+		ours, theirs string
+		agree        bool
+	}{
+		{"Yun Hyun-Seok", "Hyun-Seok Yun", true},
+		{"Greenkyrin, Mak Ellaha", "Green Kyrin", true},
+		{"Kaku, Yuuji", "Yuuji Kaku", true},
+		{"Chugong (Story), DUBU (Art)", "Chugong", true},
+		{"Er Mu", "Er Mu", true},
+		{"Fanqi Comics, Sanfan Bear X Zhaoxiayi", "Zhaoxiayi", true},
+		{"Kim Dokja", "Kim Sooyoung", false},
+		{"Toy Car", "Toika", false},
+		{"", "Kim Dokja", false},
+		{"Unknown", "Unknown", false},
+	}
+	for _, c := range cases {
+		if got := creatorsOf(c.ours).agree(creatorsOf(c.theirs)); got != c.agree {
+			t.Errorf("%q against %q: agree = %v, want %v", c.ours, c.theirs, got, c.agree)
+		}
+	}
+}
+
+func TestAFailedTryWaitsBeforeTheNext(t *testing.T) {
+	now := time.Now()
+	every := 30 * 24 * time.Hour
+	if due := (Status{Every: every}).nextDue(); due.After(now) {
+		t.Errorf("never imported: due %v, want now", due)
+	}
+	stale := Status{Every: every, ImportedAt: now.Add(-40 * 24 * time.Hour), AttemptedAt: now.Add(-time.Hour)}
+	if due := stale.nextDue(); !due.Equal(stale.AttemptedAt.Add(retryAfter)) {
+		t.Errorf("tried an hour ago: due %v, want %v", due, stale.AttemptedAt.Add(retryAfter))
+	}
+	fresh := Status{Every: every, ImportedAt: now, AttemptedAt: now}
+	if due := fresh.nextDue(); !due.Equal(now.Add(every)) {
+		t.Errorf("just imported: due %v, want in %s", due, every)
+	}
+}
+
+func linkOf(t *testing.T, conn *sql.DB, mediaID int64) string {
+	t.Helper()
+	var id string
+	err := conn.QueryRow(`SELECT provider_id FROM metadata_links WHERE media_id = ? AND provider = 'test'`, mediaID).Scan(&id)
+	if err != nil && err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestImportLeavesTitlesChangedMeanwhileAlone(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := conn.Exec(`
+		INSERT INTO media (id, external_id, content_type, title, added_at) VALUES
+			(1, 'a', 'manga', 'Picked Meanwhile', CURRENT_TIMESTAMP),
+			(2, 'b', 'manga', 'Unlinked Meanwhile', CURRENT_TIMESTAMP),
+			(3, 'c', 'manga', 'Locked Meanwhile', CURRENT_TIMESTAMP),
+			(4, 'd', 'manga', 'Deleted Meanwhile', CURRENT_TIMESTAMP),
+			(5, 'e', 'manga', 'Untouched', CURRENT_TIMESTAMP);
+		INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (3, 'test', '10', 0.9, 0);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	// What the import read before anyone changed anything.
+	ours := map[int64]*title{1: {id: 1}, 2: {id: 2}, 3: {id: 3, stored: "10", current: 10}, 4: {id: 4}, 5: {id: 5}}
+	chosen := map[int64]choice{1: {entry: 10, confidence: 0.95}, 2: {entry: 10, confidence: 0.95}, 4: {entry: 10, confidence: 0.95}, 5: {entry: 10, confidence: 0.95}}
+	matches := map[int64]metadata.Candidate{10: {Provider: "test", ProviderID: "10", PrimaryTitle: "Ten"}}
+	if _, err := conn.Exec(`
+		INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (1, 'test', '20', 1, 1);
+		INSERT INTO metadata_dismissed (media_id, provider) VALUES (2, 'test');
+		UPDATE metadata_links SET locked = 1 WHERE media_id = 3;
+		DELETE FROM media WHERE id = 4;
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := write(context.Background(), conn, "test", ours, chosen, []int64{3}, matches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, w := range map[int64]string{1: "20", 2: "", 3: "10", 5: "10"} {
+		if got := linkOf(t, conn, id); got != w {
+			t.Errorf("title %d matched %q, want %q", id, got, w)
+		}
+	}
+	if res.Matched != 1 || res.Removed != 0 {
+		t.Errorf("result %+v, want only the untouched title counted", res)
+	}
+}
+
+// hangingDownload never finds a file until its context ends.
+type hangingDownload struct{ asked chan struct{} }
+
+func (hangingDownload) Every() time.Duration { return time.Hour }
+
+func (h hangingDownload) Latest(ctx context.Context, _ *http.Client) (metadata.File, error) {
+	close(h.asked)
+	<-ctx.Done()
+	return metadata.File{}, ctx.Err()
+}
+
+func (hangingDownload) Unpack(context.Context, io.Reader, string) (metadata.Dump, error) {
+	return nil, errors.New("never reached")
+}
+
+func TestSwitchingASourceOffStopsItsImport(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	var on atomic.Bool
+	on.Store(true)
+	dl := hangingDownload{asked: make(chan struct{})}
+	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: dl}, Settings{
+		Enabled: on.Load, AllowMetered: func() bool { return true },
+	}, nil)
+	done := make(chan time.Duration)
+	go func() { done <- im.pass(context.Background(), true) }()
+	<-dl.asked
+	on.Store(false)
+	im.Wake()
+	select {
+	case next := <-done:
+		if next != time.Hour || im.Status(context.Background()).Running {
+			t.Errorf("after switching off: next look in %s, running %v", next, im.Status(context.Background()).Running)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the import kept going after its source was switched off")
+	}
+	if st := im.Status(context.Background()); st.Error != "" {
+		t.Errorf("a stop was recorded as a failure: %q", st.Error)
+	}
+}

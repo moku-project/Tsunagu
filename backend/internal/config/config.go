@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -35,23 +34,22 @@ type Config struct {
 	AllowedOrigins    string
 	PprofAddr         string
 
-	NovelEnabled         bool
-	MetadataBackfill     bool
-	SourceDetailsFetch   bool
-	MangaBakaImport      bool
-	MangaBakaMetered     bool
-	IdleTimeoutMin       int
-	TrackerPollHours     int
-	BackupIntervalHours  int
-	BackupRetentionCount int
-	PublicURL            string
-	AniListClientID      string
-	MALClientID          string
-	MALClientSecret      string
-	CloudflareSolverMode string
-	CloudflareSolverURL  string
-	ContentFilterLevel   string
-	MangaDownloadFormat  string
+	NovelEnabled          bool
+	MetadataBackfill      bool
+	SourceDetailsFetch    bool
+	MetadataImportMetered bool
+	IdleTimeoutMin        int
+	TrackerPollHours      int
+	BackupIntervalHours   int
+	BackupRetentionCount  int
+	PublicURL             string
+	AniListClientID       string
+	MALClientID           string
+	MALClientSecret       string
+	CloudflareSolverMode  string
+	CloudflareSolverURL   string
+	ContentFilterLevel    string
+	MangaDownloadFormat   string
 
 	// Env-overridden keys with their file values, so overrides are never saved.
 	envOverrides map[string]envOverride
@@ -98,7 +96,6 @@ func Defaults() Config {
 		NovelEnabled:         true,
 		MetadataBackfill:     true,
 		SourceDetailsFetch:   true,
-		MangaBakaImport:      runtime.GOOS != "android", // too big a download for a phone
 		IdleTimeoutMin:       15,
 		TrackerPollHours:     6,
 		BackupIntervalHours:  24,

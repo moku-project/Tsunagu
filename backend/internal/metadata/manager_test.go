@@ -3,8 +3,8 @@ package metadata
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"tsunagu/backend/internal/db"
@@ -22,34 +22,53 @@ func newTestManager(t *testing.T) (*Manager, context.Context) {
 	if _, err := conn.Exec(`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (1, 'a', 'manga', 'Tower Climber', CURRENT_TIMESTAMP)`); err != nil {
 		t.Fatal(err)
 	}
-	return NewManager(conn, sqlcgen.New(conn), Settings{MangaBaka: func() bool { return true }}), context.Background()
+	m := NewManager(conn, sqlcgen.New(conn), []Source{
+		{Key: AniList, Label: "AniList", Covers: []ContentType{Manga, Novel, Anime}, Lookup: &stubProvider{}},
+		{Key: other, Label: "Other", Covers: []ContentType{Manga, Novel}, Lookup: &stubProvider{}, PartialSearch: true, Optional: true, OnByDefault: true},
+	}, noRerank{})
+	if _, err := m.Prune(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return m, context.Background()
+}
+
+// other is a second source, which follows AniList matches and searches without details.
+const other = "other"
+
+type noRerank struct{}
+
+func (noRerank) RecomputeMedia(context.Context, int64) error { return nil }
+
+func (m *Manager) stub(key string) *stubProvider {
+	src, _ := m.Source(key)
+	return src.Lookup.(*stubProvider)
 }
 
 func TestAMangaBakaMatchDoesNotStopAniListMatching(t *testing.T) {
 	m, ctx := newTestManager(t)
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: MangaBakaProvider, ProviderID: "10", PrimaryTitle: "Tower Climber"}, 0.95, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: other, ProviderID: "10", PrimaryTitle: "Tower Climber"}, 0.95, false); err != nil {
 		t.Fatal(err)
 	}
-	if !m.mayAutoMatch(ctx, 1, DefaultProvider) {
+	if !m.mayAutoMatch(ctx, 1, AniList) {
 		t.Fatal("a MangaBaka match kept AniList from matching the title")
 	}
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "20"}, 0.9, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "20"}, 0.9, false); err != nil {
 		t.Fatal(err)
 	}
-	if m.mayAutoMatch(ctx, 1, DefaultProvider) {
+	if m.mayAutoMatch(ctx, 1, AniList) {
 		t.Fatal("a title already matched on AniList would be matched again")
 	}
 }
 
 func TestUnlinkingStaysUntilAMatchIsPickedByHand(t *testing.T) {
 	m, ctx := newTestManager(t)
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "20", PrimaryTitle: "Tower Climber"}, 0.9, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "20", PrimaryTitle: "Tower Climber"}, 0.9, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Unlink(ctx, 1, DefaultProvider); err != nil {
+	if err := m.Unlink(ctx, 1, AniList); err != nil {
 		t.Fatal(err)
 	}
-	if m.mayAutoMatch(ctx, 1, DefaultProvider) {
+	if m.mayAutoMatch(ctx, 1, AniList) {
 		t.Fatal("an unlinked title would be matched again automatically")
 	}
 	states, err := m.Providers(ctx, 1, Manga)
@@ -59,7 +78,7 @@ func TestUnlinkingStaysUntilAMatchIsPickedByHand(t *testing.T) {
 	if len(states) != 2 || states[0].Link != nil || !states[0].Dismissed || states[1].Dismissed {
 		t.Fatalf("states %+v, want AniList unlinked and dismissed, MangaBaka untouched", states)
 	}
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "21", PrimaryTitle: "Tower Climber"}, 1, true); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "21", PrimaryTitle: "Tower Climber"}, 1, true); err != nil {
 		t.Fatal(err)
 	}
 	states, _ = m.Providers(ctx, 1, Manga)
@@ -68,56 +87,21 @@ func TestUnlinkingStaysUntilAMatchIsPickedByHand(t *testing.T) {
 	}
 }
 
-func TestMangaBakaSeriesBecomeCandidates(t *testing.T) {
-	var s MangaBakaSeries
-	if err := json.Unmarshal([]byte(`{
-		"id": 2060, "type": "manhwa", "status": "releasing", "content_rating": "suggestive",
-		"titles": [
-			{"language": "ko", "traits": ["native"], "title": "전지적 독자 시점", "is_primary": true},
-			{"language": "en", "traits": ["official"], "title": "Omniscient Reader's Viewpoint", "is_primary": true},
-			{"language": "en", "traits": [], "title": "ORV", "is_primary": false}
-		],
-		"cover": {"url_template": "https://cdn.example/w{width}/abc.{format}"},
-		"authors": ["Singsyong"],
-		"published": {"start_date": "2020-05-26"},
-		"tags": [
-			{"name": "Action", "is_genre": true, "is_spoiler": false, "weight": "defining"},
-			{"name": "Apocalypse", "is_genre": false, "is_spoiler": false, "weight": "core"},
-			{"name": "Twist", "is_genre": false, "is_spoiler": true, "weight": "incidental"}
-		]
-	}`), &s); err != nil {
-		t.Fatal(err)
-	}
-	c := s.Candidate()
-	if c.Provider != MangaBakaProvider || c.ProviderID != "2060" || c.URL != "https://mangabaka.org/2060" || c.PrimaryTitle != "Omniscient Reader's Viewpoint" {
-		t.Errorf("id %q url %q title %q", c.ProviderID, c.URL, c.PrimaryTitle)
-	}
-	if c.CoverURL != "https://cdn.example/w480/abc.jpg" || c.Status != "Ongoing" || c.StartYear != 2020 || c.IsAdult {
-		t.Errorf("cover %q status %q year %d adult %v", c.CoverURL, c.Status, c.StartYear, c.IsAdult)
-	}
-	if len(c.Genres) != 1 || c.Genres[0] != "Action" || len(c.Tags) != 2 || c.Tags[0].Weight != 75 || !c.Tags[1].Spoiler {
-		t.Errorf("genres %v tags %+v", c.Genres, c.Tags)
-	}
-	if len(c.Names) != 3 || c.Names[0].Kind != "native" || c.Names[2].Kind != "synonym" {
-		t.Errorf("names %+v", c.Names)
-	}
-}
-
 func TestAutomaticMatchesLeaveHandPicksAndUnlinksAlone(t *testing.T) {
 	m, ctx := newTestManager(t)
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "21"}, 1, true); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "21"}, 1, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "30"}, 0.9, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "30"}, 0.9, false); err != nil {
 		t.Fatal(err)
 	}
 	if l, err := m.Link(ctx, 1); err != nil || l.ProviderID != "21" || l.Locked == 0 {
 		t.Fatalf("link %+v (%v), want the match picked by hand", l, err)
 	}
-	if err := m.Unlink(ctx, 1, DefaultProvider); err != nil {
+	if err := m.Unlink(ctx, 1, AniList); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "30"}, 0.9, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "30"}, 0.9, false); err != nil {
 		t.Fatal(err)
 	}
 	if l, err := m.Link(ctx, 1); err != nil || l != nil {
@@ -134,22 +118,22 @@ func TestUnlinkingTakesBackTheCoverAMatchFilledIn(t *testing.T) {
 		}
 		return c.String
 	}
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: MangaBakaProvider, ProviderID: "10", CoverURL: "https://mb/c.jpg"}, 0.95, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: other, ProviderID: "10", CoverURL: "https://mb/c.jpg"}, 0.95, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "20", CoverURL: "https://al/c.jpg"}, 0.9, false); err != nil {
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "20", CoverURL: "https://al/c.jpg"}, 0.9, false); err != nil {
 		t.Fatal(err)
 	}
 	if c := cover(); c != "https://mb/c.jpg" {
 		t.Fatalf("cover %q, want the first match's", c)
 	}
-	if err := m.Unlink(ctx, 1, MangaBakaProvider); err != nil {
+	if err := m.Unlink(ctx, 1, other); err != nil {
 		t.Fatal(err)
 	}
 	if c := cover(); c != "https://al/c.jpg" {
 		t.Fatalf("cover %q after unlinking, want the remaining match's", c)
 	}
-	if err := m.Unlink(ctx, 1, DefaultProvider); err != nil {
+	if err := m.Unlink(ctx, 1, AniList); err != nil {
 		t.Fatal(err)
 	}
 	if c := cover(); c != "" {
@@ -162,7 +146,7 @@ type stubProvider struct {
 	fetched int
 }
 
-func (p *stubProvider) Key() string { return MangaBakaProvider }
+func (p *stubProvider) Key() string { return other }
 
 func (p *stubProvider) Search(context.Context, string, ContentType) ([]Candidate, error) {
 	return p.found, nil
@@ -179,48 +163,114 @@ func (p *stubProvider) Fetch(_ context.Context, id string) (*Candidate, error) {
 	return nil, sql.ErrNoRows
 }
 
-func TestAddedTitlesAreMatchedOnMangaBaka(t *testing.T) {
+func TestAddedTitlesAreMatchedOnEverySource(t *testing.T) {
 	named := func(id, name, aniList string) Candidate {
-		return Candidate{Provider: MangaBakaProvider, ProviderID: id, PrimaryTitle: name, Names: []titlematch.Name{{Text: name}}, AniListID: aniList}
+		return Candidate{Provider: other, ProviderID: id, PrimaryTitle: name, Names: []titlematch.Name{{Text: name}}, AniListID: aniList}
 	}
-	stub := &stubProvider{found: []Candidate{named("1", "Tower Climber", "99"), named("2", "Tap Tower", "20")}}
-	on := true
 	m, ctx := newTestManager(t)
-	m.settings.MangaBaka = func() bool { return on }
-	m.providers[MangaBakaProvider] = stub
-	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: DefaultProvider, ProviderID: "20"}, 1, true); err != nil {
+	stub := m.stub(other)
+	stub.found = []Candidate{named("1", "Tower Climber", "99"), named("2", "Tap Tower", "20")}
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "20"}, 1, true); err != nil {
 		t.Fatal(err)
 	}
 
-	on = false
+	if err := m.SetEnabled(ctx, other, false); err != nil {
+		t.Fatal(err)
+	}
 	m.AutoEnrich(ctx, 1)
-	if !m.mayAutoMatch(ctx, 1, MangaBakaProvider) {
-		t.Fatal("a title was matched on MangaBaka with MangaBaka turned off")
+	if !m.mayAutoMatch(ctx, 1, other) {
+		t.Fatal("a title was matched on a source that was switched off")
 	}
 
-	on = true
+	if err := m.SetEnabled(ctx, other, true); err != nil {
+		t.Fatal(err)
+	}
 	m.AutoEnrich(ctx, 1)
-	link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: MangaBakaProvider})
+	link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: other})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if link.ProviderID != "2" || link.Confidence != 1 {
-		t.Fatalf("matched series %s at %.2f, want the one tied to the AniList match", link.ProviderID, link.Confidence)
+		t.Fatalf("matched entry %s at %.2f, want the one tied to the AniList match", link.ProviderID, link.Confidence)
 	}
 	if tags, _ := m.q.ListTagsWithWeightForMedia(ctx, 1); len(tags) == 0 || stub.fetched != 1 {
 		t.Fatalf("the match was not fetched whole: %d tags, %d fetches", len(tags), stub.fetched)
 	}
 
-	if err := m.Unlink(ctx, 1, DefaultProvider); err != nil {
+	if err := m.Unlink(ctx, 1, AniList); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Unlink(ctx, 1, MangaBakaProvider); err != nil {
+	if err := m.Unlink(ctx, 1, other); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.AllowAutomatic(ctx, 1, MangaBakaProvider); err != nil {
+	if err := m.AllowAutomatic(ctx, 1, other); err != nil {
 		t.Fatal(err)
 	}
-	if link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: MangaBakaProvider}); err != nil || link.ProviderID != "1" {
+	if link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: other}); err != nil || link.ProviderID != "1" {
 		t.Fatalf("without an AniList match the title should match by name, got %+v %v", link, err)
+	}
+}
+
+func TestRemovingASourceDropsWhatItStored(t *testing.T) {
+	m, ctx := newTestManager(t)
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: other, ProviderID: "10", CoverURL: "https://other/c.jpg",
+		Genres: []string{"Action"}, Names: []titlematch.Name{{Text: "Tower"}}}, 0.95, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.db.Exec(`INSERT INTO media (id, external_id, content_type, title) VALUES (2, 'b', 'manga', 'Unlinked');
+		INSERT INTO metadata_dismissed (media_id, provider) VALUES (2, 'other')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetEnabled(ctx, other, false); err != nil {
+		t.Fatal(err)
+	}
+
+	m.sources = m.sources[:1]
+	pruned, err := m.Prune(ctx)
+	if err != nil || !pruned {
+		t.Fatalf("pruned %v (%v), want what the removed source stored dropped", pruned, err)
+	}
+	var left int
+	if err := m.db.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM metadata_links) + (SELECT COUNT(*) FROM metadata_records) + (SELECT COUNT(*) FROM metadata_tags)
+		+ (SELECT COUNT(*) FROM metadata_dismissed) + (SELECT COUNT(*) FROM media_titles WHERE origin = 'metadata')
+		+ (SELECT COUNT(*) FROM media_genres) + (SELECT COUNT(*) FROM app_settings WHERE key LIKE 'source.other.%')
+		+ (SELECT COUNT(*) FROM media WHERE cover_path IS NOT NULL)`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("%d rows of the removed source left behind", left)
+	}
+	if again, err := m.Prune(ctx); err != nil || again {
+		t.Fatalf("a second prune found %v (%v), want nothing left to drop", again, err)
+	}
+}
+
+func TestBackfillTakesTheLibraryThenBrowsedTitlesOfTheKindsAsked(t *testing.T) {
+	m, ctx := newTestManager(t)
+	if _, err := m.db.Exec(`
+		INSERT INTO repositories (id, index_url) VALUES (1, 'https://repo');
+		INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed) VALUES (1, 1, 'p', 'P', '1', 'anime', 'en', 'x.apk', 1);
+		UPDATE media SET extension_id = 1 WHERE id = 1;
+		INSERT INTO media (id, external_id, content_type, title, extension_id, last_viewed_at) VALUES
+			(2, 'b', 'anime', 'Browsed Long Ago', 1, '2020-01-01'),
+			(3, 'c', 'anime', 'Browsed Lately', 1, CURRENT_TIMESTAMP),
+			(4, 'd', 'manga', 'Browsed Comic', 1, CURRENT_TIMESTAMP),
+			(5, 'e', 'anime', 'Missed Lately', 1, CURRENT_TIMESTAMP);
+		INSERT INTO metadata_misses (media_id, provider, missed_at) VALUES (5, 'anilist', CURRENT_TIMESTAMP);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := m.q.ListMediaToBackfill(ctx, sqlcgen.ListMediaToBackfillParams{
+		Covers: jsonList([]ContentType{Manga, Novel, Anime}), Browsed: jsonList([]ContentType{Anime}), Provider: AniList, Lim: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int64
+	for _, r := range rows {
+		got = append(got, r.ID)
+	}
+	if want := []int64{1, 3, 2}; !slices.Equal(got, want) {
+		t.Fatalf("backfill order %v, want %v: the library, then browsed anime newest first, nothing missed lately", got, want)
 	}
 }

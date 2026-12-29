@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"tsunagu/backend/internal/contenttype"
 )
 
 var repoClient = &http.Client{Timeout: 60 * time.Second}
@@ -37,11 +39,11 @@ var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9._-]`)
 func ClassifyContentType(packageName string) string {
 	switch {
 	case strings.HasPrefix(packageName, "eu.kanade.tachiyomi.animeextension."):
-		return "anime"
+		return contenttype.Anime
 	case strings.HasPrefix(packageName, "eu.kanade.tachiyomi.novelextension."):
-		return "novel"
+		return contenttype.Novel
 	}
-	return "manga"
+	return contenttype.Manga
 }
 
 func DeriveRepoName(indexURL string) string {

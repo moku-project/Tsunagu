@@ -223,13 +223,18 @@ func (q *Queries) ListContentFilterRules(ctx context.Context) ([]ContentFilterRu
 const listMediaIDsWithSparseTags = `-- name: ListMediaIDsWithSparseTags :many
 SELECT m.id
 FROM media m
-JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = 'anilist'
+JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = ?1
 WHERE m.added_at IS NOT NULL
-  AND (SELECT COUNT(*) FROM media_tags mt WHERE mt.media_id = m.id) < ?
+  AND (SELECT COUNT(*) FROM media_tags mt WHERE mt.media_id = m.id) < ?2
 `
 
-func (q *Queries) ListMediaIDsWithSparseTags(ctx context.Context, mediaID int64) ([]int64, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaIDsWithSparseTags, mediaID)
+type ListMediaIDsWithSparseTagsParams struct {
+	Provider  string `json:"provider"`
+	FewerThan int64  `json:"fewer_than"`
+}
+
+func (q *Queries) ListMediaIDsWithSparseTags(ctx context.Context, arg ListMediaIDsWithSparseTagsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaIDsWithSparseTags, arg.Provider, arg.FewerThan)
 	if err != nil {
 		return nil, err
 	}

@@ -33,9 +33,9 @@ FROM media WHERE id = ?;
 -- name: ListMediaIDsWithSparseTags :many
 SELECT m.id
 FROM media m
-JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = 'anilist'
+JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = sqlc.arg(provider)
 WHERE m.added_at IS NOT NULL
-  AND (SELECT COUNT(*) FROM media_tags mt WHERE mt.media_id = m.id) < ?;
+  AND (SELECT COUNT(*) FROM media_tags mt WHERE mt.media_id = m.id) < sqlc.arg(fewer_than);
 
 -- name: LibraryTagFacets :many
 SELECT t.id AS id,

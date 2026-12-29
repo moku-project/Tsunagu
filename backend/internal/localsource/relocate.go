@@ -20,7 +20,7 @@ type RelocateResult struct {
 func (s *Scanner) Relocate(newPath string, migrate bool) (RelocateResult, error) {
 	trimmed := strings.TrimSpace(newPath)
 	if trimmed == "" {
-		trimmed = filepath.Join(s.mediaDir, "local")
+		trimmed = s.DefaultDir()
 	}
 	newAbs, err := filepath.Abs(trimmed)
 	if err != nil {

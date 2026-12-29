@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"html"
 	"log"
 	"net"
 	"net/http"
@@ -27,8 +26,10 @@ import (
 	"tsunagu/backend/internal/download"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/localsource"
-	"tsunagu/backend/internal/mangabaka"
 	"tsunagu/backend/internal/metadata"
+	"tsunagu/backend/internal/metadata/anilist"
+	"tsunagu/backend/internal/metadata/dataset"
+	"tsunagu/backend/internal/metadata/mangabaka"
 	"tsunagu/backend/internal/mokusync"
 	"tsunagu/backend/internal/sandbox"
 	"tsunagu/backend/internal/streamresolve"
@@ -225,14 +226,10 @@ func Start(opts Options) (*Server, error) {
 	} else if n > 0 {
 		log.Printf("title-name backfill: recorded the names of %d sources", n)
 	}
-	trackerMgr := tracker.NewManager(q, cfg.AniListClientID, tracker.MALConfig{
-		ClientID:     cfg.MALClientID,
-		ClientSecret: cfg.MALClientSecret,
-		CallbackURL:  strings.TrimRight(cfg.PublicURL, "/") + "/api/tracker/mal/callback",
-	})
-	metadataMgr := metadata.NewManager(conn, q, metadata.Settings{MangaBaka: func() bool { return store.Config().MangaBakaImport }})
+	trackerMgr := tracker.NewManager(q, cfg)
+	// The metadata sources, in the order their details win. Removing one here drops what it stored on the next start.
+	metadataMgr := metadata.NewManager(conn, q, []metadata.Source{anilist.Source(), mangabaka.Source()}, cfMgr)
 	syncer.SetEnricher(metadataMgr)
-	metadataMgr.SetRecomputer(cfMgr)
 	syncer.SetRecomputer(cfMgr)
 
 	sandboxAddr := cfg.SandboxAddr
@@ -340,15 +337,19 @@ func Start(opts Options) (*Server, error) {
 	streamResolver := streamresolve.New(supervised)
 
 	if cfg.MetadataBackfill {
-		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
+		s.goBG(func() { metadataMgr.Backfill(life) })
 	}
 	s.goBG(func() {
-		// Ranks read genres, so they wait for titles resolved under a new vocabulary.
+		pruned, err := metadataMgr.Prune(life)
+		if err != nil {
+			log.Printf("metadata: %v", err)
+		}
+		// Ranks read genres, so they wait for titles resolved under a new vocabulary or set of sources.
 		resolved, err := syncer.Titles().ResolveAll(life)
 		if err != nil {
 			log.Printf("resolve titles: %v", err)
 		}
-		if resolved {
+		if resolved || pruned {
 			_ = cfMgr.RecomputeAll(life)
 			return
 		}
@@ -359,13 +360,23 @@ func Start(opts Options) (*Server, error) {
 		syncer.RunDetailsFetch(life, supervised, func() bool { return store.Config().SourceDetailsFetch })
 	})
 	store.OnChange("source_details_fetch", func(context.Context) { syncer.WakeDetailsFetch() })
-	mangaBaka := mangabaka.New(conn, cfg.DataDir, mangabaka.Settings{
-		Enabled:      func() bool { return store.Config().MangaBakaImport },
-		AllowMetered: func() bool { return store.Config().MangaBakaMetered },
-	}, cfMgr)
-	s.goBG(func() { mangaBaka.Run(life) })
-	store.OnChange("mangabaka_import", func(context.Context) { mangaBaka.Wake() })
-	store.OnChange("mangabaka_import_metered", func(context.Context) { mangaBaka.Wake() })
+	imports := map[string]*dataset.Importer{}
+	for _, src := range metadataMgr.Sources() {
+		if src.Download == nil {
+			continue
+		}
+		im := dataset.New(conn, cfg.DataDir, src, dataset.Settings{
+			Enabled:      func() bool { return metadataMgr.Enabled(life, src) },
+			AllowMetered: func() bool { return store.Config().MetadataImportMetered },
+		}, cfMgr)
+		imports[src.Key] = im
+		s.goBG(func() { im.Run(life) })
+	}
+	store.OnChange("metadata_import_metered", func(context.Context) {
+		for _, im := range imports {
+			im.Wake()
+		}
+	})
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -402,16 +413,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/api/backups/import-file", &rest.BackupImportHandler{Q: q, DB: conn, Cfg: store, Rerank: func() { s.goBG(func() { _ = cfMgr.RecomputeAll(life) }) }})
 	mux.Handle("/api/backups/restore-file", &rest.DatabaseRestoreHandler{Cfg: store})
 	mux.Handle("/api/extensions/install-file", &rest.ExtensionUploadHandler{Sy: syncer, Sc: supervised})
-	mux.HandleFunc("/api/tracker/mal/callback", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		info, err := trackerMgr.OAuthCallback(r.Context(), "mal", r.URL.Query())
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte("<h2>MyAnimeList connection failed</h2><p>" + html.EscapeString(err.Error()) + "</p>"))
-			return
-		}
-		_, _ = w.Write([]byte("<h2>Connected to MyAnimeList as " + html.EscapeString(info.Username) + "</h2><p>You can close this tab.</p>"))
-	})
+	mux.HandleFunc(tracker.CallbackPattern, trackerMgr.ServeCallback)
 	authMgr := auth.New(q)
 	syncEngine, err := mokusync.Open(context.Background(), conn)
 	if err != nil {
@@ -440,7 +442,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/", webUI)
 	registerGraphQL(mux, &graph.Resolver{
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,
-		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Mb: mangaBaka, Sv: serving,
+		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Imports: imports, Sv: serving,
 		MediaDir: absMediaDir, Name: Name, Version: opts.Version, BuildTime: opts.BuildTime,
 	})
 

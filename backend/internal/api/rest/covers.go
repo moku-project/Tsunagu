@@ -296,18 +296,7 @@ func readCachedCover(path string) ([]byte, string, bool) {
 	if image.IsWebPage(b) {
 		return nil, "", false
 	}
-	var contentType string
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".png":
-		contentType = "image/png"
-	case ".webp":
-		contentType = "image/webp"
-	case ".gif":
-		contentType = "image/gif"
-	default:
-		contentType = "image/jpeg"
-	}
-	return b, contentType, true
+	return b, image.ContentTypeFromName(path), true
 }
 
 // publicImageClient fetches /proxy/img targets, which any caller can name.

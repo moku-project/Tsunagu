@@ -1,6 +1,10 @@
 package repository
 
-import "strings"
+import (
+	"strings"
+
+	"tsunagu/backend/internal/contenttype"
+)
 
 type ParsedExtension struct {
 	Name        string
@@ -192,7 +196,7 @@ func novelToParsedExtensions(exts []novelRepoEntry) []ParsedExtension {
 			IconURL:     ext.IconURL,
 			VersionName: ext.Version,
 			Lang:        ext.Lang,
-			ContentType: "novel",
+			ContentType: contenttype.Novel,
 		})
 	}
 	return out

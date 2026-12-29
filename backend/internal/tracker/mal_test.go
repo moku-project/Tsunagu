@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"tsunagu/backend/internal/contenttype"
 )
 
 func TestMALAuthURLAndPKCE(t *testing.T) {
@@ -50,6 +52,15 @@ func TestMALIDAndStatus(t *testing.T) {
 	}
 	if k, id := malSplitID("12345"); k != "manga" || id != "12345" {
 		t.Errorf("bare split = %q %q", k, id)
+	}
+	if n, ok := MALID("anime:678"); !ok || n != 678 {
+		t.Errorf("MALID = %d %v", n, ok)
+	}
+	if _, ok := MALID("manga:"); ok {
+		t.Error("an empty id has no MAL id")
+	}
+	if u := MALURL(contenttype.Novel, "12"); u != "https://myanimelist.net/manga/12" {
+		t.Errorf("novel url = %q", u)
 	}
 	if canonicalToMALStatus(StatusReading, "anime") != "watching" {
 		t.Error("anime reading -> watching")

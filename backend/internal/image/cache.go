@@ -13,19 +13,6 @@ import (
 	"time"
 )
 
-func ExtFromContentType(ct string) string {
-	switch {
-	case strings.Contains(ct, "png"):
-		return ".png"
-	case strings.Contains(ct, "webp"):
-		return ".webp"
-	case strings.Contains(ct, "gif"):
-		return ".gif"
-	default:
-		return ".jpg"
-	}
-}
-
 func DownloadToFile(url, destDir, destName string) (string, error) {
 	return DownloadToFileWith(&http.Client{Timeout: 15 * time.Second}, url, destDir, destName)
 }
@@ -101,8 +88,6 @@ const MaxImageBytes = 32 << 20
 
 var errTooLarge = errors.New("image is larger than the size limit")
 
-var imageExts = []string{".jpg", ".png", ".webp", ".gif"}
-
 func writeAtomic(path string, r io.Reader) error {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.part")
 	if err != nil {
@@ -124,8 +109,8 @@ func writeAtomic(path string, r io.Reader) error {
 		return fmt.Errorf("writing file %s: %w", path, err)
 	}
 	base := strings.TrimSuffix(path, filepath.Ext(path))
-	for _, ext := range imageExts {
-		if other := base + ext; other != path {
+	for _, f := range formats {
+		if other := base + f.ext; other != path {
 			_ = os.Remove(other)
 		}
 	}
@@ -133,8 +118,8 @@ func writeAtomic(path string, r io.Reader) error {
 }
 
 func Cached(dir, destName string, maxAge time.Duration) (string, bool) {
-	for _, ext := range imageExts {
-		p := filepath.Join(dir, destName+ext)
+	for _, f := range formats {
+		p := filepath.Join(dir, destName+f.ext)
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && time.Since(st.ModTime()) < maxAge {
 			return p, true
 		}

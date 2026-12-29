@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const deleteSettingsUnder = `-- name: DeleteSettingsUnder :exec
+DELETE FROM app_settings WHERE key LIKE CAST(?1 AS TEXT) || '%'
+`
+
+func (q *Queries) DeleteSettingsUnder(ctx context.Context, prefix string) error {
+	_, err := q.db.ExecContext(ctx, deleteSettingsUnder, prefix)
+	return err
+}
+
 const getSetting = `-- name: GetSetting :one
 SELECT value FROM app_settings WHERE key = ?
 `

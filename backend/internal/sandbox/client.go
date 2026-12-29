@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"tsunagu/backend/internal/contenttype"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 
 	"google.golang.org/grpc"
@@ -20,11 +21,11 @@ const maxImageBytes = 64 << 20
 
 func ContentTypeToProto(s string) sandboxv1.ContentType {
 	switch s {
-	case "manga":
+	case contenttype.Manga:
 		return sandboxv1.ContentType_MANGA
-	case "novel":
+	case contenttype.Novel:
 		return sandboxv1.ContentType_NOVEL
-	case "anime":
+	case contenttype.Anime:
 		return sandboxv1.ContentType_ANIME
 	default:
 		return sandboxv1.ContentType_CONTENT_TYPE_UNSPECIFIED

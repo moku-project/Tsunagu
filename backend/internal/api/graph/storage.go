@@ -146,7 +146,7 @@ func (r *Resolver) storageCats() []storageCat {
 		{"database", "Database", c.DBPath, false},
 		{"covers", "Cover cache", filepath.Join(media, "covers"), true},
 		{"icons", "Extension icons", filepath.Join(media, "icons"), true},
-		{"localSource", "Local source", filepath.Join(media, "local"), false},
+		{"localSource", "Local source", r.Ls.LocalDir(), false},
 		{"downloads", "Downloads", r.Dm.DownloadsDir(), false},
 		{"jarCache", "Extension jar cache", c.JarCacheDir, true},
 		{"extensions", "Installed extensions", c.SandboxExtDir, false},

@@ -7,6 +7,7 @@ import (
 
 	"tsunagu/backend/internal/backup/mihonpb"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/tracker"
 )
 
 var mangaStatusToInt = map[string]int32{
@@ -27,14 +28,19 @@ var mangaStatusFromInt = map[int32]string{
 	6: "On Hiatus",
 }
 
+// Mihon's own tracker IDs; a tracker missing here is left out of backups.
 var trackerKeyToSyncID = map[string]int32{
-	"mal":     1,
-	"anilist": 2,
+	tracker.MALKey:     1,
+	tracker.AniListKey: 2,
 }
 
-var trackerSyncIDToKey = map[int32]string{
-	1: "mal",
-	2: "anilist",
+func trackerKeyForSyncID(id int32) (string, bool) {
+	for key, v := range trackerKeyToSyncID {
+		if v == id {
+			return key, true
+		}
+	}
+	return "", false
 }
 
 func statusToInt(status string) int32 {

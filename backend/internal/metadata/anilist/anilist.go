@@ -1,4 +1,4 @@
-package metadata
+package anilist
 
 import (
 	"bytes"
@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"tsunagu/backend/internal/anilistrl"
+	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/titlematch"
 )
 
@@ -22,15 +24,22 @@ const (
 	maxAuthors = 4
 )
 
-type AniList struct{ http *http.Client }
+type api struct{ http *http.Client }
 
-func NewAniList() *AniList {
-	return &AniList{http: &http.Client{Timeout: 15 * time.Second}}
+// Source is AniList: every kind of title, looked up one at a time, and the entries other sources tie theirs to.
+func Source() metadata.Source {
+	return metadata.Source{
+		Key:      metadata.AniList,
+		Label:    "AniList",
+		Site:     "https://anilist.co",
+		Covers:   []metadata.ContentType{metadata.Manga, metadata.Novel, metadata.Anime},
+		Lookup:   &api{http: &http.Client{Timeout: 15 * time.Second}},
+		Backfill: true,
+		Browsed:  []metadata.ContentType{metadata.Anime},
+	}
 }
 
-func (a *AniList) Key() string { return "anilist" }
-
-func (a *AniList) query(ctx context.Context, doc string, vars map[string]any, out any) error {
+func (a *api) query(ctx context.Context, doc string, vars map[string]any, out any) error {
 	for attempt := 0; ; attempt++ {
 		if err := anilistrl.Wait(ctx); err != nil {
 			return err
@@ -55,10 +64,10 @@ func (a *AniList) query(ctx context.Context, doc string, vars map[string]any, ou
 			if attempt == 0 {
 				continue
 			}
-			return fmt.Errorf("%w: %s: %s", anilistrl.ErrRateLimited, resp.Status, snip(string(raw), 200))
+			return fmt.Errorf("%w: %w: %s: %s", metadata.ErrRateLimited, anilistrl.ErrRateLimited, resp.Status, raw[:min(len(raw), 200)])
 		}
 		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("anilist: %s: %s", resp.Status, snip(string(raw), 200))
+			return fmt.Errorf("anilist: %s: %s", resp.Status, raw[:min(len(raw), 200)])
 		}
 
 		var env struct {
@@ -79,7 +88,7 @@ func (a *AniList) query(ctx context.Context, doc string, vars map[string]any, ou
 				if attempt == 0 {
 					continue
 				}
-				return fmt.Errorf("%w: %s", anilistrl.ErrRateLimited, msg)
+				return fmt.Errorf("%w: %w: %s", metadata.ErrRateLimited, anilistrl.ErrRateLimited, msg)
 			}
 			return fmt.Errorf("anilist: %s", msg)
 		}
@@ -127,12 +136,12 @@ type alMedia struct {
 	} `json:"tags"`
 }
 
-func (a *AniList) Search(ctx context.Context, query string, ct ContentType) ([]Candidate, error) {
+func (a *api) Search(ctx context.Context, query string, ct metadata.ContentType) ([]metadata.Candidate, error) {
 	vars := map[string]any{"search": query, "type": "MANGA"}
 	switch ct {
-	case Anime:
+	case metadata.Anime:
 		vars["type"] = "ANIME"
-	case Novel:
+	case metadata.Novel:
 		vars["format"] = "NOVEL"
 	}
 	doc := `query ($search: String, $type: MediaType, $format: MediaFormat) {
@@ -148,9 +157,9 @@ func (a *AniList) Search(ctx context.Context, query string, ct ContentType) ([]C
 	if err := a.query(ctx, doc, vars, &out); err != nil {
 		return nil, err
 	}
-	cands := make([]Candidate, 0, len(out.Page.Media))
+	cands := make([]metadata.Candidate, 0, len(out.Page.Media))
 	for _, m := range out.Page.Media {
-		if ct == Manga && m.Format == "NOVEL" {
+		if ct == metadata.Manga && m.Format == "NOVEL" {
 			continue
 		}
 		cands = append(cands, toCandidate(m))
@@ -158,7 +167,7 @@ func (a *AniList) Search(ctx context.Context, query string, ct ContentType) ([]C
 	return cands, nil
 }
 
-func (a *AniList) Fetch(ctx context.Context, providerID string) (*Candidate, error) {
+func (a *api) Fetch(ctx context.Context, providerID string) (*metadata.Candidate, error) {
 	id, err := strconv.Atoi(providerID)
 	if err != nil {
 		return nil, fmt.Errorf("bad anilist id %q", providerID)
@@ -174,7 +183,7 @@ func (a *AniList) Fetch(ctx context.Context, providerID string) (*Candidate, err
 	return &c, nil
 }
 
-func (a *AniList) MalID(ctx context.Context, providerID string) (int, error) {
+func (a *api) MalID(ctx context.Context, providerID string) (int, error) {
 	id, err := strconv.Atoi(providerID)
 	if err != nil {
 		return 0, fmt.Errorf("bad anilist id %q", providerID)
@@ -190,7 +199,7 @@ func (a *AniList) MalID(ctx context.Context, providerID string) (int, error) {
 	return out.Media.IDMal, nil
 }
 
-func toCandidate(m alMedia) Candidate {
+func toCandidate(m alMedia) metadata.Candidate {
 	names := make([]titlematch.Name, 0, 3+len(m.Synonyms))
 	for _, n := range []titlematch.Name{
 		{Text: m.Title.English, Kind: "english"}, {Text: m.Title.Romaji, Kind: "romaji"}, {Text: m.Title.Native, Kind: "native"},
@@ -217,7 +226,7 @@ func toCandidate(m alMedia) Candidate {
 	for _, e := range m.Staff.Edges {
 		r := strings.ToLower(e.Role)
 		if strings.Contains(r, "story") || strings.Contains(r, "art") || strings.Contains(r, "original creator") {
-			if n := e.Node.Name.Full; n != "" && !contains(authors, n) {
+			if n := e.Node.Name.Full; n != "" && !slices.Contains(authors, n) {
 				authors = append(authors, n)
 				if len(authors) == maxAuthors {
 					break
@@ -226,9 +235,9 @@ func toCandidate(m alMedia) Candidate {
 		}
 	}
 
-	var tags []Tag
+	var tags []metadata.Tag
 	for _, t := range m.Tags {
-		tags = append(tags, Tag{Name: t.Name, Weight: t.Rank, Spoiler: t.IsGeneralSpoiler || t.IsMediaSpoiler})
+		tags = append(tags, metadata.Tag{Name: t.Name, Weight: t.Rank, Spoiler: t.IsGeneralSpoiler || t.IsMediaSpoiler})
 		if len(tags) == maxTags {
 			break
 		}
@@ -239,8 +248,8 @@ func toCandidate(m alMedia) Candidate {
 		cover = m.CoverImage.Large
 	}
 
-	return Candidate{
-		Provider:     DefaultProvider,
+	return metadata.Candidate{
+		Provider:     metadata.AniList,
 		ProviderID:   strconv.Itoa(m.ID),
 		URL:          m.SiteURL,
 		PrimaryTitle: primary,
@@ -298,20 +307,4 @@ func cleanDescription(s string) string {
 		out = strings.ReplaceAll(out, "\n\n\n", "\n\n")
 	}
 	return out
-}
-
-func contains(s []string, v string) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
-func snip(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
 }

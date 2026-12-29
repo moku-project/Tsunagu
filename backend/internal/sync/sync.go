@@ -17,6 +17,7 @@ import (
 
 	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/chapternum"
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/image"
 	"tsunagu/backend/internal/outbound"
@@ -295,7 +296,7 @@ func (s *Syncer) AddRepository(ctx context.Context, indexURL string, name string
 		return sqlcgen.Repository{}, err
 	}
 
-	repoContentType := "manga"
+	repoContentType := contenttype.Manga
 	if len(parsed) > 0 {
 		if parsed[0].ContentType != "" {
 			repoContentType = parsed[0].ContentType
@@ -407,7 +408,7 @@ func (s *Syncer) getOrCreateSideloadRepo(ctx context.Context) (sqlcgen.Repositor
 	return s.q.CreateRepository(ctx, sqlcgen.CreateRepositoryParams{
 		IndexUrl:    sideloadRepoURL,
 		Name:        sql.NullString{String: "Sideloaded", Valid: true},
-		ContentType: "manga",
+		ContentType: contenttype.Manga,
 	})
 }
 
@@ -593,7 +594,7 @@ func (s *Syncer) ExtensionLanguages(ctx context.Context, q ExtensionQuery) ([]st
 }
 
 func extensionDownloadTarget(ext sqlcgen.Extension, preferAPK bool) (url string, fileExt string, err error) {
-	if ext.ContentType == "novel" && strings.HasSuffix(ext.JarUrl.String, ".js") {
+	if ext.ContentType == contenttype.Novel && strings.HasSuffix(ext.JarUrl.String, ".js") {
 		return ext.JarUrl.String, "js", nil
 	}
 	if preferAPK && ext.ApkUrl != "" {
@@ -1375,7 +1376,7 @@ func (s *Syncer) BackfillChapterNumbers(ctx context.Context) (int, error) {
 func (s *Syncer) fetchChapterSummaries(ctx context.Context, c *sandbox.Client, packageName, contentType, sourceEntryID string) ([]chapterSummary, error) {
 	var summaries []chapterSummary
 	switch contentType {
-	case "anime":
+	case contenttype.Anime:
 		list, err := c.GetEpisodes(ctx, packageName, sourceEntryID)
 		if err != nil {
 			return nil, fmt.Errorf("get episodes for %s/%s: %w", packageName, sourceEntryID, err)

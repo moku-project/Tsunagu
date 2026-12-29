@@ -21,7 +21,9 @@ import (
 	"sync"
 	"time"
 
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/image"
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/netguard"
 	"tsunagu/backend/internal/sandbox"
@@ -195,7 +197,7 @@ func (h *ContentHandler) servePage(w http.ResponseWriter, r *http.Request, chapt
 	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil {
 		http.Error(w, "chapter not found", http.StatusNotFound)
 		return
-	} else if ct != "manga" {
+	} else if ct != contenttype.Manga {
 		http.Error(w, "page content only supports manga chapters", http.StatusBadRequest)
 		return
 	}
@@ -296,7 +298,7 @@ func (h *ContentHandler) warmChapter(chapterID int64, pages int) {
 			}
 		}
 	}
-	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil || ct != "manga" {
+	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil || ct != contenttype.Manga {
 		return
 	}
 	client, err := h.Sc.Ensure(ctx)
@@ -326,7 +328,7 @@ func (h *ContentHandler) serveVideo(w http.ResponseWriter, r *http.Request, chap
 	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil {
 		http.Error(w, "chapter not found", http.StatusNotFound)
 		return
-	} else if ct != "anime" {
+	} else if ct != contenttype.Anime {
 		http.Error(w, "video content only supports anime episodes", http.StatusBadRequest)
 		return
 	}
@@ -540,7 +542,7 @@ func (h *ContentHandler) videoEvents(w http.ResponseWriter, r *http.Request, cha
 func (h *ContentHandler) runProbe(ctx context.Context, chapterID int64, onStage func(string)) probeResult {
 	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil {
 		return probeResult{Stage: "resolve", Error: "chapter not found"}
-	} else if ct != "anime" {
+	} else if ct != contenttype.Anime {
 		return probeResult{Stage: "resolve", Error: "not an anime episode"}
 	}
 
@@ -1464,7 +1466,7 @@ func (h *ContentHandler) serveText(w http.ResponseWriter, r *http.Request, chapt
 	if ct, err := h.Q.GetChapterContentType(ctx, chapterID); err != nil {
 		http.Error(w, "chapter not found", http.StatusNotFound)
 		return
-	} else if ct != "novel" {
+	} else if ct != contenttype.Novel {
 		http.Error(w, "text content only supports novel chapters", http.StatusBadRequest)
 		return
 	}
@@ -1502,26 +1504,9 @@ func textContentType(path string) string {
 	}
 }
 
-func imageContentType(name string) string {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".png":
-		return "image/png"
-	case ".webp":
-		return "image/webp"
-	case ".gif":
-		return "image/gif"
-	case ".avif":
-		return "image/avif"
-	case ".bmp":
-		return "image/bmp"
-	default:
-		return "image/jpeg"
-	}
-}
-
 func serveZipEntry(w http.ResponseWriter, archivePath, entryName string) bool {
 	return localsource.ServeArchiveEntry(w, func(name string, size int64) {
-		w.Header().Set("Content-Type", imageContentType(name))
+		w.Header().Set("Content-Type", image.ContentTypeFromName(name))
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	}, archivePath, entryName)

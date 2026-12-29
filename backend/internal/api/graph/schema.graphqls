@@ -165,8 +165,11 @@ type MetadataMatch {
 
 "A title's standing with one metadata provider."
 type MetadataProvider {
-  "anilist or mangabaka."
+  "The source's key, as in metadataSources."
   provider: String!
+  label: String!
+  "Titles can be searched for and matched to it by hand, and their match fetched again."
+  searchable: Boolean!
   "The entry the title is matched to, if any."
   match: MetadataMatch
   "Unlinked by hand, so nothing matches it to this provider automatically until a match is picked by hand."

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"tsunagu/backend/internal/contenttype"
 )
 
 const (
@@ -38,11 +40,17 @@ type pkceEntry struct {
 	at       time.Time
 }
 
+type MALConfig struct {
+	ClientID     string
+	ClientSecret string
+	PublicURL    string
+}
+
 func NewMAL(cfg MALConfig) *MAL {
 	return &MAL{
 		clientID:     cfg.ClientID,
 		clientSecret: cfg.ClientSecret,
-		callbackURL:  loopbackAsLocalhost(cfg.CallbackURL),
+		callbackURL:  loopbackAsLocalhost(callbackURL(cfg.PublicURL, MALKey)),
 		http:         &http.Client{Timeout: 20 * time.Second},
 		pkce:         map[string]pkceEntry{},
 	}
@@ -68,7 +76,9 @@ func loopbackAsLocalhost(raw string) string {
 
 var errTokenRejected = errors.New("mal: token request rejected")
 
-func (m *MAL) Key() string  { return "mal" }
+const MALKey = "mal"
+
+func (m *MAL) Key() string  { return MALKey }
 func (m *MAL) Name() string { return "MyAnimeList" }
 
 func (m *MAL) Configured() bool { return m.clientID != "" }
@@ -291,6 +301,22 @@ func malSplitID(remoteID string) (kind, id string) {
 
 func malJoinID(kind, id string) string { return kind + ":" + id }
 
+// MALID reads the MyAnimeList id out of a stored remote id.
+func MALID(remoteID string) (int, bool) {
+	_, id := malSplitID(remoteID)
+	n, err := strconv.Atoi(id)
+	return n, err == nil && n > 0
+}
+
+// MALURL is an entry's MyAnimeList page, which lists novels under manga.
+func MALURL(contentType, id string) string {
+	kind := "manga"
+	if contentType == contenttype.Anime {
+		kind = "anime"
+	}
+	return "https://myanimelist.net/" + kind + "/" + id
+}
+
 type malNode struct {
 	ID      int    `json:"id"`
 	Title   string `json:"title"`
@@ -321,9 +347,9 @@ func (m *MAL) Search(ctx context.Context, a Auth, q, contentType string) ([]Sear
 	}
 	kinds := []string{"manga", "anime"}
 	switch contentType {
-	case "anime":
+	case contenttype.Anime:
 		kinds = []string{"anime"}
-	case "manga", "novel":
+	case contenttype.Manga, contenttype.Novel:
 		kinds = []string{"manga"}
 	}
 
@@ -350,13 +376,13 @@ func (m *MAL) Search(ctx context.Context, a Auth, q, contentType string) ([]Sear
 				count, mt = n.NumEpisodes, "ANIME"
 			}
 
-			if contentType == "novel" && !strings.Contains(n.MediaType, "novel") {
+			if contentType == contenttype.Novel && !strings.Contains(n.MediaType, "novel") {
 				continue
 			}
 			res = append(res, SearchResult{
 				RemoteID:         malJoinID(kind, strconv.Itoa(n.ID)),
 				Title:            n.Title,
-				URL:              fmt.Sprintf("https://myanimelist.net/%s/%d", kind, n.ID),
+				URL:              MALURL(kind, strconv.Itoa(n.ID)),
 				CoverURL:         firstNonEmpty(n.MainPic.Large, n.MainPic.Medium),
 				Summary:          truncate(n.Synopsis, 500),
 				TotalChapters:    count,
@@ -378,7 +404,7 @@ func (m *MAL) trackFromNode(kind, id string, n malNode) Track {
 	t := Track{
 		RemoteID:      malJoinID(kind, id),
 		Title:         n.Title,
-		URL:           fmt.Sprintf("https://myanimelist.net/%s/%s", kind, id),
+		URL:           MALURL(kind, id),
 		TotalChapters: n.NumChapters,
 		Status:        StatusPlanToRead,
 	}

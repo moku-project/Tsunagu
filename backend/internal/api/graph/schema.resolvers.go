@@ -19,14 +19,17 @@ import (
 	"tsunagu/backend/internal/api/graph/model"
 	"tsunagu/backend/internal/automation"
 	"tsunagu/backend/internal/backup"
+	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/image"
+	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	syncpkg "tsunagu/backend/internal/sync"
 	"tsunagu/backend/internal/tagvocab"
 	"tsunagu/backend/internal/titles"
+	"tsunagu/backend/internal/tracker"
 )
 
 func (r *chapterResolver) ReadingProgress(ctx context.Context, obj *model.Chapter) (*model.ReadingProgress, error) {
@@ -88,7 +91,7 @@ func (r *chapterResolver) Pages(ctx context.Context, obj *model.Chapter) ([]stri
 
 	if ct, err := r.Q.GetChapterContentType(ctx, chID); err != nil {
 		return nil, err
-	} else if ct != "manga" {
+	} else if ct != contenttype.Manga {
 		return nil, nil
 	}
 	client, err := r.Sc.Ensure(ctx)
@@ -134,7 +137,7 @@ func (r *chapterResolver) VideoStream(ctx context.Context, obj *model.Chapter) (
 	if err != nil {
 		return nil, err
 	}
-	if ct, err := r.Q.GetChapterContentType(ctx, chID); err != nil || ct != "anime" {
+	if ct, err := r.Q.GetChapterContentType(ctx, chID); err != nil || ct != contenttype.Anime {
 		return nil, nil
 	}
 
@@ -333,11 +336,7 @@ func (r *mediaResolver) TrackLinks(ctx context.Context, obj *model.Media) ([]*mo
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.TrackLink, 0, len(links))
-	for _, l := range links {
-		out = append(out, toTrackLink(l, r.Tk.KeyForAccountID(ctx, l.TrackerAccountID)))
-	}
-	return out, nil
+	return r.toTrackLinks(ctx, links), nil
 }
 
 func (r *mediaResolver) Metadata(ctx context.Context, obj *model.Media) (*model.MetadataMatch, error) {
@@ -368,7 +367,7 @@ func (r *mediaResolver) MetadataProviders(ctx context.Context, obj *model.Media)
 	}
 	out := make([]*model.MetadataProvider, 0, len(states))
 	for _, s := range states {
-		p := &model.MetadataProvider{Provider: s.Provider, Dismissed: s.Dismissed}
+		p := &model.MetadataProvider{Provider: s.Source.Key, Label: s.Source.Label, Searchable: s.Source.Lookup != nil, Dismissed: s.Dismissed}
 		if s.Link != nil {
 			p.Match = toMetadataMatch(*s.Link)
 		}
@@ -418,13 +417,13 @@ func (r *metadataMatchResolver) MalURL(ctx context.Context, obj *model.MetadataM
 	if err != nil || malID == nil {
 		return nil, err
 	}
-	kind := "manga"
+	var contentType string
 	if id, perr := parseID(obj.MediaID); perr == nil {
-		if m, merr := r.Q.GetMedia(ctx, id); merr == nil && m.ContentType == "anime" {
-			kind = "anime"
+		if m, merr := r.Q.GetMedia(ctx, id); merr == nil {
+			contentType = m.ContentType
 		}
 	}
-	u := fmt.Sprintf("https://myanimelist.net/%s/%d", kind, *malID)
+	u := tracker.MALURL(contentType, strconv.Itoa(int(*malID)))
 	return &u, nil
 }
 
@@ -1135,7 +1134,7 @@ func (r *mutationResolver) RelocateLocalSource(ctx context.Context, newPath stri
 		return nil, err
 	}
 	persist := res.NewPath
-	if abs, aerr := filepath.Abs(filepath.Join(r.MediaDir, "local")); aerr == nil && abs == res.NewPath {
+	if abs, aerr := filepath.Abs(r.Ls.DefaultDir()); aerr == nil && abs == res.NewPath {
 		persist = ""
 	}
 	if _, err := r.Cfg.Set(ctx, "local_source_dir", persist); err != nil {
@@ -1429,7 +1428,7 @@ func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey str
 	var row sqlcgen.Medium
 	if err == sql.ErrNoRows {
 		row, err = r.Q.CreateSourcelessMedia(ctx, sqlcgen.CreateSourcelessMediaParams{
-			ExtensionName: trackerStubLabel(key),
+			ExtensionName: r.Tk.Name(key),
 			ExternalID:    externalID,
 			ContentType:   ct,
 			Title:         name,
@@ -1439,7 +1438,7 @@ func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey str
 			return nil, err
 		}
 	} else {
-		if existing.ExtensionName == "Local" {
+		if existing.ExtensionName == localsource.ExtensionName {
 			return nil, fmt.Errorf("external id %s is already used by local media", externalID)
 		}
 		row, err = r.Q.UpdateSourcelessMedia(ctx, sqlcgen.UpdateSourcelessMediaParams{
@@ -1519,11 +1518,7 @@ func (r *mutationResolver) PullTracker(ctx context.Context, mediaID string) ([]*
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.TrackLink, 0, len(links))
-	for _, l := range links {
-		out = append(out, toTrackLink(l, r.Tk.KeyForAccountID(ctx, l.TrackerAccountID)))
-	}
-	return out, nil
+	return r.toTrackLinks(ctx, links), nil
 }
 
 func (r *mutationResolver) ApplyMetadataMatch(ctx context.Context, mediaID string, providerID string, provider *string) (*model.Media, error) {
@@ -2443,7 +2438,7 @@ func (r *queryResolver) SkipTimestamps(ctx context.Context, chapterID string, ep
 		return nil, err
 	}
 	media, err := r.Q.GetMedia(ctx, ch.MediaID)
-	if err != nil || media.ContentType != "anime" || !ch.Number.Valid || ch.Number.Float64 <= 0 {
+	if err != nil || media.ContentType != contenttype.Anime || !ch.Number.Valid || ch.Number.Float64 <= 0 {
 		return []*model.SkipMarker{}, nil
 	}
 	malID, err := r.Md.MalID(ctx, ch.MediaID)

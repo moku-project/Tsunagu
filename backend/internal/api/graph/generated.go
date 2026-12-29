@@ -257,16 +257,6 @@ type ComplexityRoot struct {
 		Total           func(childComplexity int) int
 	}
 
-	MangaBakaStatus struct {
-		Enabled        func(childComplexity int) int
-		Error          func(childComplexity int) int
-		LastImportedAt func(childComplexity int) int
-		Matched        func(childComplexity int) int
-		NextRunAt      func(childComplexity int) int
-		Running        func(childComplexity int) int
-		Skipped        func(childComplexity int) int
-	}
-
 	Media struct {
 		AddedAt             func(childComplexity int) int
 		Artist              func(childComplexity int) int
@@ -362,6 +352,16 @@ type ComplexityRoot struct {
 		URL         func(childComplexity int) int
 	}
 
+	MetadataDownload struct {
+		Error          func(childComplexity int) int
+		EveryDays      func(childComplexity int) int
+		LastImportedAt func(childComplexity int) int
+		Matched        func(childComplexity int) int
+		NextRunAt      func(childComplexity int) int
+		Running        func(childComplexity int) int
+		Skipped        func(childComplexity int) int
+	}
+
 	MetadataMatch struct {
 		Confidence func(childComplexity int) int
 		CoverURL   func(childComplexity int) int
@@ -377,9 +377,24 @@ type ComplexityRoot struct {
 	}
 
 	MetadataProvider struct {
-		Dismissed func(childComplexity int) int
-		Match     func(childComplexity int) int
-		Provider  func(childComplexity int) int
+		Dismissed  func(childComplexity int) int
+		Label      func(childComplexity int) int
+		Match      func(childComplexity int) int
+		Provider   func(childComplexity int) int
+		Searchable func(childComplexity int) int
+	}
+
+	MetadataSource struct {
+		Covers     func(childComplexity int) int
+		Credit     func(childComplexity int) int
+		CreditURL  func(childComplexity int) int
+		Download   func(childComplexity int) int
+		Enabled    func(childComplexity int) int
+		Key        func(childComplexity int) int
+		Label      func(childComplexity int) int
+		Optional   func(childComplexity int) int
+		Searchable func(childComplexity int) int
+		Site       func(childComplexity int) int
 	}
 
 	MigrateMangaFormatResult struct {
@@ -442,7 +457,6 @@ type ComplexityRoot struct {
 		DismissDuplicate           func(childComplexity int, mediaID string, otherMediaID string) int
 		EnqueueDownload            func(childComplexity int, mediaID string, chapterIds []string) int
 		ExportMihonBackup          func(childComplexity int) int
-		ImportMangaBaka            func(childComplexity int) int
 		ImportMihonBackup          func(childComplexity int, name string) int
 		ImportReadingHistory       func(childComplexity int, source string, sessions []*model.ReadingSessionInput, days []*model.ReadingDayInput) int
 		InstallCloudflareSolver    func(childComplexity int) int
@@ -481,12 +495,14 @@ type ComplexityRoot struct {
 		RestoreDatabaseBackup      func(childComplexity int, name string) int
 		ResyncTrack                func(childComplexity int, linkID string) int
 		RetryDownload              func(childComplexity int, mediaID string, chapterID string) int
+		RunMetadataDownload        func(childComplexity int, key string) int
 		SetActiveMediaSource       func(childComplexity int, sourceID string) int
 		SetChaptersBookmarked      func(childComplexity int, mediaID string, chapterIds []string, bookmarked bool) int
 		SetFolderContentTypes      func(childComplexity int, folderID string, contentTypes []model.ContentType) int
 		SetInLibrary               func(childComplexity int, mediaID string, inLibrary bool) int
 		SetMediaAutomation         func(childComplexity int, mediaID string, input model.MediaAutomationInput) int
 		SetMediaCover              func(childComplexity int, mediaID string, url *string) int
+		SetMetadataSourceEnabled   func(childComplexity int, key string, enabled bool) int
 		SetPassword                func(childComplexity int, newPassword string) int
 		SetSourcePreference        func(childComplexity int, extensionID string, key string, value string) int
 		SetSyncDeviceName          func(childComplexity int, name string) int
@@ -543,11 +559,11 @@ type ComplexityRoot struct {
 		LibraryTags              func(childComplexity int, minCount *int32) int
 		LibraryUpdateStatus      func(childComplexity int) int
 		LocalSourceSearch        func(childComplexity int, query *string, page *int32) int
-		MangaBaka                func(childComplexity int) int
 		Media                    func(childComplexity int, id string) int
 		MediaAutomation          func(childComplexity int, mediaID string) int
 		MediaAutomationOverrides func(childComplexity int) int
 		MediaInFolder            func(childComplexity int, folderID string) int
+		MetadataSources          func(childComplexity int) int
 		MigrationJob             func(childComplexity int) int
 		PopularManga             func(childComplexity int, extensionID string, page *int32) int
 		ReadingProgress          func(childComplexity int, mediaID string, extensionID *string, externalID *string) int
@@ -1041,7 +1057,8 @@ type MutationResolver interface {
 	ImportReadingHistory(ctx context.Context, source string, sessions []*model.ReadingSessionInput, days []*model.ReadingDayInput) (*model.ReadingHistoryImport, error)
 	ClearReadingHistory(ctx context.Context, mediaID *string) (int32, error)
 	ResetReadingStats(ctx context.Context) (bool, error)
-	ImportMangaBaka(ctx context.Context) (*model.MangaBakaStatus, error)
+	SetMetadataSourceEnabled(ctx context.Context, key string, enabled bool) (*model.MetadataSource, error)
+	RunMetadataDownload(ctx context.Context, key string) (*model.MetadataSource, error)
 	StartMigration(ctx context.Context, items []*model.MigrationItemInput) (*model.MigrationJob, error)
 	CancelMigration(ctx context.Context) (*model.MigrationJob, error)
 	DismissDuplicate(ctx context.Context, mediaID string, otherMediaID string) (bool, error)
@@ -1109,7 +1126,7 @@ type QueryResolver interface {
 	SkipTimestamps(ctx context.Context, chapterID string, episodeLengthMs *int32) ([]*model.SkipMarker, error)
 	ReadingSessions(ctx context.Context, limit *int32, before *time.Time, mediaID *string) ([]*model.ReadingSession, error)
 	ReadingStats(ctx context.Context, timeZone *string) (*model.ReadingStats, error)
-	MangaBaka(ctx context.Context) (*model.MangaBakaStatus, error)
+	MetadataSources(ctx context.Context) ([]*model.MetadataSource, error)
 	MigrationJob(ctx context.Context) (*model.MigrationJob, error)
 	DuplicateTitles(ctx context.Context, mediaID string, limit *int32) ([]*model.DuplicateTitle, error)
 	DuplicateSuggestions(ctx context.Context, limit *int32) ([]*model.DuplicatePair, error)
@@ -2053,49 +2070,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.LibraryUpdateStatus.Total(childComplexity), true
 
-	case "MangaBakaStatus.enabled":
-		if e.ComplexityRoot.MangaBakaStatus.Enabled == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.Enabled(childComplexity), true
-	case "MangaBakaStatus.error":
-		if e.ComplexityRoot.MangaBakaStatus.Error == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.Error(childComplexity), true
-	case "MangaBakaStatus.lastImportedAt":
-		if e.ComplexityRoot.MangaBakaStatus.LastImportedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.LastImportedAt(childComplexity), true
-	case "MangaBakaStatus.matched":
-		if e.ComplexityRoot.MangaBakaStatus.Matched == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.Matched(childComplexity), true
-	case "MangaBakaStatus.nextRunAt":
-		if e.ComplexityRoot.MangaBakaStatus.NextRunAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.NextRunAt(childComplexity), true
-	case "MangaBakaStatus.running":
-		if e.ComplexityRoot.MangaBakaStatus.Running == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.Running(childComplexity), true
-	case "MangaBakaStatus.skipped":
-		if e.ComplexityRoot.MangaBakaStatus.Skipped == nil {
-			break
-		}
-
-		return e.ComplexityRoot.MangaBakaStatus.Skipped(childComplexity), true
-
 	case "Media.addedAt":
 		if e.ComplexityRoot.Media.AddedAt == nil {
 			break
@@ -2581,6 +2555,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MetadataCandidate.URL(childComplexity), true
 
+	case "MetadataDownload.error":
+		if e.ComplexityRoot.MetadataDownload.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Error(childComplexity), true
+	case "MetadataDownload.everyDays":
+		if e.ComplexityRoot.MetadataDownload.EveryDays == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.EveryDays(childComplexity), true
+	case "MetadataDownload.lastImportedAt":
+		if e.ComplexityRoot.MetadataDownload.LastImportedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.LastImportedAt(childComplexity), true
+	case "MetadataDownload.matched":
+		if e.ComplexityRoot.MetadataDownload.Matched == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Matched(childComplexity), true
+	case "MetadataDownload.nextRunAt":
+		if e.ComplexityRoot.MetadataDownload.NextRunAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.NextRunAt(childComplexity), true
+	case "MetadataDownload.running":
+		if e.ComplexityRoot.MetadataDownload.Running == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Running(childComplexity), true
+	case "MetadataDownload.skipped":
+		if e.ComplexityRoot.MetadataDownload.Skipped == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Skipped(childComplexity), true
+
 	case "MetadataMatch.confidence":
 		if e.ComplexityRoot.MetadataMatch.Confidence == nil {
 			break
@@ -2654,6 +2671,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataProvider.Dismissed(childComplexity), true
+	case "MetadataProvider.label":
+		if e.ComplexityRoot.MetadataProvider.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataProvider.Label(childComplexity), true
 	case "MetadataProvider.match":
 		if e.ComplexityRoot.MetadataProvider.Match == nil {
 			break
@@ -2666,6 +2689,73 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataProvider.Provider(childComplexity), true
+	case "MetadataProvider.searchable":
+		if e.ComplexityRoot.MetadataProvider.Searchable == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataProvider.Searchable(childComplexity), true
+
+	case "MetadataSource.covers":
+		if e.ComplexityRoot.MetadataSource.Covers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Covers(childComplexity), true
+	case "MetadataSource.credit":
+		if e.ComplexityRoot.MetadataSource.Credit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Credit(childComplexity), true
+	case "MetadataSource.creditUrl":
+		if e.ComplexityRoot.MetadataSource.CreditURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.CreditURL(childComplexity), true
+	case "MetadataSource.download":
+		if e.ComplexityRoot.MetadataSource.Download == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Download(childComplexity), true
+	case "MetadataSource.enabled":
+		if e.ComplexityRoot.MetadataSource.Enabled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Enabled(childComplexity), true
+	case "MetadataSource.key":
+		if e.ComplexityRoot.MetadataSource.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Key(childComplexity), true
+	case "MetadataSource.label":
+		if e.ComplexityRoot.MetadataSource.Label == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Label(childComplexity), true
+	case "MetadataSource.optional":
+		if e.ComplexityRoot.MetadataSource.Optional == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Optional(childComplexity), true
+	case "MetadataSource.searchable":
+		if e.ComplexityRoot.MetadataSource.Searchable == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Searchable(childComplexity), true
+	case "MetadataSource.site":
+		if e.ComplexityRoot.MetadataSource.Site == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataSource.Site(childComplexity), true
 
 	case "MigrateMangaFormatResult.chaptersAlreadyTarget":
 		if e.ComplexityRoot.MigrateMangaFormatResult.ChaptersAlreadyTarget == nil {
@@ -3075,12 +3165,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ExportMihonBackup(childComplexity), true
-	case "Mutation.importMangaBaka":
-		if e.ComplexityRoot.Mutation.ImportMangaBaka == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Mutation.ImportMangaBaka(childComplexity), true
 	case "Mutation.importMihonBackup":
 		if e.ComplexityRoot.Mutation.ImportMihonBackup == nil {
 			break
@@ -3474,6 +3558,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RetryDownload(childComplexity, args["mediaId"].(string), args["chapterId"].(string)), true
+	case "Mutation.runMetadataDownload":
+		if e.ComplexityRoot.Mutation.RunMetadataDownload == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_runMetadataDownload_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RunMetadataDownload(childComplexity, args["key"].(string)), true
 	case "Mutation.setActiveMediaSource":
 		if e.ComplexityRoot.Mutation.SetActiveMediaSource == nil {
 			break
@@ -3540,6 +3635,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetMediaCover(childComplexity, args["mediaId"].(string), args["url"].(*string)), true
+	case "Mutation.setMetadataSourceEnabled":
+		if e.ComplexityRoot.Mutation.SetMetadataSourceEnabled == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setMetadataSourceEnabled_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetMetadataSourceEnabled(childComplexity, args["key"].(string), args["enabled"].(bool)), true
 	case "Mutation.setPassword":
 		if e.ComplexityRoot.Mutation.SetPassword == nil {
 			break
@@ -4040,12 +4146,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.LocalSourceSearch(childComplexity, args["query"].(*string), args["page"].(*int32)), true
-	case "Query.mangaBaka":
-		if e.ComplexityRoot.Query.MangaBaka == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Query.MangaBaka(childComplexity), true
 	case "Query.media":
 		if e.ComplexityRoot.Query.Media == nil {
 			break
@@ -4085,6 +4185,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.MediaInFolder(childComplexity, args["folderId"].(string)), true
+	case "Query.metadataSources":
+		if e.ComplexityRoot.Query.MetadataSources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.MetadataSources(childComplexity), true
 	case "Query.migrationJob":
 		if e.ComplexityRoot.Query.MigrationJob == nil {
 			break
@@ -5757,7 +5863,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "history.graphqls" "mangabaka.graphqls" "migration.graphqls" "names.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sources.graphqls" "sync.graphqls" "webui.graphqls"
+//go:embed "history.graphqls" "metadata_sources.graphqls" "migration.graphqls" "names.graphqls" "relocate.graphqls" "restore.graphqls" "schema.graphqls" "sources.graphqls" "sync.graphqls" "webui.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -5770,7 +5876,7 @@ func sourceData(filename string) string {
 
 var sources = []*ast.Source{
 	{Name: "history.graphqls", Input: sourceData("history.graphqls"), BuiltIn: false},
-	{Name: "mangabaka.graphqls", Input: sourceData("mangabaka.graphqls"), BuiltIn: false},
+	{Name: "metadata_sources.graphqls", Input: sourceData("metadata_sources.graphqls"), BuiltIn: false},
 	{Name: "migration.graphqls", Input: sourceData("migration.graphqls"), BuiltIn: false},
 	{Name: "names.graphqls", Input: sourceData("names.graphqls"), BuiltIn: false},
 	{Name: "relocate.graphqls", Input: sourceData("relocate.graphqls"), BuiltIn: false},
@@ -6188,26 +6294,6 @@ func (ec *executionContext) childFields_LibraryUpdateStatus(ctx context.Context,
 	return nil, fmt.Errorf("no field named %q was found under type LibraryUpdateStatus", field.Name)
 }
 
-func (ec *executionContext) childFields_MangaBakaStatus(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "enabled":
-		return ec.fieldContext_MangaBakaStatus_enabled(ctx, field)
-	case "running":
-		return ec.fieldContext_MangaBakaStatus_running(ctx, field)
-	case "lastImportedAt":
-		return ec.fieldContext_MangaBakaStatus_lastImportedAt(ctx, field)
-	case "nextRunAt":
-		return ec.fieldContext_MangaBakaStatus_nextRunAt(ctx, field)
-	case "matched":
-		return ec.fieldContext_MangaBakaStatus_matched(ctx, field)
-	case "error":
-		return ec.fieldContext_MangaBakaStatus_error(ctx, field)
-	case "skipped":
-		return ec.fieldContext_MangaBakaStatus_skipped(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type MangaBakaStatus", field.Name)
-}
-
 func (ec *executionContext) childFields_Media(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -6398,6 +6484,26 @@ func (ec *executionContext) childFields_MetadataCandidate(ctx context.Context, f
 	return nil, fmt.Errorf("no field named %q was found under type MetadataCandidate", field.Name)
 }
 
+func (ec *executionContext) childFields_MetadataDownload(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "running":
+		return ec.fieldContext_MetadataDownload_running(ctx, field)
+	case "everyDays":
+		return ec.fieldContext_MetadataDownload_everyDays(ctx, field)
+	case "lastImportedAt":
+		return ec.fieldContext_MetadataDownload_lastImportedAt(ctx, field)
+	case "nextRunAt":
+		return ec.fieldContext_MetadataDownload_nextRunAt(ctx, field)
+	case "matched":
+		return ec.fieldContext_MetadataDownload_matched(ctx, field)
+	case "error":
+		return ec.fieldContext_MetadataDownload_error(ctx, field)
+	case "skipped":
+		return ec.fieldContext_MetadataDownload_skipped(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MetadataDownload", field.Name)
+}
+
 func (ec *executionContext) childFields_MetadataMatch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "mediaId":
@@ -6430,12 +6536,42 @@ func (ec *executionContext) childFields_MetadataProvider(ctx context.Context, fi
 	switch field.Name {
 	case "provider":
 		return ec.fieldContext_MetadataProvider_provider(ctx, field)
+	case "label":
+		return ec.fieldContext_MetadataProvider_label(ctx, field)
+	case "searchable":
+		return ec.fieldContext_MetadataProvider_searchable(ctx, field)
 	case "match":
 		return ec.fieldContext_MetadataProvider_match(ctx, field)
 	case "dismissed":
 		return ec.fieldContext_MetadataProvider_dismissed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MetadataProvider", field.Name)
+}
+
+func (ec *executionContext) childFields_MetadataSource(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "key":
+		return ec.fieldContext_MetadataSource_key(ctx, field)
+	case "label":
+		return ec.fieldContext_MetadataSource_label(ctx, field)
+	case "site":
+		return ec.fieldContext_MetadataSource_site(ctx, field)
+	case "credit":
+		return ec.fieldContext_MetadataSource_credit(ctx, field)
+	case "creditUrl":
+		return ec.fieldContext_MetadataSource_creditUrl(ctx, field)
+	case "covers":
+		return ec.fieldContext_MetadataSource_covers(ctx, field)
+	case "searchable":
+		return ec.fieldContext_MetadataSource_searchable(ctx, field)
+	case "optional":
+		return ec.fieldContext_MetadataSource_optional(ctx, field)
+	case "enabled":
+		return ec.fieldContext_MetadataSource_enabled(ctx, field)
+	case "download":
+		return ec.fieldContext_MetadataSource_download(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MetadataSource", field.Name)
 }
 
 func (ec *executionContext) childFields_MigrateMangaFormatResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -8412,6 +8548,20 @@ func (ec *executionContext) field_Mutation_retryDownload_args(ctx context.Contex
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_runMetadataDownload_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setActiveMediaSource_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -8541,6 +8691,28 @@ func (ec *executionContext) field_Mutation_setMediaCover_args(ctx context.Contex
 		return nil, err
 	}
 	args["url"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setMetadataSourceEnabled_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "enabled",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["enabled"] = arg1
 	return args, nil
 }
 
@@ -13309,167 +13481,6 @@ func (ec *executionContext) fieldContext_LibraryUpdateStatus_finishedAt(_ contex
 	return graphql.NewScalarFieldContext("LibraryUpdateStatus", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
-func (ec *executionContext) _MangaBakaStatus_enabled(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_enabled(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Enabled, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Boolean does not have child fields"))
-}
-
-func (ec *executionContext) _MangaBakaStatus_running(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_running(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Running, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Boolean does not have child fields"))
-}
-
-func (ec *executionContext) _MangaBakaStatus_lastImportedAt(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_lastImportedAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.LastImportedAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
-			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_lastImportedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Time does not have child fields"))
-}
-
-func (ec *executionContext) _MangaBakaStatus_nextRunAt(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_nextRunAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.NextRunAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
-			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_nextRunAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Time does not have child fields"))
-}
-
-func (ec *executionContext) _MangaBakaStatus_matched(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_matched(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Matched, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
-			return ec.marshalNInt2int32(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_matched(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Int does not have child fields"))
-}
-
-func (ec *executionContext) _MangaBakaStatus_error(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_error(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Error, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _MangaBakaStatus_skipped(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MangaBakaStatus_skipped(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Skipped, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_MangaBakaStatus_skipped(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Boolean does not have child fields"))
-}
-
 func (ec *executionContext) _Media_id(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15445,6 +15456,167 @@ func (ec *executionContext) fieldContext_MetadataCandidate_startYear(_ context.C
 	return graphql.NewScalarFieldContext("MetadataCandidate", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
+func (ec *executionContext) _MetadataDownload_running(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_running(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Running, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_everyDays(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_everyDays(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EveryDays, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_everyDays(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_lastImportedAt(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_lastImportedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastImportedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_lastImportedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_nextRunAt(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_nextRunAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NextRunAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_nextRunAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_matched(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_matched(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Matched, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_matched(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_error(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_skipped(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_skipped(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Skipped, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_skipped(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _MetadataMatch_mediaId(ctx context.Context, field graphql.CollectedField, obj *model.MetadataMatch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15721,6 +15893,52 @@ func (ec *executionContext) fieldContext_MetadataProvider_provider(_ context.Con
 	return graphql.NewScalarFieldContext("MetadataProvider", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
+func (ec *executionContext) _MetadataProvider_label(ctx context.Context, field graphql.CollectedField, obj *model.MetadataProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataProvider_label(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataProvider_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataProvider", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataProvider_searchable(ctx context.Context, field graphql.CollectedField, obj *model.MetadataProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataProvider_searchable(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Searchable, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataProvider_searchable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataProvider", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
 func (ec *executionContext) _MetadataProvider_match(ctx context.Context, field graphql.CollectedField, obj *model.MetadataProvider) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15774,6 +15992,245 @@ func (ec *executionContext) _MetadataProvider_dismissed(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_MetadataProvider_dismissed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MetadataProvider", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_key(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_key(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_label(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_label(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Label, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_label(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_site(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_site(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Site, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_site(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_credit(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_credit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Credit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_credit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_creditUrl(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_creditUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreditURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_creditUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_covers(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_covers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Covers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []model.ContentType) graphql.Marshaler {
+			return ec.marshalNContentType2ᚕtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐContentTypeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_covers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type ContentType does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_searchable(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_searchable(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Searchable, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_searchable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_optional(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_optional(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Optional, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_optional(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_enabled(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_enabled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Enabled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataSource", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataSource_download(ctx context.Context, field graphql.CollectedField, obj *model.MetadataSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataSource_download(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Download, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MetadataDownload) graphql.Marshaler {
+			return ec.marshalOMetadataDownload2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataDownload(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataSource_download(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MetadataSource",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MetadataDownload(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _MigrateMangaFormatResult_chaptersMigrated(ctx context.Context, field graphql.CollectedField, obj *model.MigrateMangaFormatResult) (ret graphql.Marshaler) {
@@ -19495,34 +19952,90 @@ func (ec *executionContext) fieldContext_Mutation_resetReadingStats(_ context.Co
 	return graphql.NewScalarFieldContext("Mutation", field, true, true, errors.New("field of type Boolean does not have child fields"))
 }
 
-func (ec *executionContext) _Mutation_importMangaBaka(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_setMetadataSourceEnabled(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_importMangaBaka(ctx, field)
+			return ec.fieldContext_Mutation_setMetadataSourceEnabled(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Mutation().ImportMangaBaka(ctx)
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetMetadataSourceEnabled(ctx, fc.Args["key"].(string), fc.Args["enabled"].(bool))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.MangaBakaStatus) graphql.Marshaler {
-			return ec.marshalNMangaBakaStatus2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMangaBakaStatus(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MetadataSource) graphql.Marshaler {
+			return ec.marshalNMetadataSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSource(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_importMangaBaka(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_setMetadataSourceEnabled(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MangaBakaStatus(ctx, field)
+			return ec.childFields_MetadataSource(ctx, field)
 		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setMetadataSourceEnabled_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_runMetadataDownload(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_runMetadataDownload(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RunMetadataDownload(ctx, fc.Args["key"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MetadataSource) graphql.Marshaler {
+			return ec.marshalNMetadataSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSource(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_runMetadataDownload(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MetadataSource(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_runMetadataDownload_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -22147,33 +22660,33 @@ func (ec *executionContext) fieldContext_Query_readingStats(ctx context.Context,
 	return fc, nil
 }
 
-func (ec *executionContext) _Query_mangaBaka(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Query_metadataSources(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_mangaBaka(ctx, field)
+			return ec.fieldContext_Query_metadataSources(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().MangaBaka(ctx)
+			return ec.Resolvers.Query().MetadataSources(ctx)
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.MangaBakaStatus) graphql.Marshaler {
-			return ec.marshalNMangaBakaStatus2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMangaBakaStatus(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.MetadataSource) graphql.Marshaler {
+			return ec.marshalNMetadataSource2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSourceᚄ(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Query_mangaBaka(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Query_metadataSources(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Query",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_MangaBakaStatus(ctx, field)
+			return ec.childFields_MetadataSource(ctx, field)
 		},
 	}
 	return fc, nil
@@ -31494,74 +32007,6 @@ func (ec *executionContext) _LibraryUpdateStatus(ctx context.Context, sel ast.Se
 	return out
 }
 
-var mangaBakaStatusImplementors = []string{"MangaBakaStatus"}
-
-func (ec *executionContext) _MangaBakaStatus(ctx context.Context, sel ast.SelectionSet, obj *model.MangaBakaStatus) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, mangaBakaStatusImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferredFieldSet := graphql.NewFieldSet(nil)
-	deferLabelToView := make(map[string]*graphql.FieldSetView)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("MangaBakaStatus")
-		case "enabled":
-			out.Values[i] = ec._MangaBakaStatus_enabled(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "running":
-			out.Values[i] = ec._MangaBakaStatus_running(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "lastImportedAt":
-			out.Values[i] = ec._MangaBakaStatus_lastImportedAt(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "nextRunAt":
-			out.Values[i] = ec._MangaBakaStatus_nextRunAt(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "matched":
-			out.Values[i] = ec._MangaBakaStatus_matched(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "error":
-			out.Values[i] = ec._MangaBakaStatus_error(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "skipped":
-			out.Values[i] = ec._MangaBakaStatus_skipped(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
-
-	ec.ProcessDeferredGroup(graphql.DeferredGroup{
-		Defers:   deferLabelToView,
-		Path:     graphql.GetPath(ctx),
-		FieldSet: deferredFieldSet,
-		Context:  ctx,
-	})
-
-	return out
-}
-
 var mediaImplementors = []string{"Media"}
 
 func (ec *executionContext) _Media(ctx context.Context, sel ast.SelectionSet, obj *model.Media) graphql.Marshaler {
@@ -32853,6 +33298,74 @@ func (ec *executionContext) _MetadataCandidate(ctx context.Context, sel ast.Sele
 	return out
 }
 
+var metadataDownloadImplementors = []string{"MetadataDownload"}
+
+func (ec *executionContext) _MetadataDownload(ctx context.Context, sel ast.SelectionSet, obj *model.MetadataDownload) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, metadataDownloadImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MetadataDownload")
+		case "running":
+			out.Values[i] = ec._MetadataDownload_running(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "everyDays":
+			out.Values[i] = ec._MetadataDownload_everyDays(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastImportedAt":
+			out.Values[i] = ec._MetadataDownload_lastImportedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "nextRunAt":
+			out.Values[i] = ec._MetadataDownload_nextRunAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "matched":
+			out.Values[i] = ec._MetadataDownload_matched(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._MetadataDownload_error(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "skipped":
+			out.Values[i] = ec._MetadataDownload_skipped(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
 var metadataMatchImplementors = []string{"MetadataMatch"}
 
 func (ec *executionContext) _MetadataMatch(ctx context.Context, sel ast.SelectionSet, obj *model.MetadataMatch) graphql.Marshaler {
@@ -33024,6 +33537,16 @@ func (ec *executionContext) _MetadataProvider(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "label":
+			out.Values[i] = ec._MetadataProvider_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "searchable":
+			out.Values[i] = ec._MetadataProvider_searchable(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "match":
 			out.Values[i] = ec._MetadataProvider_match(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -33032,6 +33555,89 @@ func (ec *executionContext) _MetadataProvider(ctx context.Context, sel ast.Selec
 		case "dismissed":
 			out.Values[i] = ec._MetadataProvider_dismissed(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
+
+	ec.ProcessDeferredGroup(graphql.DeferredGroup{
+		Defers:   deferLabelToView,
+		Path:     graphql.GetPath(ctx),
+		FieldSet: deferredFieldSet,
+		Context:  ctx,
+	})
+
+	return out
+}
+
+var metadataSourceImplementors = []string{"MetadataSource"}
+
+func (ec *executionContext) _MetadataSource(ctx context.Context, sel ast.SelectionSet, obj *model.MetadataSource) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, metadataSourceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferredFieldSet := graphql.NewFieldSet(nil)
+	deferLabelToView := make(map[string]*graphql.FieldSetView)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MetadataSource")
+		case "key":
+			out.Values[i] = ec._MetadataSource_key(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "label":
+			out.Values[i] = ec._MetadataSource_label(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "site":
+			out.Values[i] = ec._MetadataSource_site(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "credit":
+			out.Values[i] = ec._MetadataSource_credit(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "creditUrl":
+			out.Values[i] = ec._MetadataSource_creditUrl(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "covers":
+			out.Values[i] = ec._MetadataSource_covers(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "searchable":
+			out.Values[i] = ec._MetadataSource_searchable(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "optional":
+			out.Values[i] = ec._MetadataSource_optional(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "enabled":
+			out.Values[i] = ec._MetadataSource_enabled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "download":
+			out.Values[i] = ec._MetadataSource_download(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -33830,9 +34436,16 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "importMangaBaka":
+		case "setMetadataSourceEnabled":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_importMangaBaka(ctx, field)
+				return ec._Mutation_setMetadataSourceEnabled(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runMetadataDownload":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_runMetadataDownload(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -35008,7 +35621,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
-		case "mangaBaka":
+		case "metadataSources":
 			field := field
 
 			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
@@ -35017,7 +35630,7 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 						ec.Error(ctx, ec.Recover(ctx, r))
 					}
 				}()
-				res = ec._Query_mangaBaka(ctx, field)
+				res = ec._Query_metadataSources(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -38618,16 +39231,6 @@ func (ec *executionContext) marshalNLibraryUpdateStatus2ᚖtsunaguᚋbackendᚋi
 	return ec._LibraryUpdateStatus(ctx, sel, v)
 }
 
-func (ec *executionContext) marshalNMangaBakaStatus2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMangaBakaStatus(ctx context.Context, sel ast.SelectionSet, v *model.MangaBakaStatus) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._MangaBakaStatus(ctx, sel, v)
-}
-
 func (ec *executionContext) marshalNMedia2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMediaᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Media) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -38771,6 +39374,32 @@ func (ec *executionContext) marshalNMetadataProvider2ᚖtsunaguᚋbackendᚋinte
 		return graphql.Null
 	}
 	return ec._MetadataProvider(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNMetadataSource2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSourceᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.MetadataSource) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMetadataSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSource(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMetadataSource2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataSource(ctx context.Context, sel ast.SelectionSet, v *model.MetadataSource) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._MetadataSource(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMigrateMangaFormatResult2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMigrateMangaFormatResult(ctx context.Context, sel ast.SelectionSet, v *model.MigrateMangaFormatResult) graphql.Marshaler {
@@ -40148,6 +40777,13 @@ func (ec *executionContext) marshalOMedia2ᚖtsunaguᚋbackendᚋinternalᚋapi�
 		return graphql.Null
 	}
 	return ec._Media(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOMetadataDownload2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataDownload(ctx context.Context, sel ast.SelectionSet, v *model.MetadataDownload) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._MetadataDownload(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOMetadataMatch2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataMatch(ctx context.Context, sel ast.SelectionSet, v *model.MetadataMatch) graphql.Marshaler {

@@ -11,6 +11,7 @@ import (
 
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/localsource"
+	"tsunagu/backend/internal/metadata"
 )
 
 type Loaders struct {
@@ -563,7 +564,7 @@ func metadataLinkByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([
 		}
 		m := make(map[int64]*sqlcgen.MetadataLink, len(keys))
 		for i := range rows {
-			if rows[i].Provider == "anilist" {
+			if rows[i].Provider == metadata.AniList {
 				r := rows[i]
 				m[r.MediaID] = &r
 			}
