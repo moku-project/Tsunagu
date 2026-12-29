@@ -25,7 +25,7 @@ func TestGuardGivesUpOnSlowOrMeteredConnections(t *testing.T) {
 	if err := g.check(start.Add(probeTime / 2)); err != nil {
 		t.Errorf("judged before the probe ended: %v", err)
 	}
-	if err := g.check(start.Add(probeTime)); err != ErrSlow {
+	if err := g.check(start.Add(probeTime)); err != errSlow {
 		t.Errorf("1 MB in %s of 200 MB: %v, want ErrSlow", probeTime, err)
 	}
 	g.read = 50 << 20
@@ -33,7 +33,7 @@ func TestGuardGivesUpOnSlowOrMeteredConnections(t *testing.T) {
 		t.Errorf("50 MB in %s of 200 MB: %v, want it to carry on", probeTime, err)
 	}
 	g.metered = func() bool { return true }
-	if err := g.check(start.Add(probeTime)); err != ErrMetered {
+	if err := g.check(start.Add(probeTime)); err != errMetered {
 		t.Errorf("after switching to a hotspot: %v, want ErrMetered", err)
 	}
 	g.w = watch{}

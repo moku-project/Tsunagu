@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,7 +20,6 @@ import (
 	"tsunagu/backend/internal/contentfilter"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/flaresolverr"
-	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/metadata"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/titles"
@@ -374,7 +372,7 @@ func extensionDisplayName(name, lang string) string {
 	return name + " (" + strings.ToUpper(lang) + ")"
 }
 
-func toExtension(e sqlcgen.Extension, mediaDir string) *model.Extension {
+func toExtension(e sqlcgen.Extension) *model.Extension {
 	var iconURL *string
 	if e.IconUrl.Valid && e.IconUrl.String != "" {
 		u := fmt.Sprintf("/proxy/icon/%d", e.ID)
@@ -405,7 +403,7 @@ func toExtension(e sqlcgen.Extension, mediaDir string) *model.Extension {
 	}
 }
 
-func toMedia(l sqlcgen.Medium, mediaDir string) *model.Media {
+func toMedia(l sqlcgen.Medium) *model.Media {
 	var thumbnailURL *string
 	if (l.CoverOverride.Valid && l.CoverOverride.String != "") ||
 		(l.CoverPath.Valid && l.CoverPath.String != "") ||
@@ -451,11 +449,9 @@ func proxyResourceURL(route, mediaID, chapterID, absURL string, headers map[stri
 }
 
 var (
-	preferredSubLangs   = parseLangCSV(getenv("TSUNAGU_PREFERRED_SUB_LANGS"))
-	preferredAudioLangs = parseLangCSV(getenv("TSUNAGU_PREFERRED_AUDIO_LANGS"))
+	preferredSubLangs   = parseLangCSV(os.Getenv("TSUNAGU_PREFERRED_SUB_LANGS"))
+	preferredAudioLangs = parseLangCSV(os.Getenv("TSUNAGU_PREFERRED_AUDIO_LANGS"))
 )
-
-func getenv(k string) string { return os.Getenv(k) }
 
 func parseLangCSV(s string) []string {
 	var out []string
@@ -698,15 +694,7 @@ func pdfPageURLs(mediaID, chapterID string, count int) []string {
 }
 
 func (r *Resolver) chapterIsPdf(ctx context.Context, chapterID int64) (bool, error) {
-	if l := LoadersFromContext(ctx); l != nil {
-		return l.PdfByChapter.Load(ctx, chapterID)
-	}
-	pages, err := r.Q.ListMangaPages(ctx, chapterID)
-	if err != nil || len(pages) == 0 || !pages[0].LocalPath.Valid {
-		return false, err
-	}
-	archivePath, _, ok := localsource.ParseZipPagePath(pages[0].LocalPath.String)
-	return ok && strings.ToLower(filepath.Ext(archivePath)) == ".pdf", nil
+	return LoadersFromContext(ctx).PdfByChapter.Load(ctx, chapterID)
 }
 
 func (r *Resolver) resolveExtension(ctx context.Context, extensionID string) (sqlcgen.Extension, error) {
@@ -868,7 +856,7 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	var kept []*sandboxv1.EntrySummary
 	listings := make([]titles.Listing, 0, len(resp.Results))
 	for _, res := range resp.Results {
-		if r.Cf != nil && !r.Cf.BrowseAllowed(res.Title, res.GetGenres()) {
+		if !r.Cf.BrowseAllowed(res.Title, res.GetGenres()) {
 			continue
 		}
 		kept = append(kept, res)
@@ -884,7 +872,7 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	results := make([]*model.Media, 0, len(found))
 	for i, f := range found {
 		// Stored titles are listed by genre, so they need the rank their genres give them.
-		if f.GenresAdded && r.Cf != nil {
+		if f.GenresAdded {
 			if err := r.Cf.RecomputeMedia(ctx, f.Title.ID); err != nil {
 				log.Printf("content filter rank for media %d: %v", f.Title.ID, err)
 			}
@@ -895,7 +883,7 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 }
 
 func (r *Resolver) listedMedia(ext sqlcgen.Extension, f titles.Found, listedTitle string) *model.Media {
-	m := toMedia(f.Title, r.MediaDir)
+	m := toMedia(f.Title)
 	if f.Source.Priority != 0 {
 		extID := strconv.FormatInt(ext.ID, 10)
 		m.ExtensionID, m.ExtensionName, m.ExternalID = &extID, ext.Name, f.Source.ExternalID

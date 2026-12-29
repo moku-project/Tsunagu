@@ -42,7 +42,7 @@ type Found struct {
 	GenresAdded bool
 }
 
-// ForSource is ForSource in a transaction of its own.
+// ForSource stores one listing, as ForSources does.
 func (s *Store) ForSource(ctx context.Context, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	found, err := s.ForSources(ctx, []Listing{l})
 	if err != nil {

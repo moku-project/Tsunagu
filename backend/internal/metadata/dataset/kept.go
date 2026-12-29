@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -150,11 +151,7 @@ func (k *kept) aniList(ctx context.Context, ours map[int64]*title) (map[int64]in
 func (k *kept) names(ctx context.Context, ours map[int64]*title) (tally, error) {
 	titlesOf := byKey(ours)
 	out := tally{}
-	keys := make([]int64, 0, len(titlesOf))
-	for key := range titlesOf {
-		keys = append(keys, key)
-	}
-	err := db.InChunks(keys, func(in string, args []any) error {
+	err := db.InChunks(slices.Collect(maps.Keys(titlesOf)), func(in string, args []any) error {
 		rows, err := k.index.QueryContext(ctx, `SELECT key, entry, strength FROM names WHERE key IN `+in, args...)
 		if err != nil {
 			return err

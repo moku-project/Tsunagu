@@ -8,7 +8,6 @@ package graph
 import (
 	"context"
 	"tsunagu/backend/internal/api/graph/model"
-	"tsunagu/backend/internal/db/sqlcgen"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 )
 
@@ -17,12 +16,7 @@ func (r *mediaResolver) Sources(ctx context.Context, obj *model.Media) ([]*model
 	if err != nil {
 		return nil, err
 	}
-	var rows []sqlcgen.ListSourcesOfTitlesRow
-	if l := LoadersFromContext(ctx); l != nil {
-		rows, err = l.SourcesByMedia.Load(ctx, id)
-	} else {
-		rows, err = r.Q.ListSourcesOfTitles(ctx, []int64{id})
-	}
+	rows, err := LoadersFromContext(ctx).SourcesByMedia.Load(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +88,7 @@ func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, e
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) SetActiveMediaSource(ctx context.Context, sourceID string) (*model.Media, error) {
@@ -106,7 +100,7 @@ func (r *mutationResolver) SetActiveMediaSource(ctx context.Context, sourceID st
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) ReorderMediaSources(ctx context.Context, mediaID string, sourceIds []string) (*model.Media, error) {
@@ -124,7 +118,7 @@ func (r *mutationResolver) ReorderMediaSources(ctx context.Context, mediaID stri
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) RemoveMediaSource(ctx context.Context, sourceID string) (*model.Media, error) {
@@ -136,7 +130,7 @@ func (r *mutationResolver) RemoveMediaSource(ctx context.Context, sourceID strin
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) SplitMediaSource(ctx context.Context, sourceID string) (*model.Media, error) {
@@ -148,7 +142,7 @@ func (r *mutationResolver) SplitMediaSource(ctx context.Context, sourceID string
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, fromMediaID string, force *bool) (*model.Media, error) {
@@ -164,5 +158,5 @@ func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, f
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }

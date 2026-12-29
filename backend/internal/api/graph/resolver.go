@@ -64,15 +64,15 @@ type Resolver struct {
 	storageInfoCacheAt time.Time
 }
 
-func (r *Resolver) validateChapterMedia(ctx context.Context, mediaID, chapterID int64) (sqlcgen.Chapter, error) {
+func (r *Resolver) validateChapterMedia(ctx context.Context, mediaID, chapterID int64) error {
 	ch, err := r.Q.GetChapter(ctx, chapterID)
 	if err != nil {
-		return ch, fmt.Errorf("chapter %d: %w", chapterID, err)
+		return fmt.Errorf("chapter %d: %w", chapterID, err)
 	}
 	if ch.MediaID != mediaID {
-		return ch, fmt.Errorf("chapter %d does not belong to media %d", chapterID, mediaID)
+		return fmt.Errorf("chapter %d does not belong to media %d", chapterID, mediaID)
 	}
-	return ch, nil
+	return nil
 }
 
 func (r *Resolver) persistSupportsLatest(ctx context.Context, ext sqlcgen.Extension, loaded *sandboxv1.ExtensionList) sqlcgen.Extension {
@@ -101,4 +101,16 @@ func (r *Resolver) serving() *titles.Serving {
 		return titles.NewServing(r.Q)
 	}
 	return r.Sv
+}
+
+// sourceChanged lets a metadata source's download act on a new setting, and gives the source as it now stands.
+func (r *Resolver) sourceChanged(ctx context.Context, key string) (*model.MetadataSource, error) {
+	if im := r.Imports[key]; im != nil {
+		im.Wake(ctx)
+	}
+	src, err := r.Md.Source(key)
+	if err != nil {
+		return nil, err
+	}
+	return r.toMetadataSource(ctx, src), nil
 }

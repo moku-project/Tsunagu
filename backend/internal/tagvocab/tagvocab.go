@@ -150,16 +150,16 @@ var index = func() map[string]Tag {
 	m := make(map[string]Tag, len(vocab)*2)
 	for _, e := range vocab {
 		t := Tag{Name: e.name, Kind: e.kind}
-		m[Key(e.name)] = t
+		m[key(e.name)] = t
 		for _, a := range e.aliases {
-			m[Key(a)] = t
+			m[key(a)] = t
 		}
 	}
 	return m
 }()
 
-// Key folds case, accents, punctuation and spacing, so "Sci-fi" and "sci fi" compare equal.
-func Key(s string) string {
+// key folds case, accents, punctuation and spacing, so "Sci-fi" and "sci fi" compare equal.
+func key(s string) string {
 	var b strings.Builder
 	space := true
 	for _, r := range norm.NFKD.String(s) {
@@ -188,7 +188,7 @@ var parenthetical = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
 
 // strip drops a category prefix and surrounding marks like a leading "#".
 func strip(raw string) string {
-	if i := strings.IndexByte(raw, ':'); i > 0 && categoryPrefixes[Key(raw[:i])] {
+	if i := strings.IndexByte(raw, ':'); i > 0 && categoryPrefixes[key(raw[:i])] {
 		raw = raw[i+1:]
 	}
 	raw = strings.ReplaceAll(raw, "_", " ")
@@ -198,12 +198,12 @@ func strip(raw string) string {
 }
 
 func lookup(name string) (Tag, bool) {
-	if t, ok := index[Key(name)]; ok {
+	if t, ok := index[key(name)]; ok {
 		return t, true
 	}
 	// "Seinen(M)" is still Seinen.
 	if bare := parenthetical.ReplaceAllString(name, ""); bare != name {
-		t, ok := index[Key(bare)]
+		t, ok := index[key(bare)]
 		return t, ok
 	}
 	return Tag{}, false
@@ -212,7 +212,7 @@ func lookup(name string) (Tag, bool) {
 // Canonical gives the vocabulary's tag for a name, else the name tidied; false for a name with no letters.
 func Canonical(raw string) (Tag, bool) {
 	name := strip(raw)
-	if Key(name) == "" {
+	if key(name) == "" {
 		return Tag{}, false
 	}
 	if t, ok := lookup(name); ok {

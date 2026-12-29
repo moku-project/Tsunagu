@@ -8,7 +8,6 @@ package graph
 import (
 	"context"
 	"tsunagu/backend/internal/api/graph/model"
-	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/titles"
 )
 
@@ -17,12 +16,7 @@ func (r *mediaResolver) Names(ctx context.Context, obj *model.Media) ([]*model.T
 	if err != nil {
 		return nil, err
 	}
-	var rows []sqlcgen.MediaTitle
-	if l := LoadersFromContext(ctx); l != nil {
-		rows, err = l.NamesByMedia.Load(ctx, id)
-	} else {
-		rows, err = r.Q.ListTitleNames(ctx, id)
-	}
+	rows, err := LoadersFromContext(ctx).NamesByMedia.Load(ctx, id)
 	if err != nil {
 		return nil, err
 	}

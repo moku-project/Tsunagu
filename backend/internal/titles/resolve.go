@@ -18,9 +18,8 @@ const (
 
 const keyProviderOrder = "metadata.provider_order"
 
-// ProviderOrder is the server's metadata sources, in the order their details win over the source's.
-// Resolving with a failed read would drop every provider's details, so it's an error; the server records it before anything resolves.
-func ProviderOrder(ctx context.Context, q *sqlcgen.Queries) ([]string, error) {
+// providerOrder is the server's metadata sources, in the order their details win; a failed read is an error, not an empty order.
+func providerOrder(ctx context.Context, q *sqlcgen.Queries) ([]string, error) {
 	v, err := q.GetSetting(ctx, keyProviderOrder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -59,7 +58,7 @@ func SetSourceGenres(ctx context.Context, q *sqlcgen.Queries, sourceID int64, ge
 
 // Resolve rebuilds a title's details, genres and tags: providers in order first, then its active source.
 func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
-	order, err := ProviderOrder(ctx, q)
+	order, err := providerOrder(ctx, q)
 	if err != nil {
 		return err
 	}
@@ -214,7 +213,7 @@ const (
 // ResolveAll resolves every title again once the vocabulary or provider order changes; it reports whether it ran.
 func (s *Store) ResolveAll(ctx context.Context) (bool, error) {
 	q := sqlcgen.New(s.db)
-	providers, err := ProviderOrder(ctx, q)
+	providers, err := providerOrder(ctx, q)
 	if err != nil {
 		return false, err
 	}

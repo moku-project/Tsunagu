@@ -61,7 +61,7 @@ func TestVocabHasNoCollisions(t *testing.T) {
 	owner := map[string]string{}
 	for _, e := range vocab {
 		for _, n := range append([]string{e.name}, e.aliases...) {
-			k := Key(n)
+			k := key(n)
 			if prev, ok := owner[k]; ok && prev != e.name {
 				t.Errorf("%q maps to both %q and %q", n, prev, e.name)
 			}

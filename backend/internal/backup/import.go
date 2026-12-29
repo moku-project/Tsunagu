@@ -24,9 +24,9 @@ type ImportResult struct {
 	Warnings           []string
 }
 
-func derefOr(s *string, fallback string) string {
+func deref(s *string) string {
 	if s == nil {
-		return fallback
+		return ""
 	}
 	return *s
 }
@@ -179,11 +179,11 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			Extension:   ext,
 			ExternalID:  bm.Url,
 			Title:       bm.Title,
-			CoverURL:    derefOr(bm.ThumbnailUrl, ""),
-			Description: derefOr(bm.Description, ""),
+			CoverURL:    deref(bm.ThumbnailUrl),
+			Description: deref(bm.Description),
 			Status:      mangaStatusFromInt[bm.Status],
-			Author:      derefOr(bm.Author, ""),
-			Artist:      derefOr(bm.Artist, ""),
+			Author:      deref(bm.Author),
+			Artist:      deref(bm.Artist),
 			Genres:      bm.Genre,
 			WithDetails: true,
 		})
@@ -215,7 +215,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			Number:      sql.NullFloat64{Float64: chapternum.Resolve(float64(bc.ChapterNumber), bc.Name), Valid: true},
 			UploadedAt:  sql.NullInt64{Int64: bc.DateUpload / 1000, Valid: bc.DateUpload > 0},
 			SourceOrder: sql.NullInt64{Int64: bc.SourceOrder, Valid: true},
-			Scanlator:   derefOr(bc.Scanlator, ""),
+			Scanlator:   deref(bc.Scanlator),
 		})
 		if err != nil {
 			return err

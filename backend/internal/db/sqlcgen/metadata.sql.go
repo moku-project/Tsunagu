@@ -361,7 +361,7 @@ func (q *Queries) ListMediaToBackfill(ctx context.Context, arg ListMediaToBackfi
 
 const listMediaToMatch = `-- name: ListMediaToMatch :many
 SELECT m.id, m.title, m.content_type,
-    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'anilist'), '') AS TEXT) AS anilist_id,
+    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = ?1), '') AS TEXT) AS anilist_id,
     CAST(COALESCE(l.provider_id, '') AS TEXT) AS provider_id,
     CAST(COALESCE(l.locked, 0) AS INTEGER) AS locked,
     CAST(COALESCE(l.confidence, 0) AS REAL) AS confidence,
@@ -369,17 +369,18 @@ SELECT m.id, m.title, m.content_type,
     CAST(COALESCE((SELECT group_concat(x, char(10)) FROM (
         SELECT s.author AS x FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
-        UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = 'anilist'
+        UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = ?1
     )), '') AS TEXT) AS creators
-FROM json_each(?1) j
+FROM json_each(?2) j
 JOIN media m ON m.id = j.value
-LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?2
-WHERE m.content_type IN (SELECT value FROM json_each(?3))
-  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?2)
+LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?3
+WHERE m.content_type IN (SELECT value FROM json_each(?4))
+  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?3)
 ORDER BY m.id
 `
 
 type ListMediaToMatchParams struct {
+	Anilist  string      `json:"anilist"`
 	Ids      interface{} `json:"ids"`
 	Provider string      `json:"provider"`
 	Kinds    interface{} `json:"kinds"`
@@ -398,7 +399,12 @@ type ListMediaToMatchRow struct {
 
 // Every title a source's download covers, browsed ones too, so genre search finds them.
 func (q *Queries) ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Ids, arg.Provider, arg.Kinds)
+	rows, err := q.db.QueryContext(ctx, listMediaToMatch,
+		arg.Anilist,
+		arg.Ids,
+		arg.Provider,
+		arg.Kinds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -746,12 +752,17 @@ func (q *Queries) RecordMetadataMiss(ctx context.Context, arg RecordMetadataMiss
 
 const tiedAniListID = `-- name: TiedAniListID :one
 SELECT CAST(COALESCE((SELECT anilist_id FROM metadata_records
-    WHERE media_id = ? AND provider != 'anilist' AND anilist_id != '' LIMIT 1), '') AS TEXT)
+    WHERE media_id = ?1 AND provider != ?2 AND anilist_id != '' LIMIT 1), '') AS TEXT)
 `
 
+type TiedAniListIDParams struct {
+	MediaID int64  `json:"media_id"`
+	Anilist string `json:"anilist"`
+}
+
 // The AniList entry another provider's match ties a title to; empty when none does.
-func (q *Queries) TiedAniListID(ctx context.Context, mediaID int64) (string, error) {
-	row := q.db.QueryRowContext(ctx, tiedAniListID, mediaID)
+func (q *Queries) TiedAniListID(ctx context.Context, arg TiedAniListIDParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, tiedAniListID, arg.MediaID, arg.Anilist)
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err

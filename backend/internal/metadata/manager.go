@@ -3,13 +3,13 @@ package metadata
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -19,14 +19,6 @@ import (
 	"tsunagu/backend/internal/titlematch"
 	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/tracker"
-)
-
-type matchOutcome int
-
-const (
-	matchOutcomeError matchOutcome = iota
-	matchOutcomeNoMatch
-	matchOutcomeMatched
 )
 
 type Recomputer interface {
@@ -102,7 +94,7 @@ func (m *Manager) Source(key string) (Source, error) {
 	return Source{}, fmt.Errorf("unknown metadata source %q", key)
 }
 
-// lookup is a source that can look up single titles.
+// lookup gives a source that is on and can look up single titles.
 func (m *Manager) lookup(ctx context.Context, key string) (Source, error) {
 	src, err := m.Source(key)
 	switch {
@@ -207,30 +199,30 @@ func (m *Manager) autoMatch(ctx context.Context, mediaID int64, src Source, pati
 }
 
 // tryMatch searches a source for a title and stores a confident match. A title it can't match, or can't store, counts as a miss.
-func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium, src Source) (matchOutcome, error) {
+func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium, src Source) (bool, error) {
 	best, score, err := m.findMatch(ctx, media, src)
 	if err != nil {
 		log.Printf("metadata: search %s for %q: %v", src.Key, media.Title, err)
-		return matchOutcomeError, err
+		return false, err
 	}
 	if score < AutoApplyScore {
 		m.miss(ctx, media.ID, src)
-		return matchOutcomeNoMatch, nil
+		return false, nil
 	}
 	if src.PartialSearch {
 		full, err := src.Lookup.Fetch(ctx, best.ProviderID)
 		if err != nil {
 			log.Printf("metadata: fetch %s match for media %d: %v", src.Key, media.ID, err)
-			return matchOutcomeError, err
+			return false, err
 		}
 		best = *full
 	}
 	if _, err := m.applyCandidate(ctx, media.ID, best, score, false); err != nil {
 		log.Printf("metadata: store %s match for media %d: %v", src.Key, media.ID, err)
 		m.miss(ctx, media.ID, src)
-		return matchOutcomeNoMatch, nil
+		return false, nil
 	}
-	return matchOutcomeMatched, nil
+	return true, nil
 }
 
 func (m *Manager) miss(ctx context.Context, mediaID int64, src Source) {
@@ -244,7 +236,7 @@ const maxSearches = 3
 // findMatch searches a source by the title's names; an entry tied to the title's AniList match wins outright.
 func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium, src Source) (Candidate, float64, error) {
 	if src.Key == AniList {
-		if id, err := m.q.TiedAniListID(ctx, media.ID); err == nil && id != "" {
+		if id, err := m.q.TiedAniListID(ctx, sqlcgen.TiedAniListIDParams{MediaID: media.ID, Anilist: AniList}); err == nil && id != "" {
 			c, err := src.Lookup.Fetch(ctx, id)
 			if err != nil {
 				return Candidate{}, 0, err
@@ -358,7 +350,7 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 			if err != nil {
 				continue
 			}
-			outcome, err := m.tryMatch(ctx, media, src)
+			ok, err := m.tryMatch(ctx, media, src)
 			if err != nil {
 				// A title that fails on its own is set aside, or the same one would come first again after the wait.
 				if ctx.Err() == nil && !errors.Is(err, ErrRateLimited) {
@@ -369,7 +361,7 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 				}
 				break
 			}
-			if outcome == matchOutcomeMatched {
+			if ok {
 				matched++
 			}
 		}
@@ -389,11 +381,8 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 func jsonList(kinds []ContentType) string {
-	quoted := make([]string, len(kinds))
-	for i, k := range kinds {
-		quoted[i] = strconv.Quote(string(k))
-	}
-	return "[" + strings.Join(quoted, ",") + "]"
+	b, _ := json.Marshal(kinds)
+	return string(b)
 }
 
 func (m *Manager) recordMissingNames(ctx context.Context, src Source) {

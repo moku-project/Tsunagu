@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -158,18 +159,11 @@ func (r *downloadResolver) Chapter(ctx context.Context, obj *model.Download) (*m
 	if err != nil {
 		return nil, err
 	}
-	if l := LoadersFromContext(ctx); l != nil {
-		ch, err := l.ChapterByID.Load(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		return toChapter(*ch), nil
-	}
-	ch, err := r.Q.GetChapter(ctx, id)
+	ch, err := LoadersFromContext(ctx).ChapterByID.Load(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return toChapter(ch), nil
+	return toChapter(*ch), nil
 }
 
 func (r *mediaResolver) Description(ctx context.Context, obj *model.Media) (*string, error) {
@@ -339,12 +333,7 @@ func (r *mediaResolver) TrackLinks(ctx context.Context, obj *model.Media) ([]*mo
 	if err != nil {
 		return nil, err
 	}
-	var links []sqlcgen.TrackerLink
-	if l := LoadersFromContext(ctx); l != nil {
-		links, err = l.TrackLinksByMedia.Load(ctx, mid)
-	} else {
-		links, err = r.Tk.LinksByMedia(ctx, mid)
-	}
+	links, err := LoadersFromContext(ctx).TrackLinksByMedia.Load(ctx, mid)
 	if err != nil {
 		return nil, err
 	}
@@ -356,12 +345,7 @@ func (r *mediaResolver) Metadata(ctx context.Context, obj *model.Media) (*model.
 	if err != nil {
 		return nil, err
 	}
-	var link *sqlcgen.MetadataLink
-	if l := LoadersFromContext(ctx); l != nil {
-		link, err = l.MetadataLinkByMedia.Load(ctx, id)
-	} else {
-		link, err = r.Md.Link(ctx, id)
-	}
+	link, err := LoadersFromContext(ctx).MetadataLinkByMedia.Load(ctx, id)
 	if err != nil || link == nil {
 		return nil, err
 	}
@@ -400,7 +384,7 @@ func (r *mediaResolver) Source(ctx context.Context, obj *model.Media) (*model.Ex
 	if err != nil || ext == nil {
 		return nil, err
 	}
-	return toExtension(*ext, r.MediaDir), nil
+	return toExtension(*ext), nil
 }
 
 func (r *mediaResolver) DownloadFolderPath(ctx context.Context, obj *model.Media) (*string, error) {
@@ -735,7 +719,7 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 	if r.Ms != nil {
 		r.Ms.ExtensionsChanged()
 	}
-	return toExtension(ext, r.MediaDir), nil
+	return toExtension(ext), nil
 }
 
 func (r *mutationResolver) InstallExternalExtension(ctx context.Context, url string) (*model.Extension, error) {
@@ -747,7 +731,7 @@ func (r *mutationResolver) InstallExternalExtension(ctx context.Context, url str
 	if err != nil {
 		return nil, err
 	}
-	return toExtension(ext, r.MediaDir), nil
+	return toExtension(ext), nil
 }
 
 func (r *mutationResolver) UninstallExtension(ctx context.Context, packageName string) (*model.Extension, error) {
@@ -762,7 +746,7 @@ func (r *mutationResolver) UninstallExtension(ctx context.Context, packageName s
 	if err != nil {
 		return nil, err
 	}
-	return toExtension(ext, r.MediaDir), nil
+	return toExtension(ext), nil
 }
 
 func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName string) (*model.Extension, error) {
@@ -788,7 +772,7 @@ func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName stri
 		return nil, err
 	}
 	ext = r.persistSupportsLatest(ctx, ext, loaded)
-	return toExtension(ext, r.MediaDir), nil
+	return toExtension(ext), nil
 }
 
 func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inLibrary bool) (*model.Media, error) {
@@ -807,7 +791,7 @@ func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inL
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) MigrateMedia(ctx context.Context, fromMediaID string, toExtensionID string, toExternalID string) (*model.Media, error) {
@@ -822,7 +806,7 @@ func (r *mutationResolver) MigrateMedia(ctx context.Context, fromMediaID string,
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) SyncChapters(ctx context.Context, mediaID string) ([]*model.Chapter, error) {
@@ -905,7 +889,7 @@ func (r *mutationResolver) EnqueueDownload(ctx context.Context, mediaID string, 
 		if err != nil {
 			return nil, err
 		}
-		if _, err := r.validateChapterMedia(ctx, mID, id); err != nil {
+		if err := r.validateChapterMedia(ctx, mID, id); err != nil {
 			return nil, err
 		}
 		d, err := r.Q.EnqueueDownload(ctx, id)
@@ -933,7 +917,7 @@ func (r *mutationResolver) RetryDownload(ctx context.Context, mediaID string, ch
 	if err != nil {
 		return nil, err
 	}
-	if _, err := r.validateChapterMedia(ctx, mID, id); err != nil {
+	if err := r.validateChapterMedia(ctx, mID, id); err != nil {
 		return nil, err
 	}
 	latest, err := r.Q.GetLatestDownloadForChapter(ctx, id)
@@ -962,7 +946,7 @@ func (r *mutationResolver) DeleteDownload(ctx context.Context, mediaID string, c
 		if err != nil {
 			return false, fmt.Errorf("invalid chapter id %q: %w", cid, err)
 		}
-		if _, err := r.validateChapterMedia(ctx, mID, id); err != nil {
+		if err := r.validateChapterMedia(ctx, mID, id); err != nil {
 			return false, err
 		}
 		ids = append(ids, id)
@@ -982,7 +966,7 @@ func (r *mutationResolver) ReorderDownload(ctx context.Context, mediaID string, 
 	if err != nil {
 		return false, fmt.Errorf("invalid chapter id: %w", err)
 	}
-	if _, err := r.validateChapterMedia(ctx, mID, id); err != nil {
+	if err := r.validateChapterMedia(ctx, mID, id); err != nil {
 		return false, err
 	}
 	return true, r.Dm.Reorder(ctx, id, int64(position))
@@ -1029,7 +1013,7 @@ func (r *mutationResolver) RefreshMetadata(ctx context.Context, mediaID string, 
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(entry, r.MediaDir), nil
+	return toMedia(entry), nil
 }
 
 func (r *mutationResolver) RefreshFolder(ctx context.Context, folderID string) ([]*model.Media, error) {
@@ -1051,9 +1035,10 @@ func (r *mutationResolver) RefreshFolder(ctx context.Context, folderID string) (
 		}
 		refreshed, err := r.refreshMediaFull(ctx, c, e.ID, true, true)
 		if err != nil {
+			log.Printf("refresh folder %d: title %d: %v", fid, e.ID, err)
 			continue
 		}
-		out = append(out, toMedia(refreshed, r.MediaDir))
+		out = append(out, toMedia(refreshed))
 	}
 	return out, nil
 }
@@ -1312,7 +1297,7 @@ func (r *mutationResolver) SetMediaCover(ctx context.Context, mediaID string, ur
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string) (*model.Media, error) {
@@ -1333,7 +1318,7 @@ func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string
 	if entry.ExtensionID.Valid {
 		if c, cerr := r.Sc.Ensure(ctx); cerr == nil {
 			if refreshed, rerr := r.Sy.RefreshMetadata(ctx, c, id, false); rerr == nil {
-				return toMedia(refreshed, r.MediaDir), nil
+				return toMedia(refreshed), nil
 			}
 		}
 	}
@@ -1341,7 +1326,7 @@ func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) RescanLocalMedia(ctx context.Context) ([]*model.Media, error) {
@@ -1354,7 +1339,7 @@ func (r *mutationResolver) RescanLocalMedia(ctx context.Context) ([]*model.Media
 	}
 	out := make([]*model.Media, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toMedia(row, r.MediaDir))
+		out = append(out, toMedia(row))
 	}
 	return out, nil
 }
@@ -1382,7 +1367,7 @@ func (r *mutationResolver) RenameLocalSeries(ctx context.Context, mediaID string
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *mutationResolver) TrackerLogin(ctx context.Context, trackerKey string, token string) (*model.Tracker, error) {
@@ -1472,7 +1457,7 @@ func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey str
 	if _, err := r.Tk.Bind(ctx, key, row.ID, rid); err != nil {
 		return nil, err
 	}
-	return toMedia(row, r.MediaDir), nil
+	return toMedia(row), nil
 }
 
 func (r *mutationResolver) UpdateTrack(ctx context.Context, linkID string, status *int32, score *float64, lastChapterRead *float64) (*model.TrackLink, error) {
@@ -1542,7 +1527,7 @@ func (r *mutationResolver) ApplyMetadataMatch(ctx context.Context, mediaID strin
 	if err != nil {
 		return nil, err
 	}
-	return toMedia(updated, r.MediaDir), nil
+	return toMedia(updated), nil
 }
 
 func (r *mutationResolver) UnlinkMetadata(ctx context.Context, mediaID string, provider *string) (bool, error) {
@@ -1570,7 +1555,7 @@ func (r *mutationResolver) RefreshMetadataMatch(ctx context.Context, mediaID str
 	if m, mErr := r.Q.GetMedia(ctx, id); mErr == nil {
 		updated = m
 	}
-	return toMedia(updated, r.MediaDir), nil
+	return toMedia(updated), nil
 }
 
 func (r *mutationResolver) AllowAutoMetadata(ctx context.Context, mediaID string, provider string) (bool, error) {
@@ -1647,7 +1632,7 @@ func (r *queryResolver) MediaInFolder(ctx context.Context, folderID string) ([]*
 	}
 	out := make([]*model.Media, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, toMedia(row, r.MediaDir))
+		out = append(out, toMedia(row))
 	}
 	return out, nil
 }
@@ -1675,7 +1660,7 @@ func (r *queryResolver) AvailableExtensions(ctx context.Context, repositoryID st
 	}
 	out := make([]*model.Extension, 0, len(exts))
 	for _, ext := range exts {
-		out = append(out, toExtension(ext, r.MediaDir))
+		out = append(out, toExtension(ext))
 	}
 	return out, nil
 }
@@ -1687,7 +1672,7 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 	}
 	out := make([]*model.Extension, 0, len(exts))
 	for _, ext := range exts {
-		out = append(out, toExtension(ext, r.MediaDir))
+		out = append(out, toExtension(ext))
 	}
 	return out, nil
 }
@@ -1788,7 +1773,7 @@ func (r *queryResolver) TitlesByGenre(ctx context.Context, genres []string, matc
 	}
 	items := make([]*model.Media, 0, len(rows))
 	for _, m := range rows {
-		items = append(items, toMedia(m, r.MediaDir))
+		items = append(items, toMedia(m))
 	}
 	return &model.MediaPage{Items: items, Total: int32(total), HasMore: q.Offset+len(items) < total}, nil
 }
@@ -1824,7 +1809,7 @@ func (r *queryResolver) Extensions(ctx context.Context, repositoryID *string, qu
 	}
 	out := make([]*model.Extension, 0, len(items))
 	for _, e := range items {
-		out = append(out, toExtension(e, r.MediaDir))
+		out = append(out, toExtension(e))
 	}
 	langs, err := r.Sy.ExtensionLanguages(ctx, q)
 	if err != nil {
@@ -1910,7 +1895,7 @@ func (r *queryResolver) Library(ctx context.Context, filter *model.LibraryFilter
 	}
 	items := make([]*model.Media, 0, len(rows))
 	for _, m := range rows {
-		items = append(items, toMedia(m, r.MediaDir))
+		items = append(items, toMedia(m))
 	}
 	return &model.MediaPage{
 		Items:   items,
@@ -1935,7 +1920,7 @@ func (r *queryResolver) Media(ctx context.Context, id string) (*model.Media, err
 		return nil, err
 	}
 	_ = r.Q.TouchMediaViewed(ctx, mid)
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *queryResolver) Chapter(ctx context.Context, id string) (*model.Chapter, error) {
@@ -2004,7 +1989,7 @@ func (r *queryResolver) ResolveMedia(ctx context.Context, extensionID string, ex
 	if err != nil {
 		return nil, fmt.Errorf("resolve media %s/%s: %w", ext.PackageName, externalID, err)
 	}
-	return toMedia(m, r.MediaDir), nil
+	return toMedia(m), nil
 }
 
 func (r *queryResolver) ReadingProgress(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.ReadingProgress, error) {
@@ -2161,7 +2146,7 @@ func (r *queryResolver) LocalSourceSearch(ctx context.Context, query *string, pa
 	}
 	out := make([]*model.Media, 0, end-start)
 	for _, m := range matched[start:end] {
-		out = append(out, toMedia(m, r.MediaDir))
+		out = append(out, toMedia(m))
 	}
 	return &model.SearchResponse{Results: out, HasNextPage: end < len(matched)}, nil
 }
@@ -2175,7 +2160,7 @@ func (r *queryResolver) DownloadStatus(ctx context.Context, mediaID string, chap
 	if err != nil {
 		return nil, err
 	}
-	if _, err := r.validateChapterMedia(ctx, mID, id); err != nil {
+	if err := r.validateChapterMedia(ctx, mID, id); err != nil {
 		return nil, err
 	}
 	d, err := r.Q.GetLatestDownloadForChapter(ctx, id)
@@ -2281,7 +2266,7 @@ func (r *queryResolver) RecentChapters(ctx context.Context, since *time.Time, li
 				Scanlator:   nonEmptyPtr(row.Scanlator),
 				Bookmarked:  row.Bookmarked,
 			},
-			Media: toMedia(m, r.MediaDir),
+			Media: toMedia(m),
 		})
 	}
 	return out, nil
@@ -2340,7 +2325,7 @@ func (r *queryResolver) ChapterUpdates(ctx context.Context, since *time.Time, li
 				Scanlator:   nonEmptyPtr(row.Scanlator),
 				Bookmarked:  row.Bookmarked,
 			},
-			Media:   toMedia(m, r.MediaDir),
+			Media:   toMedia(m),
 			FoundAt: nullTimePtr(row.FirstSeenAt),
 		})
 	}

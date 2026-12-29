@@ -239,7 +239,7 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 		log.Printf("%s: %v", im.src.Key, err)
 		im.save(ctx, "error", err.Error())
 		skipped := ""
-		if errors.Is(err, ErrMetered) || errors.Is(err, ErrSlow) || errors.Is(err, ErrNoSpace) {
+		if errors.Is(err, errMetered) || errors.Is(err, errSlow) || errors.Is(err, errNoSpace) {
 			skipped = "1"
 		}
 		im.save(ctx, "skipped", skipped)
@@ -256,14 +256,14 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) {
 	w := watch{metered: !force && !im.settings.AllowMetered(), speed: !force}
 	if w.metered && meteredNow() {
-		return Result{}, ErrMetered
+		return Result{}, errMetered
 	}
 	f, err := im.src.Download.Latest(ctx, im.client)
 	if err != nil {
 		return Result{}, err
 	}
 	if _, free, err := hostinfo.DiskStats(im.dir); err == nil && free < f.Unpacked*5/4 {
-		return Result{}, ErrNoSpace
+		return Result{}, errNoSpace
 	}
 	tmp, err := os.MkdirTemp(im.dir, im.tempPattern())
 	if err != nil {
@@ -272,7 +272,7 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 	defer os.RemoveAll(tmp)
 	d, err := fetch(ctx, im.client, f, w, func(r io.Reader) (metadata.Dump, error) { return im.src.Download.Unpack(ctx, r, tmp) })
 	if err != nil {
-		if errors.Is(err, ErrMetered) || errors.Is(err, ErrSlow) {
+		if errors.Is(err, errMetered) || errors.Is(err, errSlow) {
 			return Result{}, err
 		}
 		return Result{}, fmt.Errorf("download the %s database: %w", im.src.Label, err)

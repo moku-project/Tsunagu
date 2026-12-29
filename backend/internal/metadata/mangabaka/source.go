@@ -7,6 +7,9 @@ import (
 	"tsunagu/backend/internal/metadata"
 )
 
+// Key is the name MangaBaka matches are stored under.
+const Key = "mangabaka"
+
 func Source() metadata.Source {
 	return metadata.Source{
 		Key:           Key,

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -102,7 +104,7 @@ func settle(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.D
 			need[id] = true
 		}
 	}
-	entries, err := d.Entries(ctx, keys(need))
+	entries, err := d.Entries(ctx, slices.Collect(maps.Keys(need)))
 	if err != nil {
 		return Result{}, err
 	}
@@ -126,7 +128,7 @@ func settle(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.D
 	for _, c := range chosen {
 		ids[c.entry] = true
 	}
-	matches, err := d.Candidates(ctx, keys(ids))
+	matches, err := d.Candidates(ctx, slices.Collect(maps.Keys(ids)))
 	if err != nil {
 		return Result{}, err
 	}
@@ -150,7 +152,7 @@ func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, id
 		}
 	}
 	idList, _ := json.Marshal(ids)
-	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Ids: string(idList), Provider: src.Key, Kinds: string(kinds)})
+	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Anilist: metadata.AniList, Ids: string(idList), Provider: src.Key, Kinds: string(kinds)})
 	if err != nil {
 		return nil, fmt.Errorf("list titles to match: %w", err)
 	}
@@ -386,14 +388,6 @@ func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64
 // unchanged reports whether a title's match is still what the import read.
 func (t *title) unchanged(now sqlcgen.GetMetadataStandingRow) bool {
 	return now.Present && !now.Dismissed && now.ProviderID == t.stored && (now.Locked != 0) == t.locked
-}
-
-func keys(set map[int64]bool) []int64 {
-	out := make([]int64, 0, len(set))
-	for id := range set {
-		out = append(out, id)
-	}
-	return out
 }
 
 var bracketed = regexp.MustCompile(`\s*[(\[][^()\[\]]*[)\]]\s*$`)

@@ -89,7 +89,7 @@ func (r *Resolver) toReadingSessions(ctx context.Context, sessions []history.Ses
 			continue
 		}
 		out = append(out, &model.ReadingSession{
-			ID: s.ID, Media: toMedia(m, r.MediaDir), StartChapter: chapter(s.StartChapterID), EndChapter: chapter(s.EndChapterID),
+			ID: s.ID, Media: toMedia(m), StartChapter: chapter(s.StartChapterID), EndChapter: chapter(s.EndChapterID),
 			StartPage: int32(s.StartPage), EndPage: int32(s.EndPage),
 			StartedAt: time.UnixMilli(s.StartedAt), EndedAt: time.UnixMilli(s.EndedAt),
 			DurationMs: int32(s.DurationMs), Chapters: int32(s.Chapters),

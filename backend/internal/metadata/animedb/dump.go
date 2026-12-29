@@ -180,8 +180,7 @@ func open(ctx context.Context, path string) (*dump, error) {
 	if err != nil {
 		return nil, err
 	}
-	var n int
-	if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM anime`).Scan(&n); err != nil {
+	if _, err := conn.ExecContext(ctx, `SELECT 1 FROM anime LIMIT 1`); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("read the anime database: %w", err)
 	}

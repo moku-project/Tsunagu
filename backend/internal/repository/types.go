@@ -138,7 +138,7 @@ func stripDirectionalMarks(s string) string {
 	}, s)
 }
 
-func (idx *repoIndex) toParsedExtensions(baseRawURL string) []ParsedExtension {
+func (idx *repoIndex) toParsedExtensions() []ParsedExtension {
 	if idx.ExtensionList == nil {
 		return nil
 	}

@@ -26,9 +26,9 @@ const (
 )
 
 var (
-	ErrMetered = errors.New("the connection is metered")
-	ErrSlow    = errors.New("the connection is too slow to finish the download in time")
-	ErrNoSpace = errors.New("there isn't enough free disk space")
+	errMetered = errors.New("the connection is metered")
+	errSlow    = errors.New("the connection is too slow to finish the download in time")
+	errNoSpace = errors.New("there isn't enough free disk space")
 )
 
 // watch says what a download gives up on.
@@ -60,18 +60,18 @@ func (g *guard) Read(p []byte) (int, error) {
 
 func (g *guard) check(now time.Time) error {
 	if g.w.metered && g.metered() {
-		return ErrMetered
+		return errMetered
 	}
 	elapsed := now.Sub(g.start)
 	if !g.w.speed || elapsed < probeTime || g.size <= 0 {
 		return nil
 	}
 	if g.read == 0 {
-		return ErrSlow
+		return errSlow
 	}
 	left := time.Duration(float64(g.size-g.read) / float64(g.read) * float64(elapsed))
 	if elapsed+left > maxDownload {
-		return ErrSlow
+		return errSlow
 	}
 	return nil
 }

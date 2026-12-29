@@ -304,7 +304,7 @@ type Querier interface {
 	SourceHasGenres(ctx context.Context, sourceID int64) (bool, error)
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
 	// The AniList entry another provider's match ties a title to; empty when none does.
-	TiedAniListID(ctx context.Context, mediaID int64) (string, error)
+	TiedAniListID(ctx context.Context, arg TiedAniListIDParams) (string, error)
 	TouchMediaViewed(ctx context.Context, id int64) error
 	TouchRepositorySync(ctx context.Context, id int64) error
 	UndismissMetadata(ctx context.Context, arg UndismissMetadataParams) error

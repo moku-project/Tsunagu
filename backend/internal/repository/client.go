@@ -240,5 +240,5 @@ func fetchIndexAt(indexURL string) ([]ParsedExtension, error) {
 		)
 	}
 
-	return filterValid(indexURL, idx.toParsedExtensions(apkBaseURL)), nil
+	return filterValid(indexURL, idx.toParsedExtensions()), nil
 }

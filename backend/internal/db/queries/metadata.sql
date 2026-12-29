@@ -80,7 +80,7 @@ ON CONFLICT(media_id, provider) DO UPDATE SET
 -- name: TiedAniListID :one
 -- The AniList entry another provider's match ties a title to; empty when none does.
 SELECT CAST(COALESCE((SELECT anilist_id FROM metadata_records
-    WHERE media_id = ? AND provider != 'anilist' AND anilist_id != '' LIMIT 1), '') AS TEXT);
+    WHERE media_id = sqlc.arg(media_id) AND provider != sqlc.arg(anilist) AND anilist_id != '' LIMIT 1), '') AS TEXT);
 
 -- name: DeleteMetadataRecord :exec
 DELETE FROM metadata_records WHERE media_id = ? AND provider = ?;
@@ -113,7 +113,7 @@ WHERE id = sqlc.arg(id)
 -- name: ListMediaToMatch :many
 -- Every title a source's download covers, browsed ones too, so genre search finds them.
 SELECT m.id, m.title, m.content_type,
-    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'anilist'), '') AS TEXT) AS anilist_id,
+    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = sqlc.arg(anilist)), '') AS TEXT) AS anilist_id,
     CAST(COALESCE(l.provider_id, '') AS TEXT) AS provider_id,
     CAST(COALESCE(l.locked, 0) AS INTEGER) AS locked,
     CAST(COALESCE(l.confidence, 0) AS REAL) AS confidence,
@@ -121,7 +121,7 @@ SELECT m.id, m.title, m.content_type,
     CAST(COALESCE((SELECT group_concat(x, char(10)) FROM (
         SELECT s.author AS x FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
-        UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = 'anilist'
+        UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = sqlc.arg(anilist)
     )), '') AS TEXT) AS creators
 FROM json_each(sqlc.arg(ids)) j
 JOIN media m ON m.id = j.value

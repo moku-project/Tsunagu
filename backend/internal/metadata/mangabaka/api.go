@@ -17,9 +17,6 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// Key is the name MangaBaka matches are stored under.
-const Key = "mangabaka"
-
 const apiURL = "https://api.mangabaka.org/v2/series"
 
 // api looks series up on MangaBaka, which allows 30 requests a minute: enough for single titles, not bulk.

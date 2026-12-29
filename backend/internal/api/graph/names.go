@@ -41,7 +41,7 @@ func (r *queryResolver) mediaByIDs(ctx context.Context, ids []int64) (map[int64]
 		return nil, err
 	}
 	for _, m := range rows {
-		out[m.ID] = toMedia(m, r.MediaDir)
+		out[m.ID] = toMedia(m)
 	}
 	return out, nil
 }

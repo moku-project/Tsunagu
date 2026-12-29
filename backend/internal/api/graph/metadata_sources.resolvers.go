@@ -15,28 +15,14 @@ func (r *mutationResolver) SetMetadataSourceEnabled(ctx context.Context, key str
 	if err := r.Md.SetEnabled(ctx, key, enabled); err != nil {
 		return nil, err
 	}
-	if im := r.Imports[key]; im != nil {
-		im.Wake(ctx)
-	}
-	src, err := r.Md.Source(key)
-	if err != nil {
-		return nil, err
-	}
-	return r.toMetadataSource(ctx, src), nil
+	return r.sourceChanged(ctx, key)
 }
 
 func (r *mutationResolver) SetMetadataSourceKeep(ctx context.Context, key string, keep bool) (*model.MetadataSource, error) {
 	if err := r.Md.SetKeep(ctx, key, keep); err != nil {
 		return nil, err
 	}
-	if im := r.Imports[key]; im != nil {
-		im.Wake(ctx)
-	}
-	src, err := r.Md.Source(key)
-	if err != nil {
-		return nil, err
-	}
-	return r.toMetadataSource(ctx, src), nil
+	return r.sourceChanged(ctx, key)
 }
 
 func (r *mutationResolver) RunMetadataDownload(ctx context.Context, key string) (*model.MetadataSource, error) {

@@ -58,12 +58,12 @@ func TestTitleNamesSearchAndDuplicates(t *testing.T) {
 	}
 
 	r := &Resolver{DB: conn, Q: q}
-	names, err := (&mediaResolver{r}).Names(ctx, toMedia(pokemon, ""))
+	names, err := (&mediaResolver{r}).Names(WithLoaders(ctx, q), toMedia(pokemon))
 	if err != nil || len(names) != 2 || names[0].Origin != "source" || names[0].SourceID == nil {
 		t.Fatalf("names: %+v %v", names, err)
 	}
 
-	id := func(m sqlcgen.Medium) string { return toMedia(m, "").ID }
+	id := func(m sqlcgen.Medium) string { return toMedia(m).ID }
 	dups, err := (&queryResolver{r}).DuplicateTitles(ctx, id(pokemon), nil)
 	if err != nil || len(dups) != 1 || dups[0].Media.ID != id(again) || dups[0].Certain || dups[0].Score != 1 {
 		t.Fatalf("duplicates: %+v %v", dups, err)
