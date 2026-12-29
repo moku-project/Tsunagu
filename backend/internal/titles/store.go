@@ -13,7 +13,12 @@ import (
 // Store runs the operations that change a title's sources, each in one transaction.
 type Store struct {
 	db *sql.DB
+	// stored hears of every batch of titles once it's committed.
+	stored func(ids []int64)
 }
+
+// OnStored calls fn with every batch of titles stored from now on; set it before titles are stored.
+func (s *Store) OnStored(fn func(ids []int64)) { s.stored = fn }
 
 func New(db *sql.DB) *Store { return &Store{db: db} }
 
@@ -70,6 +75,13 @@ func (s *Store) ForSources(ctx context.Context, listings []Listing) ([]Found, er
 	if db.IsUniqueViolation(err) {
 		// Another request created one of these titles first; it's there now.
 		out, err = run()
+	}
+	if err == nil && s.stored != nil {
+		ids := make([]int64, len(out))
+		for i, f := range out {
+			ids[i] = f.Title.ID
+		}
+		s.stored(ids)
 	}
 	return out, err
 }

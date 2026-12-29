@@ -120,7 +120,7 @@ FROM media m
 LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = sqlc.arg(provider)
 WHERE m.content_type IN (SELECT value FROM json_each(sqlc.arg(kinds)))
   AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = sqlc.arg(provider))
-  AND (sqlc.narg(only) IS NULL OR m.id = sqlc.narg(only))
+  AND (sqlc.narg(only) IS NULL OR m.id IN (SELECT value FROM json_each(sqlc.narg(only))))
   AND (m.added_at IS NOT NULL
        OR m.external_id LIKE 'local:%'
        OR COALESCE(m.last_viewed_at, m.updated_at) >= datetime('now', '-30 days')
@@ -130,7 +130,7 @@ ORDER BY m.id;
 -- name: ListNamesToMatch :many
 SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
 WHERE m.content_type IN (SELECT value FROM json_each(sqlc.arg(kinds)))
-  AND (sqlc.narg(only) IS NULL OR m.id = sqlc.narg(only));
+  AND (sqlc.narg(only) IS NULL OR m.id IN (SELECT value FROM json_each(sqlc.narg(only))));
 
 -- name: DismissMetadata :exec
 INSERT OR IGNORE INTO metadata_dismissed (media_id, provider) VALUES (?, ?);

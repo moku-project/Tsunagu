@@ -38,6 +38,7 @@ type Config struct {
 	MetadataBackfill      bool
 	SourceDetailsFetch    bool
 	MetadataImportMetered bool
+	PruneBrowsed          bool
 	IdleTimeoutMin        int
 	TrackerPollHours      int
 	BackupIntervalHours   int

@@ -3,8 +3,10 @@ package dataset
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -91,11 +93,16 @@ func buildIndex(ctx context.Context, d metadata.Dump, dir string) error {
 	return tx.Commit()
 }
 
-// match matches one title against the kept dump.
-func (k *kept) match(ctx context.Context, conn *sql.DB, src metadata.Source, mediaID int64) (Result, error) {
-	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, mediaID)
-	if err != nil || len(ours) == 0 {
+// match matches those of ids with no match yet against the kept dump.
+func (k *kept) match(ctx context.Context, conn *sql.DB, src metadata.Source, ids []int64) (Result, error) {
+	only, _ := json.Marshal(ids)
+	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, string(only))
+	if err != nil {
 		return Result{}, err
+	}
+	maps.DeleteFunc(ours, func(_ int64, t *title) bool { return t.stored != "" })
+	if len(ours) == 0 {
+		return Result{}, nil
 	}
 	byAniList, err := k.aniList(ctx, ours)
 	if err != nil {

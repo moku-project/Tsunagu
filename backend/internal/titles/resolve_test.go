@@ -97,6 +97,23 @@ func TestGenresAndTagsAreMergedOntoTheVocabulary(t *testing.T) {
 	same(t, "tags", f.tags(m.ID), []string{"Dungeon"})
 }
 
+func TestATitleWithNoGenresTakesThemFromItsTags(t *testing.T) {
+	f := newFixture(t)
+	m, _, err := f.store.ForSource(f.ctx, f.listing("src.a", "1", "Frieren"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.record(m.ID, "",
+		sqlcgen.AddMetadataTagParams{Name: "fantasy", Role: titles.RoleTag},
+		sqlcgen.AddMetadataTagParams{Name: "elves", Role: titles.RoleTag},
+	)
+	same(t, "genres", f.genres(m.ID), []string{"Fantasy"})
+	same(t, "tags", f.tags(m.ID), []string{"Elves"})
+	f.record(m.ID, "", sqlcgen.AddMetadataTagParams{Name: "Adventure", Role: titles.RoleGenre})
+	same(t, "genres once a provider names one", f.genres(m.ID), []string{"Adventure"})
+	same(t, "tags once a provider names a genre", f.tags(m.ID), []string{"Elves", "Fantasy"})
+}
+
 func TestARefreshFromTheSourceKeepsTheProvidersGenres(t *testing.T) {
 	f := newFixture(t)
 	l := f.listing("src.a", "1", "Vinland Saga")

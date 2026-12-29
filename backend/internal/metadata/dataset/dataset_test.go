@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -239,7 +240,7 @@ func (d fakeDump) Candidates(_ context.Context, ids []int64) (map[int64]metadata
 
 func (fakeDump) Close() error { return nil }
 
-func TestAKeptDatabaseMatchesATitleByAnyOfItsNames(t *testing.T) {
+func TestAKeptDatabaseMatchesUnmatchedTitlesByAnyOfTheirNames(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +248,9 @@ func TestAKeptDatabaseMatchesATitleByAnyOfItsNames(t *testing.T) {
 	t.Cleanup(func() { conn.Close() })
 	if _, err := conn.Exec(`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES
 		(1, 'a', 'manga', 'Jeoldaehoegwi', CURRENT_TIMESTAMP),
-		(2, 'b', 'manga', 'Nothing Like It', CURRENT_TIMESTAMP)`); err != nil {
+		(2, 'b', 'manga', 'Nothing Like It', CURRENT_TIMESTAMP),
+		(3, 'c', 'manga', 'Regression', CURRENT_TIMESTAMP);
+		INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (3, 'test', '99', 0.9, 0)`); err != nil {
 		t.Fatal(err)
 	}
 	d := fakeDump{names: map[int64][]string{10: {"Absolute Regression", "Jeoldaehoegwi"}, 11: {"Regression"}}}
@@ -262,10 +265,14 @@ func TestAKeptDatabaseMatchesATitleByAnyOfItsNames(t *testing.T) {
 	k := &kept{dump: d, index: ix}
 	t.Cleanup(k.Close)
 	src := metadata.Source{Key: "test", Covers: []metadata.ContentType{metadata.Manga}}
-	for id, want := range map[int64]string{1: "10", 2: ""} {
-		if _, err := k.match(context.Background(), conn, src, id); err != nil {
-			t.Fatal(err)
-		}
+	res, err := k.match(context.Background(), conn, src, []int64{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.matched, []int64{1}) {
+		t.Errorf("matched %v, want only title 1", res.matched)
+	}
+	for id, want := range map[int64]string{1: "10", 2: "", 3: "99"} {
 		if got := linkOf(t, conn, id); got != want {
 			t.Errorf("title %d matched %q, want %q", id, got, want)
 		}

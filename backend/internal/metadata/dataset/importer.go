@@ -310,18 +310,18 @@ func (im *Importer) removeLeftovers() {
 	}
 }
 
-// MatchTitle matches one title against the kept database, if there is one.
-func (im *Importer) MatchTitle(ctx context.Context, mediaID int64) bool {
+// MatchTitles matches titles with no match yet against the kept database, if there is one.
+func (im *Importer) MatchTitles(ctx context.Context, ids []int64) []int64 {
 	im.keptMu.RLock()
 	defer im.keptMu.RUnlock()
 	if im.kept == nil {
-		return false
+		return nil
 	}
-	res, err := im.kept.match(ctx, im.db, im.src, mediaID)
+	res, err := im.kept.match(ctx, im.db, im.src, ids)
 	if err != nil {
-		log.Printf("%s: match title %d against the kept database: %v", im.src.Key, mediaID, err)
+		log.Printf("%s: match %d titles against the kept database: %v", im.src.Key, len(ids), err)
 	}
-	return res.Matched > 0
+	return res.matched
 }
 
 func (im *Importer) keptDir() string { return filepath.Join(im.dir, im.src.Key+".kept") }

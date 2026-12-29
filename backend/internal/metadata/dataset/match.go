@@ -54,6 +54,8 @@ type choice struct {
 type Result struct {
 	Matched int
 	Removed int
+	// matched are the titles it matched.
+	matched []int64
 }
 
 // Match matches the titles a source covers against its dump, and stores what it finds.
@@ -349,6 +351,7 @@ func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64
 		} else if c, ok := matches[o.c.entry]; ok {
 			err = metadata.WriteCandidate(ctx, q, o.media, c, o.c.confidence, t.locked)
 			batch.Matched++
+			batch.matched = append(batch.matched, o.media)
 		}
 		if err != nil {
 			return fmt.Errorf("store the %s match of title %d: %w", provider, o.media, err)
@@ -359,6 +362,7 @@ func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64
 	}
 	res.Matched += batch.Matched
 	res.Removed += batch.Removed
+	res.matched = append(res.matched, batch.matched...)
 	return nil
 }
 

@@ -28,6 +28,7 @@ import (
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/metadata/anilist"
+	"tsunagu/backend/internal/metadata/animedb"
 	"tsunagu/backend/internal/metadata/dataset"
 	"tsunagu/backend/internal/metadata/mangabaka"
 	"tsunagu/backend/internal/mokusync"
@@ -228,7 +229,7 @@ func Start(opts Options) (*Server, error) {
 	}
 	trackerMgr := tracker.NewManager(q, cfg)
 	// The metadata sources, in the order their details win. Removing one here drops what it stored on the next start.
-	metadataMgr := metadata.NewManager(conn, q, []metadata.Source{anilist.Source(), mangabaka.Source()}, cfMgr)
+	metadataMgr := metadata.NewManager(conn, q, []metadata.Source{anilist.Source(), mangabaka.Source(), animedb.Source()}, cfMgr)
 	if err := metadataMgr.RecordOrder(context.Background()); err != nil {
 		return nil, fmt.Errorf("record the metadata sources: %w", err)
 	}
@@ -257,6 +258,7 @@ func Start(opts Options) (*Server, error) {
 	})
 	syncer.SetEnricher(metadataMgr)
 	syncer.SetRecomputer(cfMgr)
+	syncer.Titles().OnStored(func(ids []int64) { s.goBG(func() { metadataMgr.MatchLocally(life, ids) }) })
 
 	sandboxAddr := cfg.SandboxAddr
 	if opts.ExternalSandbox {
@@ -381,7 +383,7 @@ func Start(opts Options) (*Server, error) {
 		}
 		cfMgr.RecomputeIfStale(life)
 	})
-	s.goBG(func() { pruneBrowsedDaily(life, syncer) })
+	s.goBG(func() { pruneBrowsedDaily(life, syncer, func() bool { return store.Config().PruneBrowsed }) })
 	s.goBG(func() {
 		syncer.RunDetailsFetch(life, supervised, func() bool { return store.Config().SourceDetailsFetch })
 	})
@@ -560,7 +562,7 @@ func (s *Server) runCleanups() {
 }
 
 // pruneBrowsedDaily runs a while after startup, so it never slows the first screens, then once a day.
-func pruneBrowsedDaily(ctx context.Context, syncer *sync.Syncer) {
+func pruneBrowsedDaily(ctx context.Context, syncer *sync.Syncer, on func() bool) {
 	wait := 10 * time.Minute
 	for {
 		select {
@@ -569,6 +571,9 @@ func pruneBrowsedDaily(ctx context.Context, syncer *sync.Syncer) {
 		case <-time.After(wait):
 		}
 		wait = 24 * time.Hour
+		if !on() {
+			continue
+		}
 		if n, err := syncer.PruneBrowsed(ctx); err != nil {
 			log.Printf("prune browsed titles: %v", err)
 		} else if n > 0 {

@@ -576,3 +576,16 @@ func TestMergingSettlesAMatchAgainstAnUnlink(t *testing.T) {
 		t.Error("a title kept both a match picked by hand and an unlink")
 	}
 }
+
+func TestEveryStoredBatchIsAnnounced(t *testing.T) {
+	f := newFixture(t)
+	var heard [][]int64
+	f.store.OnStored(func(ids []int64) { heard = append(heard, ids) })
+	found, err := f.store.ForSources(f.ctx, []titles.Listing{f.listing("src.a", "1", "Frieren"), f.listing("src.a", "2", "Dandadan")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 1 || len(heard[0]) != 2 || heard[0][0] != found[0].Title.ID || heard[0][1] != found[1].Title.ID {
+		t.Errorf("heard %v, want the page's two titles once", heard)
+	}
+}

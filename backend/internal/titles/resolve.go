@@ -131,24 +131,32 @@ type weighted struct {
 func resolveTags(fromSource []string, listed []sqlcgen.MetadataTag, use map[string]bool) ([]string, []weighted) {
 	var genres []string
 	isGenre := map[string]bool{}
-	addGenre := func(name string) {
+	addGenre := func(name string, only tagvocab.Kind) {
 		for _, c := range tagvocab.Expand(name) {
-			if !isGenre[c.Name] {
+			if !isGenre[c.Name] && (only == "" || c.Kind == only) {
 				isGenre[c.Name] = true
 				genres = append(genres, c.Name)
 			}
 		}
 	}
 	for _, g := range fromSource {
-		addGenre(g)
+		addGenre(g, "")
+	}
+	for _, t := range listed {
+		if use[t.Provider] && t.Role == RoleGenre {
+			addGenre(t.Name, "")
+		}
+	}
+	// A title nobody names genres for takes them from its tags.
+	if len(genres) == 0 {
+		for _, t := range listed {
+			if use[t.Provider] && t.Role == RoleTag && !t.Spoiler {
+				addGenre(t.Name, tagvocab.Genre)
+			}
+		}
 	}
 	tagAt := map[string]int{}
 	var tags []weighted
-	for _, t := range listed {
-		if use[t.Provider] && t.Role == RoleGenre {
-			addGenre(t.Name)
-		}
-	}
 	for _, t := range listed {
 		if !use[t.Provider] || t.Role != RoleTag || t.Spoiler {
 			continue

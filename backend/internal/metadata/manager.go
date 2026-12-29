@@ -34,8 +34,8 @@ type Recomputer interface {
 
 // Local matches titles against a source's database kept on disk.
 type Local interface {
-	// MatchTitle reports whether it matched the title; false too when nothing is kept.
-	MatchTitle(ctx context.Context, mediaID int64) bool
+	// MatchTitles matches those of ids with no match yet, and gives the ones it matched; none when nothing is kept.
+	MatchTitles(ctx context.Context, ids []int64) []int64
 }
 
 // Manager matches titles with the server's sources, listed in the order their details win.
@@ -140,13 +140,24 @@ func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) error {
 	return nil
 }
 
+// MatchLocally matches titles against every kept database, so even titles only browsed get their genres and tags at once.
+func (m *Manager) MatchLocally(ctx context.Context, ids []int64) {
+	for _, src := range m.sources {
+		if l := m.locals[src.Key]; l != nil && m.Enabled(ctx, src) {
+			for _, id := range l.MatchTitles(ctx, ids) {
+				m.rerank(id)
+			}
+		}
+	}
+}
+
 // autoMatch looks a title up on a source unless it's matched or unlinked there; patient skips titles missed lately.
 func (m *Manager) autoMatch(ctx context.Context, mediaID int64, src Source, patient bool) {
 	media, err := m.q.GetMedia(ctx, mediaID)
 	if err != nil || !src.covers(contentTypeOf(media)) || !m.mayAutoMatch(ctx, mediaID, src.Key) {
 		return
 	}
-	if l := m.locals[src.Key]; l != nil && l.MatchTitle(ctx, mediaID) {
+	if l := m.locals[src.Key]; l != nil && len(l.MatchTitles(ctx, []int64{mediaID})) > 0 {
 		go m.rerank(mediaID)
 		return
 	}
