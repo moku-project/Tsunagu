@@ -119,7 +119,7 @@ data class Video(
 
     /** @since extensions-lib 17 */
     fun copyHttpServer(port: Int): Video {
-        val newHost = "http://localhost:$port"
+        val newHost = "http://${HttpServer.LOOPBACK}:$port"
         return copy(
             videoUrl = localUrl.replace(videoUrl, newHost),
             subtitleTracks = subtitleTracks.map { it.copy(url = localUrl.replace(it.url, newHost)) },

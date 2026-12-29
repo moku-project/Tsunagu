@@ -8,8 +8,9 @@ import fi.iki.elonen.NanoHTTPD
 
 /** @since extensions-lib 17 */
 open class HttpServer : NanoHTTPD(LOOPBACK, 0) {
+    // Aniyomi says localhost, but that may resolve to ::1 and Tsunagu only proxies loopback by IP.
     val url: String
-        get() = "http://localhost:$listeningPort"
+        get() = "http://$LOOPBACK:$listeningPort"
 
     @Volatile
     private var running = false
@@ -34,6 +35,6 @@ open class HttpServer : NanoHTTPD(LOOPBACK, 0) {
         const val PLACEHOLDER_URL = "http://localhost:1"
 
         // Never on the network: it serves whatever the extension fetches.
-        private const val LOOPBACK = "127.0.0.1"
+        internal const val LOOPBACK = "127.0.0.1"
     }
 }
