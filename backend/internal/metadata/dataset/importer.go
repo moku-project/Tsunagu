@@ -118,22 +118,29 @@ func (im *Importer) Status(ctx context.Context) Status {
 	return s
 }
 
-// Wake makes the loop look again after a setting changed, and stops the import of a source switched off.
-func (im *Importer) Wake() {
+// Wake makes the loop look again after a setting changed: a source switched off stops its import, and a due one reads as running straight away.
+func (im *Importer) Wake(ctx context.Context) {
 	if !im.settings.Enabled() {
 		im.mu.Lock()
 		if im.stop != nil {
 			im.stop()
 		}
 		im.mu.Unlock()
+	} else if !time.Now().Before(im.Status(ctx).nextDue()) {
+		im.setRunning(true)
 	}
 	im.signal()
 }
 
 // RunNow imports right away, on any connection; someone asked for it. A source switched off never imports.
 func (im *Importer) RunNow() {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	if im.running {
+		return
+	}
+	im.running = true
 	im.forced.Store(true)
-	im.setRunning(true)
 	im.signal()
 }
 
@@ -174,6 +181,7 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 		return every
 	}
 	if due := im.Status(ctx).nextDue(); !force && time.Now().Before(due) {
+		im.setRunning(false)
 		return time.Until(due)
 	}
 	run, stop := context.WithCancel(ctx)

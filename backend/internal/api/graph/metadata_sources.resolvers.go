@@ -16,7 +16,7 @@ func (r *mutationResolver) SetMetadataSourceEnabled(ctx context.Context, key str
 		return nil, err
 	}
 	if im := r.Imports[key]; im != nil {
-		im.Wake()
+		im.Wake(ctx)
 	}
 	src, err := r.Md.Source(key)
 	if err != nil {

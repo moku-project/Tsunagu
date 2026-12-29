@@ -367,7 +367,7 @@ func (r *mediaResolver) MetadataProviders(ctx context.Context, obj *model.Media)
 	}
 	out := make([]*model.MetadataProvider, 0, len(states))
 	for _, s := range states {
-		p := &model.MetadataProvider{Provider: s.Source.Key, Label: s.Source.Label, Searchable: s.Source.Lookup != nil, Dismissed: s.Dismissed}
+		p := &model.MetadataProvider{Provider: s.Source.Key, Label: s.Source.Label, Searchable: s.Source.Lookup != nil, Enabled: s.Enabled, Dismissed: s.Dismissed}
 		if s.Link != nil {
 			p.Match = toMetadataMatch(*s.Link)
 		}

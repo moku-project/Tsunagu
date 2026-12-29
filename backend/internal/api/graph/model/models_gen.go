@@ -465,6 +465,8 @@ type MetadataProvider struct {
 	Label    string `json:"label"`
 	// Titles can be searched for and matched to it by hand, and their match fetched again.
 	Searchable bool `json:"searchable"`
+	// Switched on in the server's settings; while it's off the server doesn't contact it, so it can't be searched.
+	Enabled bool `json:"enabled"`
 	// The entry the title is matched to, if any.
 	Match *MetadataMatch `json:"match,omitempty"`
 	// Unlinked by hand, so nothing matches it to this provider automatically until a match is picked by hand.

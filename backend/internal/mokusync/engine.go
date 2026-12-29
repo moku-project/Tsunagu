@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,10 +29,13 @@ type Engine struct {
 	hlc    *HLC
 	mu     sync.Mutex
 	// wall overrides the time local changes are stamped with; tests use it to stage concurrent edits.
-	wall     func() int64
-	resolve  resolveState
-	resolver Resolver
-	notify   notifier
+	wall      func() int64
+	resolve   resolveState
+	resolver  Resolver
+	recompute Recomputer
+	// regrouped are titles whose sources the last write moved between titles; guarded by mu.
+	regrouped map[int64]bool
+	notify    notifier
 	// newOps is set while a write stores ops this instance hadn't seen; guarded by mu.
 	newOps bool
 	// remoteChanged tells the runner applied ops may have left titles to fetch.
@@ -78,6 +82,14 @@ func (n *notifier) broadcast() {
 
 // SetResolver lets the runner fetch library titles this instance doesn't have yet.
 func (e *Engine) SetResolver(r Resolver) { e.resolver = r }
+
+// Recomputer ranks a title for the content filter again; what its sources carry decides that.
+type Recomputer interface {
+	RecomputeMedia(ctx context.Context, mediaID int64) error
+}
+
+// SetRecomputer re-ranks titles another device merged or split once they land here.
+func (e *Engine) SetRecomputer(r Recomputer) { e.recompute = r }
 
 // SetSyncPort records the port the peer listener took and starts the firewall check, so the first status has it.
 func (e *Engine) SetSyncPort(port int) {
@@ -200,6 +212,7 @@ func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return fmt.Errorf("lock sync tx: %w", err)
 	}
 	e.newOps = false
+	e.regrouped = nil
 	if err := fn(tx); err != nil {
 		return err
 	}
@@ -212,6 +225,13 @@ func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	}
 	if e.newOps {
 		e.notify.broadcast()
+	}
+	if e.recompute != nil {
+		for id := range e.regrouped {
+			if err := e.recompute.RecomputeMedia(ctx, id); err != nil {
+				log.Printf("moku sync: rank title %d: %v", id, err)
+			}
+		}
 	}
 	return nil
 }
@@ -574,6 +594,11 @@ func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		if err := project(ctx, tx, t); err != nil {
 			return fmt.Errorf("project %s %q %s: %w", t.kind, t.key, t.field, err)
 		}
+		if t.kind == KindTitleSource {
+			if err := e.noteRegrouped(ctx, tx, t); err != nil {
+				return err
+			}
+		}
 	}
 	if folderChanged {
 		if err := e.mergeArrivedFolders(ctx, tx, before); err != nil {
@@ -855,3 +880,25 @@ func nowMillis() int64 { return time.Now().UnixMilli() }
 
 // Named reports whether someone has named this device; pairing and announcing wait until then.
 func (e *Engine) Named() bool { return e.Name() != "" }
+
+// noteRegrouped records the title a source sync moved, and the title the source now sits in.
+func (e *Engine) noteRegrouped(ctx context.Context, tx *sql.Tx, t target) error {
+	if e.regrouped == nil {
+		e.regrouped = map[int64]bool{}
+	}
+	title, ok, err := resolveMedia(ctx, tx, t.key)
+	if err != nil {
+		return err
+	}
+	if ok {
+		e.regrouped[title] = true
+	}
+	holder, ok, err := mediaBySource(ctx, tx, t.field)
+	if err != nil {
+		return err
+	}
+	if ok {
+		e.regrouped[holder] = true
+	}
+	return nil
+}

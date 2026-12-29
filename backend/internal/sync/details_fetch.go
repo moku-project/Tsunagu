@@ -141,11 +141,7 @@ func (s *Syncer) fetchListedDetails(ctx context.Context, sc *sandbox.SupervisedC
 	if err != nil {
 		return err
 	}
-	if s.recompute != nil {
-		if err := s.recompute.RecomputeMedia(ctx, entry.ID); err != nil {
-			log.Printf("details fetch: content filter rank for title %d: %v", entry.ID, err)
-		}
-	}
+	s.rerank(ctx, entry.ID)
 	return nil
 }
 

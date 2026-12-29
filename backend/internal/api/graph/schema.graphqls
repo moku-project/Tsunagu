@@ -170,6 +170,8 @@ type MetadataProvider {
   label: String!
   "Titles can be searched for and matched to it by hand, and their match fetched again."
   searchable: Boolean!
+  "Switched on in the server's settings; while it's off the server doesn't contact it, so it can't be searched."
+  enabled: Boolean!
   "The entry the title is matched to, if any."
   match: MetadataMatch
   "Unlinked by hand, so nothing matches it to this provider automatically until a match is picked by hand."

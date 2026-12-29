@@ -164,7 +164,7 @@ func TestSwitchingASourceOffStopsItsImport(t *testing.T) {
 	go func() { done <- im.pass(context.Background(), true) }()
 	<-dl.asked
 	on.Store(false)
-	im.Wake()
+	im.Wake(context.Background())
 	select {
 	case next := <-done:
 		if next != time.Hour || im.Status(context.Background()).Running {
@@ -175,5 +175,25 @@ func TestSwitchingASourceOffStopsItsImport(t *testing.T) {
 	}
 	if st := im.Status(context.Background()); st.Error != "" {
 		t.Errorf("a stop was recorded as a failure: %q", st.Error)
+	}
+}
+
+func TestWakingADueSourceReadsAsRunningAndAskingAgainQueuesNothing(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: hangingDownload{asked: make(chan struct{})}}, Settings{
+		Enabled: func() bool { return true }, AllowMetered: func() bool { return true },
+	}, nil)
+	ctx := context.Background()
+	im.Wake(ctx)
+	if !im.Status(ctx).Running {
+		t.Fatal("a never-imported source read as idle right after being switched on")
+	}
+	im.RunNow()
+	if im.forced.Load() {
+		t.Error("asking to update during an import queued a second one")
 	}
 }

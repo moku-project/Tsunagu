@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -18,12 +19,20 @@ const (
 const keyProviderOrder = "metadata.provider_order"
 
 // ProviderOrder is the server's metadata sources, in the order their details win over the source's.
-func ProviderOrder(ctx context.Context, q *sqlcgen.Queries) []string {
-	var order []string
-	if v, err := q.GetSetting(ctx, keyProviderOrder); err == nil {
-		_ = json.Unmarshal([]byte(v), &order)
+// Resolving with a failed read would drop every provider's details, so it's an error; the server records it before anything resolves.
+func ProviderOrder(ctx context.Context, q *sqlcgen.Queries) ([]string, error) {
+	v, err := q.GetSetting(ctx, keyProviderOrder)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return order
+	if err != nil {
+		return nil, fmt.Errorf("metadata source order: %w", err)
+	}
+	var order []string
+	if err := json.Unmarshal([]byte(v), &order); err != nil {
+		return nil, fmt.Errorf("metadata source order: %w", err)
+	}
+	return order, nil
 }
 
 // SetProviderOrder records the server's metadata sources; a change resolves every title again.
@@ -50,7 +59,10 @@ func SetSourceGenres(ctx context.Context, q *sqlcgen.Queries, sourceID int64, ge
 
 // Resolve rebuilds a title's details, genres and tags: providers in order first, then its active source.
 func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
-	order := ProviderOrder(ctx, q)
+	order, err := ProviderOrder(ctx, q)
+	if err != nil {
+		return err
+	}
 	sources, err := q.ListMediaSources(ctx, mediaID)
 	if err != nil {
 		return fmt.Errorf("sources of title %d: %w", mediaID, err)
@@ -194,7 +206,11 @@ const (
 // ResolveAll resolves every title again once the vocabulary or provider order changes; it reports whether it ran.
 func (s *Store) ResolveAll(ctx context.Context) (bool, error) {
 	q := sqlcgen.New(s.db)
-	order, _ := json.Marshal(ProviderOrder(ctx, q))
+	providers, err := ProviderOrder(ctx, q)
+	if err != nil {
+		return false, err
+	}
+	order, _ := json.Marshal(providers)
 	stamp := fmt.Sprintf("v%d %s", resolveVersion, order)
 	if v, err := q.GetSetting(ctx, keyResolvedWith); err == nil && v == stamp {
 		return false, nil

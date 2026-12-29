@@ -26,6 +26,9 @@ func newTestManager(t *testing.T) (*Manager, context.Context) {
 		{Key: AniList, Label: "AniList", Covers: []ContentType{Manga, Novel, Anime}, Lookup: &stubProvider{}},
 		{Key: other, Label: "Other", Covers: []ContentType{Manga, Novel}, Lookup: &stubProvider{}, PartialSearch: true, Optional: true, OnByDefault: true},
 	}, noRerank{})
+	if err := m.RecordOrder(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := m.Prune(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +184,15 @@ func TestAddedTitlesAreMatchedOnEverySource(t *testing.T) {
 	if !m.mayAutoMatch(ctx, 1, other) {
 		t.Fatal("a title was matched on a source that was switched off")
 	}
+	if err := m.AllowAutomatic(ctx, 1, other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Search(ctx, other, "Tower", Manga); err == nil || stub.fetched != 0 {
+		t.Fatal("a source that was switched off was still searched")
+	}
+	if _, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: other}); err == nil {
+		t.Fatal("allowing automatic matches searched a source that was switched off")
+	}
 
 	if err := m.SetEnabled(ctx, other, true); err != nil {
 		t.Fatal(err)
@@ -226,6 +238,9 @@ func TestRemovingASourceDropsWhatItStored(t *testing.T) {
 	}
 
 	m.sources = m.sources[:1]
+	if err := m.RecordOrder(ctx); err != nil {
+		t.Fatal(err)
+	}
 	pruned, err := m.Prune(ctx)
 	if err != nil || !pruned {
 		t.Fatalf("pruned %v (%v), want what the removed source stored dropped", pruned, err)

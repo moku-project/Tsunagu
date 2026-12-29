@@ -115,7 +115,16 @@ func (s *Syncer) RemoveSource(ctx context.Context, sourceID int64, deleteDownloa
 
 // SplitSource moves a source out into a title of its own.
 func (s *Syncer) SplitSource(ctx context.Context, sourceID int64) (sqlcgen.Medium, error) {
-	return s.titles.Split(ctx, sourceID)
+	src, err := s.q.GetMediaSource(ctx, sourceID)
+	if err != nil {
+		return sqlcgen.Medium{}, err
+	}
+	split, err := s.titles.Split(ctx, sourceID)
+	if err != nil {
+		return split, err
+	}
+	s.rerank(ctx, src.MediaID, split.ID)
+	return s.q.GetMedia(ctx, split.ID)
 }
 
 // MergeTitles folds one title into another; titles matched to different works only with force.
@@ -123,6 +132,7 @@ func (s *Syncer) MergeTitles(ctx context.Context, intoID, fromID int64, force bo
 	if err := s.titles.Merge(ctx, intoID, fromID, force); err != nil {
 		return sqlcgen.Medium{}, err
 	}
+	s.rerank(ctx, intoID)
 	return s.q.GetMedia(ctx, intoID)
 }
 

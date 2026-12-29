@@ -229,6 +229,9 @@ func Start(opts Options) (*Server, error) {
 	trackerMgr := tracker.NewManager(q, cfg)
 	// The metadata sources, in the order their details win. Removing one here drops what it stored on the next start.
 	metadataMgr := metadata.NewManager(conn, q, []metadata.Source{anilist.Source(), mangabaka.Source()}, cfMgr)
+	if err := metadataMgr.RecordOrder(context.Background()); err != nil {
+		return nil, fmt.Errorf("record the metadata sources: %w", err)
+	}
 	syncer.SetEnricher(metadataMgr)
 	syncer.SetRecomputer(cfMgr)
 
@@ -372,9 +375,9 @@ func Start(opts Options) (*Server, error) {
 		imports[src.Key] = im
 		s.goBG(func() { im.Run(life) })
 	}
-	store.OnChange("metadata_import_metered", func(context.Context) {
+	store.OnChange("metadata_import_metered", func(ctx context.Context) {
 		for _, im := range imports {
-			im.Wake()
+			im.Wake(ctx)
 		}
 	})
 	s.goBG(func() {
@@ -421,6 +424,7 @@ func Start(opts Options) (*Server, error) {
 	}
 	mux.Handle("/api/sync/v1/", &mokusync.Handler{E: syncEngine})
 	syncEngine.SetResolver(syncResolver{sy: syncer, sc: supervised})
+	syncEngine.SetRecomputer(cfMgr)
 	syncCtx, stopSync := context.WithCancel(life)
 	s.cleanups = append(s.cleanups, stopSync)
 	s.Sync = syncEngine

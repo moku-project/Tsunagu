@@ -378,6 +378,7 @@ type ComplexityRoot struct {
 
 	MetadataProvider struct {
 		Dismissed  func(childComplexity int) int
+		Enabled    func(childComplexity int) int
 		Label      func(childComplexity int) int
 		Match      func(childComplexity int) int
 		Provider   func(childComplexity int) int
@@ -2671,6 +2672,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataProvider.Dismissed(childComplexity), true
+	case "MetadataProvider.enabled":
+		if e.ComplexityRoot.MetadataProvider.Enabled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataProvider.Enabled(childComplexity), true
 	case "MetadataProvider.label":
 		if e.ComplexityRoot.MetadataProvider.Label == nil {
 			break
@@ -6540,6 +6547,8 @@ func (ec *executionContext) childFields_MetadataProvider(ctx context.Context, fi
 		return ec.fieldContext_MetadataProvider_label(ctx, field)
 	case "searchable":
 		return ec.fieldContext_MetadataProvider_searchable(ctx, field)
+	case "enabled":
+		return ec.fieldContext_MetadataProvider_enabled(ctx, field)
 	case "match":
 		return ec.fieldContext_MetadataProvider_match(ctx, field)
 	case "dismissed":
@@ -15936,6 +15945,29 @@ func (ec *executionContext) _MetadataProvider_searchable(ctx context.Context, fi
 	)
 }
 func (ec *executionContext) fieldContext_MetadataProvider_searchable(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataProvider", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataProvider_enabled(ctx context.Context, field graphql.CollectedField, obj *model.MetadataProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataProvider_enabled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Enabled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataProvider_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MetadataProvider", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
@@ -33544,6 +33576,11 @@ func (ec *executionContext) _MetadataProvider(ctx context.Context, sel ast.Selec
 			}
 		case "searchable":
 			out.Values[i] = ec._MetadataProvider_searchable(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "enabled":
+			out.Values[i] = ec._MetadataProvider_enabled(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

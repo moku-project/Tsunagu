@@ -1027,7 +1027,15 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 	// Backgrounded: metadata lookups can take the full timeout, and this runs inside mutation resolvers.
 	anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, id) })
-	if s.recompute != nil {
+	s.rerank(ctx, id)
+}
+
+// rerank ranks titles for the content filter again after what decides it changed.
+func (s *Syncer) rerank(ctx context.Context, ids ...int64) {
+	if s.recompute == nil {
+		return
+	}
+	for _, id := range ids {
 		if err := s.recompute.RecomputeMedia(ctx, id); err != nil {
 			log.Printf("sync: content filter rank for media %d: %v", id, err)
 		}

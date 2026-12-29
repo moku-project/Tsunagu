@@ -59,12 +59,17 @@ func (m *Manager) Source(key string) (Source, error) {
 }
 
 // lookup is a source that can look up single titles.
-func (m *Manager) lookup(key string) (Source, error) {
+func (m *Manager) lookup(ctx context.Context, key string) (Source, error) {
 	src, err := m.Source(key)
-	if err == nil && src.Lookup == nil {
-		err = fmt.Errorf("%s can't look up single titles", src.Label)
+	switch {
+	case err != nil:
+		return src, err
+	case src.Lookup == nil:
+		return src, fmt.Errorf("%s can't look up single titles", src.Label)
+	case !m.Enabled(ctx, src):
+		return src, fmt.Errorf("%s is switched off", src.Label)
 	}
-	return src, err
+	return src, nil
 }
 
 // Enabled reports whether a source is on; only optional sources can be off.
@@ -265,6 +270,10 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 			}
 			outcome, err := m.tryMatch(ctx, media, src)
 			if err != nil {
+				// A title that fails on its own is set aside, or the same one would come first again after the wait.
+				if ctx.Err() == nil && !errors.Is(err, ErrRateLimited) {
+					m.miss(ctx, media.ID, src)
+				}
 				if !sleep(ctx, errorWait) {
 					return
 				}
@@ -341,7 +350,7 @@ func (m *Manager) refreshSparseTags(ctx context.Context, src Source) {
 }
 
 func (m *Manager) Search(ctx context.Context, key, query string, ct ContentType) ([]Candidate, error) {
-	src, err := m.lookup(key)
+	src, err := m.lookup(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +359,7 @@ func (m *Manager) Search(ctx context.Context, key, query string, ct ContentType)
 
 // Apply matches a title by hand to an entry, which nothing automatic then replaces.
 func (m *Manager) Apply(ctx context.Context, mediaID int64, key, providerID string) (sqlcgen.Medium, error) {
-	src, err := m.lookup(key)
+	src, err := m.lookup(ctx, key)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
@@ -363,7 +372,7 @@ func (m *Manager) Apply(ctx context.Context, mediaID int64, key, providerID stri
 
 // Refresh fetches the entry a title is matched to again.
 func (m *Manager) Refresh(ctx context.Context, mediaID int64, key string) (sqlcgen.Medium, error) {
-	src, err := m.lookup(key)
+	src, err := m.lookup(ctx, key)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
@@ -416,7 +425,7 @@ func (m *Manager) AllowAutomatic(ctx context.Context, mediaID int64, key string)
 	if err := m.q.UndismissMetadata(ctx, sqlcgen.UndismissMetadataParams{MediaID: mediaID, Provider: key}); err != nil {
 		return err
 	}
-	if src.Lookup != nil {
+	if src.Lookup != nil && m.Enabled(ctx, src) {
 		m.autoMatch(ctx, mediaID, src, false)
 	}
 	return nil
@@ -436,8 +445,10 @@ func (m *Manager) Link(ctx context.Context, mediaID int64) (*sqlcgen.MetadataLin
 
 // ProviderState is a title's standing with one source.
 type ProviderState struct {
-	Source    Source
-	Link      *sqlcgen.MetadataLink
+	Source Source
+	Link   *sqlcgen.MetadataLink
+	// Enabled is the source's switch; one that's off isn't contacted.
+	Enabled   bool
 	Dismissed bool
 }
 
@@ -456,7 +467,7 @@ func (m *Manager) Providers(ctx context.Context, mediaID int64, ct ContentType) 
 		if !src.covers(ct) {
 			continue
 		}
-		st := ProviderState{Source: src, Dismissed: slices.Contains(dismissed, src.Key)}
+		st := ProviderState{Source: src, Enabled: m.Enabled(ctx, src), Dismissed: slices.Contains(dismissed, src.Key)}
 		for i := range links {
 			if links[i].Provider == src.Key {
 				st.Link = &links[i]
@@ -518,22 +529,24 @@ func (m *Manager) rerank(mediaID int64) {
 
 const pruneBatch = 200
 
-// Prune drops what sources no longer on the server's list stored, records the order the rest win in, and reports whether it dropped anything.
-func (m *Manager) Prune(ctx context.Context) (bool, error) {
+// RecordOrder records the order the sources' details win in; titles can't be resolved before it.
+func (m *Manager) RecordOrder(ctx context.Context) error {
 	order := make([]string, len(m.sources))
 	for i, s := range m.sources {
 		order[i] = s.Key
 	}
-	if err := titles.SetProviderOrder(ctx, m.q, order); err != nil {
-		return false, err
-	}
+	return titles.SetProviderOrder(ctx, m.q, order)
+}
+
+// Prune drops what sources no longer on the server's list stored, and reports whether it dropped anything.
+func (m *Manager) Prune(ctx context.Context) (bool, error) {
 	stored, err := m.q.ListMetadataProviders(ctx)
 	if err != nil {
 		return false, err
 	}
 	pruned := false
 	for _, p := range stored {
-		if slices.Contains(order, p) {
+		if _, err := m.Source(p); err == nil {
 			continue
 		}
 		if err := m.drop(ctx, p); err != nil {
@@ -661,7 +674,7 @@ func (m *Manager) fetchMalID(ctx context.Context, mediaID int64) (int, error) {
 	} else if err != nil {
 		return 0, err
 	}
-	src, err := m.lookup(AniList)
+	src, err := m.lookup(ctx, AniList)
 	if err != nil || anilistID == "" {
 		return 0, nil
 	}

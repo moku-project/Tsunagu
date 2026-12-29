@@ -1,6 +1,7 @@
 package mokusync
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -168,5 +169,46 @@ func TestASplitOnOneDeviceSplitsOnTheOther(t *testing.T) {
 	}
 	if read, _, _ := b.chapterRow(1, 2); !read {
 		t.Fatal("the split title's read chapter was lost on b")
+	}
+}
+
+type rankLog struct{ ids map[int64]bool }
+
+func (r *rankLog) RecomputeMedia(_ context.Context, id int64) error {
+	r.ids[id] = true
+	return nil
+}
+
+// What a title's sources carry decides whether the content filter hides it, so a merge or split that
+// arrives from another device ranks the titles it touched again.
+func TestTitlesAnotherDeviceRegroupedAreRankedAgain(t *testing.T) {
+	a := newNode(t, "a", []int{0, 1})
+	b := newNode(t, "b", []int{0, 1})
+	a.setInLibrary(0, true)
+	a.setInLibrary(1, true)
+	a.syncWith(b)
+	ranked := &rankLog{ids: map[int64]bool{}}
+	b.e.SetRecomputer(ranked)
+
+	if err := titles.MergeTx(a.ctx, a.db, a.mediaID(0), a.mediaID(1)); err != nil {
+		t.Fatal(err)
+	}
+	a.syncWith(b)
+	if !ranked.ids[b.mediaID(0)] {
+		t.Fatalf("b didn't rank the title it merged into: ranked %v", ranked.ids)
+	}
+
+	ranked.ids = map[int64]bool{}
+	var src int64
+	if err := a.db.QueryRowContext(a.ctx, `SELECT id FROM media_sources WHERE external_id = ?`, mediaExt(1)).Scan(&src); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := titles.SplitTx(a.ctx, a.db, src); err != nil {
+		t.Fatal(err)
+	}
+	a.syncWith(b)
+	split := b.scalar(`SELECT media_id FROM media_sources WHERE external_id = ?`, mediaExt(1))
+	if !ranked.ids[split] || !ranked.ids[b.mediaID(0)] {
+		t.Fatalf("b ranked %v after the split, want both %d and %d", ranked.ids, split, b.mediaID(0))
 	}
 }
