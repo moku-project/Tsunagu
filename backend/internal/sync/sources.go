@@ -193,7 +193,7 @@ func (s *Syncer) carryReadState(ctx context.Context, mediaID, fromSource, toSour
 	return tx.Commit()
 }
 
-// learnSeasons records once whether a source has seasons, as Aniyomi does: a season's details often describe its series.
+// A season's own details often describe its series, so whether a source has seasons is learned once.
 func (s *Syncer) learnSeasons(ctx context.Context, src sqlcgen.MediaSource, details *sandboxv1.EntryDetails) (sqlcgen.MediaSource, error) {
 	if src.HasSeasons.Valid {
 		return src, nil
@@ -215,7 +215,6 @@ func (s *Syncer) setHasSeasons(ctx context.Context, src sqlcgen.MediaSource, has
 	return src, nil
 }
 
-// RecordSeasons stores seasons with the season list's details: a season's own details are often its series'.
 func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, seasons []*sandboxv1.EntryDetails) ([]titles.Found, error) {
 	listings := make([]titles.Listing, len(seasons))
 	for i, d := range seasons {

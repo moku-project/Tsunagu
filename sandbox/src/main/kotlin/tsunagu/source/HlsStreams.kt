@@ -9,13 +9,12 @@ import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.UUID
 
-// Serves videos as HLS that browser players can take: Aniyomi's separate audio tracks joined in a master, codec-less DASH rewritten.
+// Browser players can't take Aniyomi's separate audio tracks, so they're joined in an HLS master.
 object HlsStreams : NanoHTTPD("127.0.0.1", 0) {
     private val playlists = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
     }
 
-    // The video as it is when it already plays, else pointed at a master that does.
     fun prepare(client: OkHttpClient, headers: Headers, video: Video): Video {
         val audio = video.audioTracks.filter { it.url.isNotBlank() && it.url != video.videoUrl }
         if (audio.isEmpty() && !video.videoUrl.substringBefore('?').endsWith(".mpd", ignoreCase = true)) return video
@@ -71,7 +70,7 @@ object HlsStreams : NanoHTTPD("127.0.0.1", 0) {
             val name = label.takeIf { it.isNotEmpty() && names.add(it) } ?: "${label.ifEmpty { "Audio" }} ${i + 1}".also(names::add)
             appendLine("""#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="$name",DEFAULT=${if (i == 0) "YES" else "NO"},AUTOSELECT=YES,URI="$url"""")
         }
-        // BANDWIDTH is required, though with one variant there's nothing for a player to compare it against.
+        // Required, though a single variant has nothing to be compared against.
         appendLine("""#EXT-X-STREAM-INF:BANDWIDTH=$NOMINAL_BANDWIDTH,AUDIO="audio"""")
         appendLine(variant)
     }

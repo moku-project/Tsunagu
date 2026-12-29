@@ -9,7 +9,6 @@ import javax.imageio.ImageWriteParam
 import javax.imageio.stream.MemoryCacheImageInputStream
 import javax.imageio.stream.MemoryCacheImageOutputStream
 
-/** An ARGB_8888 bitmap on a BufferedImage, whose ints use Android's color layout. */
 class Bitmap private constructor(internal val image: BufferedImage, val config: Config) {
 
     enum class Config { ALPHA_8, RGB_565, ARGB_4444, ARGB_8888, RGBA_F16, HARDWARE, RGBA_1010102 }

@@ -12,7 +12,6 @@ internal class ClassHierarchy(
 
     private val headers = HashMap<String, Header>()
 
-    /** The common superclass ASM needs at a merge point, as ClassWriter.getCommonSuperClass defines it. */
     fun commonSuperClass(type1: String, type2: String): String {
         if (type1 == type2) return type1
         if (isAssignable(type1, type2)) return type1

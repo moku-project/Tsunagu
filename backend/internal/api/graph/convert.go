@@ -860,7 +860,6 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	return &model.SearchResponse{Results: results, HasNextPage: resp.HasNextPage}, nil
 }
 
-// listedMedia is a listed title; one that is another title's fallback source opens that source, under the listed name.
 func (r *Resolver) listedMedia(ext sqlcgen.Extension, f titles.Found, listedTitle string) *model.Media {
 	m := toMedia(f.Title, r.MediaDir)
 	if f.Source.Priority != 0 {

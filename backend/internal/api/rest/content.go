@@ -1178,7 +1178,7 @@ var (
 func rewriteDASHManifest(body []byte, manifest *url.URL, headers map[string]string) []byte {
 	s := string(body)
 
-	// An absolute segment URL ignores BaseURL, so it steps out of the injected one into a base of its own host.
+	// An absolute segment URL ignores BaseURL, so it gets a proxied base of its own.
 	s = dashURLAttr.ReplaceAllStringFunc(s, func(m string) string {
 		g := dashURLAttr.FindStringSubmatch(m)
 		root, err := url.Parse(g[2] + "/")

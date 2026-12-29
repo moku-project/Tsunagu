@@ -6,7 +6,6 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import tsunagu.registry.ExtensionRegistry
 import java.util.concurrent.ConcurrentHashMap
 
-/** The local servers lib 17 sources stream through: one per source, started on first use, stopped on unload. */
 object SourceHttpServers {
     private val servers = ConcurrentHashMap<Long, HttpServer>()
 

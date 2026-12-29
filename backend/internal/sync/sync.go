@@ -1021,7 +1021,6 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 	return entry, nil
 }
 
-// detailsChanged re-ranks a title against the content filter and enriches it if it's in the library.
 func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 	// Backgrounded: AniList lookups can take the full 15s timeout, and this runs inside mutation resolvers.
 	anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, id) })

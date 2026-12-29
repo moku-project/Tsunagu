@@ -7,7 +7,7 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.ceil
 
-// A static DASH manifest as HLS media playlists: Aniyomi's hlsdash library rewraps fMP4 HLS this way, without the codecs browsers need for DASH.
+// Aniyomi's hlsdash rewraps fMP4 HLS as DASH without the codecs browsers need, so it goes back to HLS.
 internal class DashAsHls private constructor(private val root: Element, private val manifestUrl: String) {
     class Track(val playlist: String, val segments: List<String>)
 
@@ -16,7 +16,6 @@ internal class DashAsHls private constructor(private val root: Element, private 
     val listsCodecs: Boolean = elements(root, "AdaptationSet").any { it.hasAttribute("codecs") } ||
         elements(root, "Representation").any { it.hasAttribute("codecs") }
 
-    // The first representation of the first adaptation set of [type] ("video" or "audio", null for any), or null if its segments can't be listed.
     fun track(type: String?): Track? {
         val period = elements(root, "Period").firstOrNull() ?: return null
         val set = children(period, "AdaptationSet").firstOrNull { type == null || typeOf(it) == type } ?: return null
@@ -66,7 +65,6 @@ internal class DashAsHls private constructor(private val root: Element, private 
         val start = template.getAttribute("startNumber").toLongOrNull() ?: 1L
         val id = rep.getAttribute("id")
         val bandwidth = rep.getAttribute("bandwidth")
-        // (time, duration) per segment, in timescale units.
         val slots = timeline(template) ?: run {
             val d = template.getAttribute("duration").toDoubleOrNull() ?: return null
             val total = totalSeconds ?: return null
