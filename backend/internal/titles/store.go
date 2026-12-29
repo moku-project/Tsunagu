@@ -33,6 +33,8 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx, *sqlcgen.Queries) error
 type Found struct {
 	Title  sqlcgen.Medium
 	Source sqlcgen.MediaSource
+	// GenresAdded is set when the title took its genres from this listing.
+	GenresAdded bool
 }
 
 // ForSource is ForSource in a transaction of its own.
@@ -54,7 +56,11 @@ func (s *Store) ForSources(ctx context.Context, listings []Listing) ([]Found, er
 				if err != nil {
 					return err
 				}
-				out[i] = Found{m, src}
+				added, err := listedGenres(ctx, q, src, l)
+				if err != nil {
+					return err
+				}
+				out[i] = Found{m, src, added}
 			}
 			return nil
 		})

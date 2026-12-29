@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -490,5 +491,52 @@ func TestSplittingTheFirstSourceUsesTheSplitKey(t *testing.T) {
 	}
 	if orig, _ := f.q.GetMedia(f.ctx, m.ID); orig.SyncKey.String != titles.Key("src.a", "/a") {
 		t.Fatalf("original title's key changed to %q", orig.SyncKey.String)
+	}
+}
+
+func (f *fixture) genres(mediaID int64) []string {
+	f.t.Helper()
+	rows, err := f.q.ListGenresForMedia(f.ctx, mediaID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	out := make([]string, len(rows))
+	for i, g := range rows {
+		out[i] = g.Name
+	}
+	return out
+}
+
+func TestASearchListingGivesATitleGenresOnlyWhenItHasNone(t *testing.T) {
+	f := newFixture(t)
+	searched := func(pkg, id string, genres ...string) titles.Found {
+		f.t.Helper()
+		found, err := f.store.ForSources(f.ctx, []titles.Listing{{Extension: f.exts[pkg], ExternalID: id, Title: id, Genres: genres}})
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		return found[0]
+	}
+
+	first := searched("src.a", "/new", "Action", "Drama")
+	if !first.GenresAdded || !slices.Equal(f.genres(first.Title.ID), []string{"Action", "Drama"}) {
+		t.Fatalf("a new title's genres: added=%v %v", first.GenresAdded, f.genres(first.Title.ID))
+	}
+	again := searched("src.a", "/new", "Comedy")
+	if again.GenresAdded || !slices.Equal(f.genres(first.Title.ID), []string{"Action", "Drama"}) {
+		t.Fatalf("a later listing replaced the genres: added=%v %v", again.GenresAdded, f.genres(first.Title.ID))
+	}
+
+	m, _ := f.title("src.a", "/plain", "Plain")
+	if got := searched("src.a", "/plain", "Romance"); !got.GenresAdded || !slices.Equal(f.genres(m.ID), []string{"Romance"}) {
+		t.Fatalf("a title without genres: added=%v %v", got.GenresAdded, f.genres(m.ID))
+	}
+
+	if _, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/fallback", "Plain on B"), false); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`DELETE FROM media_genres WHERE media_id = ?`, m.ID)
+	if got := searched("src.b", "/fallback", "Horror"); got.GenresAdded || len(f.genres(m.ID)) != 0 {
+		t.Fatalf("a fallback source's listing set the title's genres: added=%v %v", got.GenresAdded, f.genres(m.ID))
 	}
 }

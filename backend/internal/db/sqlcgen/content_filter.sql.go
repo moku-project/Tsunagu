@@ -249,7 +249,10 @@ func (q *Queries) ListMediaIDsWithSparseTags(ctx context.Context, mediaID int64)
 }
 
 const listRecomputableMediaIDs = `-- name: ListRecomputableMediaIDs :many
-SELECT id FROM media WHERE added_at IS NOT NULL ORDER BY id
+SELECT id FROM media m
+WHERE m.added_at IS NOT NULL OR m.content_block_rank IS NOT NULL
+   OR EXISTS (SELECT 1 FROM media_genres mg WHERE mg.media_id = m.id)
+ORDER BY id
 `
 
 func (q *Queries) ListRecomputableMediaIDs(ctx context.Context) ([]int64, error) {

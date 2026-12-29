@@ -123,3 +123,14 @@ func (q *Queries) ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genr
 	}
 	return items, nil
 }
+
+const mediaHasGenres = `-- name: MediaHasGenres :one
+SELECT EXISTS (SELECT 1 FROM media_genres WHERE media_id = ?)
+`
+
+func (q *Queries) MediaHasGenres(ctx context.Context, mediaID int64) (bool, error) {
+	row := q.db.QueryRowContext(ctx, mediaHasGenres, mediaID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

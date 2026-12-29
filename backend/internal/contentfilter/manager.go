@@ -200,9 +200,9 @@ func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 	}
 }
 
-// Bump rankVersion when blockRank changes, so stored ranks are redone once.
+// Bump rankVersion when blockRank or the titles it ranks change, so stored ranks are redone once.
 const (
-	rankVersion   = 1
+	rankVersion   = 2
 	keyRankedWith = "content_filter_ranked_with"
 )
 

@@ -69,3 +69,36 @@ func TestRuleChangesReturnOnceTheLibraryIsRanked(t *testing.T) {
 		t.Fatalf("title still blocked right after RemoveRule: %+v", r)
 	}
 }
+
+// Browsed titles are listed by genre too, so a rule change ranks those with genres as well.
+func TestRuleChangesRankBrowsedTitlesWithGenres(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO media (id, external_id, content_type, title) VALUES (1, '/a', 'manga', 'Browsed'), (2, '/b', 'manga', 'Bare')`,
+		`INSERT INTO genres (id, name) VALUES (1, 'Zzgenre')`,
+		`INSERT INTO media_genres (media_id, genre_id) VALUES (1, 1)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mgr, err := New(ctx, sqlcgen.New(conn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.AddRule(ctx, "custom", "genre", "zzgenre", 0, 2); err != nil {
+		t.Fatal(err)
+	}
+	var r sql.NullInt64
+	if err := conn.QueryRowContext(ctx, `SELECT content_block_rank FROM media WHERE id = 1`).Scan(&r); err != nil {
+		t.Fatal(err)
+	}
+	if !r.Valid || r.Int64 != 2 {
+		t.Fatalf("browsed title with a blocked genre ranked %+v", r)
+	}
+}

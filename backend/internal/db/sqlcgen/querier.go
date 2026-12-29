@@ -212,6 +212,7 @@ type Querier interface {
 	MarkMediaSourceChaptersSynced(ctx context.Context, id int64) error
 	MarkSourcesExtensionRemoved(ctx context.Context, extensionID sql.NullInt64) error
 	MaxReadChapterNumber(ctx context.Context, mediaID int64) (float64, error)
+	MediaHasGenres(ctx context.Context, mediaID int64) (bool, error)
 	MediaInAutoDownloadFolder(ctx context.Context, mediaID int64) (bool, error)
 	// The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
 	MetadataConflict(ctx context.Context, arg MetadataConflictParams) (MetadataConflictRow, error)

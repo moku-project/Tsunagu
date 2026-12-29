@@ -20,6 +20,8 @@ type Listing struct {
 	Status      string
 	Author      string
 	Artist      string
+	// Genres a search listed; details carry their own genres, which replace these.
+	Genres []string
 	// WithDetails is set when the listing came from the source's details call rather than a search.
 	WithDetails bool
 }
@@ -147,6 +149,27 @@ func applyListing(ctx context.Context, q *sqlcgen.Queries, mediaID int64, l List
 		return m, fmt.Errorf("update title %d: %w", mediaID, err)
 	}
 	return m, nil
+}
+
+// listedGenres gives a title the genres its active source listed, if it has none; it reports whether it did.
+func listedGenres(ctx context.Context, q *sqlcgen.Queries, src sqlcgen.MediaSource, l Listing) (bool, error) {
+	if l.WithDetails || len(l.Genres) == 0 || src.Priority != 0 {
+		return false, nil
+	}
+	has, err := q.MediaHasGenres(ctx, src.MediaID)
+	if err != nil || has {
+		return false, err
+	}
+	for _, name := range l.Genres {
+		g, err := q.CreateGenre(ctx, name)
+		if err != nil {
+			return false, fmt.Errorf("create genre %q: %w", name, err)
+		}
+		if err := q.AddGenreToMedia(ctx, sqlcgen.AddGenreToMediaParams{MediaID: src.MediaID, GenreID: g.ID}); err != nil {
+			return false, fmt.Errorf("add genre %q to title %d: %w", name, src.MediaID, err)
+		}
+	}
+	return true, nil
 }
 
 // EnsureLocalSource returns a local-library title's source, creating it if the title has none yet.

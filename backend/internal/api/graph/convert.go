@@ -846,7 +846,7 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 			continue
 		}
 		kept = append(kept, res)
-		listings = append(listings, titles.Listing{Extension: ext, ExternalID: res.SourceEntryId, Title: res.Title, CoverURL: res.CoverUrl})
+		listings = append(listings, titles.Listing{Extension: ext, ExternalID: res.SourceEntryId, Title: res.Title, CoverURL: res.CoverUrl, Genres: res.GetGenres()})
 	}
 	// One transaction for the page.
 	found, err := r.Sy.Titles().ForSources(ctx, listings)
@@ -855,6 +855,12 @@ func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, 
 	}
 	results := make([]*model.Media, 0, len(found))
 	for i, f := range found {
+		// Stored titles are listed by genre, so they need the rank their genres give them.
+		if f.GenresAdded && r.Cf != nil {
+			if err := r.Cf.RecomputeMedia(ctx, f.Title.ID); err != nil {
+				log.Printf("content filter rank for media %d: %v", f.Title.ID, err)
+			}
+		}
 		results = append(results, r.listedMedia(ext, f, kept[i].Title))
 	}
 	return &model.SearchResponse{Results: results, HasNextPage: resp.HasNextPage}, nil
