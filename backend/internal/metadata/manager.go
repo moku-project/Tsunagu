@@ -691,15 +691,19 @@ func (m *Manager) fetchMalID(ctx context.Context, mediaID int64) (int, error) {
 }
 
 // RefreshAll fetches each match a title has again, and looks for the ones it lacks.
-func (m *Manager) RefreshAll(ctx context.Context, mediaID int64) {
+func (m *Manager) RefreshAll(ctx context.Context, mediaID int64, bulk bool) {
 	for _, src := range m.sources {
 		if src.Lookup == nil || !m.Enabled(ctx, src) {
+			continue
+		}
+		// Refreshing many titles leaves a source's download to keep them current, and titles missed lately alone.
+		if bulk && src.Download != nil {
 			continue
 		}
 		_, err := m.refetch(ctx, mediaID, src)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			m.autoMatch(ctx, mediaID, src, false)
+			m.autoMatch(ctx, mediaID, src, bulk)
 		case err != nil:
 			log.Printf("metadata: refresh the %s match of media %d: %v", src.Key, mediaID, err)
 		}

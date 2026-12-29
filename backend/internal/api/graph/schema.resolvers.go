@@ -1013,7 +1013,7 @@ func (r *mutationResolver) RefreshMetadata(ctx context.Context, mediaID string, 
 	if syncChapters != nil {
 		doSync = *syncChapters
 	}
-	entry, err := r.refreshMediaFull(ctx, c, id, doSync)
+	entry, err := r.refreshMediaFull(ctx, c, id, doSync, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1037,7 +1037,7 @@ func (r *mutationResolver) RefreshFolder(ctx context.Context, folderID string) (
 		if err != nil {
 			return nil, err
 		}
-		refreshed, err := r.refreshMediaFull(ctx, c, e.ID, true)
+		refreshed, err := r.refreshMediaFull(ctx, c, e.ID, true, true)
 		if err != nil {
 			continue
 		}

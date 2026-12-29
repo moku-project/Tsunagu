@@ -82,12 +82,13 @@ func (r *Resolver) persistSupportsLatest(ctx context.Context, ext sqlcgen.Extens
 	return r.Sy.PersistExtensionMeta(ctx, ext, loaded.GetExtensions()[0])
 }
 
-func (r *mutationResolver) refreshMediaFull(ctx context.Context, c *sandbox.Client, id int64, syncChapters bool) (sqlcgen.Medium, error) {
+// bulk is set when a whole folder is refreshed, which leaves slow lookups to the background.
+func (r *mutationResolver) refreshMediaFull(ctx context.Context, c *sandbox.Client, id int64, syncChapters, bulk bool) (sqlcgen.Medium, error) {
 	entry, err := r.Sy.RefreshMetadata(ctx, c, id, syncChapters)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	r.Md.RefreshAll(ctx, id)
+	r.Md.RefreshAll(ctx, id, bulk)
 	r.Tk.SyncMediaProgress(ctx, id)
 	if m, mErr := r.Q.GetMedia(ctx, id); mErr == nil {
 		entry = m

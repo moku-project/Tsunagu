@@ -200,7 +200,7 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	if ctx.Err() != nil {
 		return 0
 	}
-	if run.Err() != nil {
+	if err != nil && run.Err() != nil {
 		log.Printf("%s: switched off; stopped the import", im.src.Key)
 		return every
 	}
