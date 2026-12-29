@@ -1031,6 +1031,23 @@ func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 }
 
 // rerank ranks titles for the content filter again after what decides it changed.
+// RecordListings stores a page a source listed, in one transaction.
+func (s *Syncer) RecordListings(ctx context.Context, listings []titles.Listing) ([]titles.Found, error) {
+	found, err := s.titles.ForSources(ctx, listings)
+	if err != nil {
+		return nil, err
+	}
+	// Most sources list no genres, so their details are fetched in the background.
+	s.WakeDetailsFetch()
+	for _, f := range found {
+		// Stored titles are listed by genre, so they need the rank their genres give them.
+		if f.GenresAdded {
+			s.rerank(ctx, f.Title.ID)
+		}
+	}
+	return found, nil
+}
+
 func (s *Syncer) rerank(ctx context.Context, ids ...int64) {
 	if s.recompute == nil {
 		return
@@ -1468,12 +1485,11 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 	if err != nil {
 		return fmt.Errorf("get extension %d: %w", src.ExtensionID.Int64, err)
 	}
-	if ext.ContentType == "anime" && !src.HasSeasons.Valid {
-		details, err := c.GetDetails(ctx, ext.PackageName, src.ExternalID)
-		if err != nil {
-			return fmt.Errorf("get details for %s/%s: %w", ext.PackageName, src.ExternalID, err)
-		}
-		if src, err = s.learnSeasons(ctx, src, details); err != nil {
+	if ext.ContentType == contenttype.Anime && !src.HasSeasons.Valid {
+		// Episodes are still worth fetching when the details aren't; whether it has seasons is learned next time.
+		if details, err := c.GetDetails(ctx, ext.PackageName, src.ExternalID); err != nil {
+			log.Printf("sync: get details for %s/%s: %v", ext.PackageName, src.ExternalID, err)
+		} else if src, err = s.learnSeasons(ctx, src, details); err != nil {
 			return err
 		}
 	}

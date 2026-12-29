@@ -1,6 +1,7 @@
 package contentfilter
 
 import (
+	"encoding/json"
 	"context"
 	"database/sql"
 	"fmt"
@@ -140,9 +141,21 @@ func (mgr *Manager) ResetRules(ctx context.Context) error {
 
 func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	m, _ := mgr.snapshot()
-	in, err := mgr.q.GetContentFilterInputs(ctx, mediaID)
+	rank, err := mgr.rank(ctx, m, mediaID)
 	if err != nil {
 		return err
+	}
+	var nr sql.NullInt64
+	if rank > 0 {
+		nr = sql.NullInt64{Int64: int64(rank), Valid: true}
+	}
+	return mgr.q.SetMediaContentBlockRank(ctx, sqlcgen.SetMediaContentBlockRankParams{ContentBlockRank: nr, ID: mediaID})
+}
+
+func (mgr *Manager) rank(ctx context.Context, m *matcher, mediaID int64) (int, error) {
+	in, err := mgr.q.GetContentFilterInputs(ctx, mediaID)
+	if err != nil {
+		return 0, err
 	}
 	rank := 0
 	if m.hasRules() {
@@ -152,11 +165,7 @@ func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	if in.Adult {
 		rank = int(Moderate)
 	}
-	var nr sql.NullInt64
-	if rank > 0 {
-		nr = sql.NullInt64{Int64: int64(rank), Valid: true}
-	}
-	return mgr.q.SetMediaContentBlockRank(ctx, sqlcgen.SetMediaContentBlockRankParams{ContentBlockRank: nr, ID: mediaID})
+	return rank, nil
 }
 
 // RecomputeAll returns once every title is ranked by the rules as they stood at the call; calls made during a pass share the next one.
@@ -216,18 +225,39 @@ func (mgr *Manager) RecomputeIfStale(ctx context.Context) error {
 	return mgr.RecomputeAll(ctx)
 }
 
+// rankBatch is how many ranks a pass writes in one statement.
+const rankBatch = 500
+
 func (mgr *Manager) recomputePass(ctx context.Context) error {
-	_, rules := mgr.snapshot()
+	m, rules := mgr.snapshot()
 	ids, err := mgr.q.ListRecomputableMediaIDs(ctx)
 	if err != nil {
 		return err
+	}
+	ranks := make(map[int64]int, rankBatch)
+	flush := func() error {
+		b, _ := json.Marshal(ranks)
+		clear(ranks)
+		return mgr.q.SetMediaContentBlockRanks(ctx, string(b))
 	}
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := mgr.RecomputeMedia(ctx, id); err != nil {
+		rank, err := mgr.rank(ctx, m, id)
+		if err != nil {
 			log.Printf("content filter: recompute media %d: %v", id, err)
+			continue
+		}
+		if ranks[id] = rank; len(ranks) == rankBatch {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+	}
+	if len(ranks) > 0 {
+		if err := flush(); err != nil {
+			return err
 		}
 	}
 	log.Printf("content filter: recomputed %d media", len(ids))

@@ -299,3 +299,14 @@ func (q *Queries) SetMediaContentBlockRank(ctx context.Context, arg SetMediaCont
 	_, err := q.db.ExecContext(ctx, setMediaContentBlockRank, arg.ContentBlockRank, arg.ID)
 	return err
 }
+
+const setMediaContentBlockRanks = `-- name: SetMediaContentBlockRanks :exec
+UPDATE media SET content_block_rank = NULLIF(json_extract(?1, '$."' || id || '"'), 0)
+WHERE id IN (SELECT CAST(key AS INTEGER) FROM json_each(?1))
+`
+
+// ranks maps each media id to its rank; rank 0 clears it.
+func (q *Queries) SetMediaContentBlockRanks(ctx context.Context, ranks interface{}) error {
+	_, err := q.db.ExecContext(ctx, setMediaContentBlockRanks, ranks)
+	return err
+}

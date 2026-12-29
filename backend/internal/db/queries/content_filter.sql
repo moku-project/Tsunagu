@@ -18,6 +18,11 @@ DELETE FROM content_filter_rules WHERE is_default = 0;
 -- name: SetMediaContentBlockRank :exec
 UPDATE media SET content_block_rank = ? WHERE id = ?;
 
+-- name: SetMediaContentBlockRanks :exec
+-- ranks maps each media id to its rank; rank 0 clears it.
+UPDATE media SET content_block_rank = NULLIF(json_extract(sqlc.arg(ranks), '$."' || id || '"'), 0)
+WHERE id IN (SELECT CAST(key AS INTEGER) FROM json_each(sqlc.arg(ranks)));
+
 -- name: ListRecomputableMediaIDs :many
 SELECT id FROM media m
 WHERE m.added_at IS NOT NULL OR m.content_block_rank IS NOT NULL

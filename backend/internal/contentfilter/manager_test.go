@@ -111,7 +111,7 @@ func TestATitleAProviderMarksAdultIsHidden(t *testing.T) {
 	defer conn.Close()
 	ctx := context.Background()
 	for _, q := range []string{
-		`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (1, 'a', 'manga', 'Quiet Title', CURRENT_TIMESTAMP), (2, 'b', 'manga', 'Other Title', CURRENT_TIMESTAMP)`,
+		`INSERT INTO media (id, external_id, content_type, title, added_at, content_block_rank) VALUES (1, 'a', 'manga', 'Quiet Title', CURRENT_TIMESTAMP, NULL), (2, 'b', 'manga', 'Other Title', CURRENT_TIMESTAMP, 3)`,
 		`INSERT INTO metadata_records (media_id, provider, is_adult) VALUES (1, 'mangabaka', 1), (2, 'anilist', 0)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {

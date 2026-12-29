@@ -201,39 +201,48 @@ func (e *Engine) meta(ctx context.Context, q querier, key string) (string, error
 
 // Holds SQLite's write lock so no writer slips in between projecting and clearing.
 func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	tx, err := e.db.BeginTx(ctx, nil)
+	regrouped, err := e.writeLocked(ctx, fn)
 	if err != nil {
-		return fmt.Errorf("begin sync tx: %w", err)
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE sync_meta SET value = value WHERE key = 'node'`); err != nil {
-		return fmt.Errorf("lock sync tx: %w", err)
-	}
-	e.newOps = false
-	e.regrouped = nil
-	if err := fn(tx); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sync_meta (key, value) VALUES ('clock', ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, e.hlc.Last().String()); err != nil {
-		return fmt.Errorf("save clock: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if e.newOps {
-		e.notify.broadcast()
-	}
+	// Ranked after the lock is let go, so other syncs don't wait on the content filter.
 	if e.recompute != nil {
-		for id := range e.regrouped {
+		for id := range regrouped {
 			if err := e.recompute.RecomputeMedia(ctx, id); err != nil {
 				log.Printf("moku sync: rank title %d: %v", id, err)
 			}
 		}
 	}
 	return nil
+}
+
+func (e *Engine) writeLocked(ctx context.Context, fn func(tx *sql.Tx) error) (map[int64]bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("begin sync tx: %w", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE sync_meta SET value = value WHERE key = 'node'`); err != nil {
+		return nil, fmt.Errorf("lock sync tx: %w", err)
+	}
+	e.newOps = false
+	e.regrouped = nil
+	if err := fn(tx); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sync_meta (key, value) VALUES ('clock', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, e.hlc.Last().String()); err != nil {
+		return nil, fmt.Errorf("save clock: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if e.newOps {
+		e.notify.broadcast()
+	}
+	return e.regrouped, nil
 }
 
 // One transaction, so a crash can't leave a node whose old library never syncs.

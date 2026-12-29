@@ -293,6 +293,8 @@ type Querier interface {
 	SetMangaPagePath(ctx context.Context, arg SetMangaPagePathParams) error
 	SetMediaChaptersCheckedAt(ctx context.Context, arg SetMediaChaptersCheckedAtParams) error
 	SetMediaContentBlockRank(ctx context.Context, arg SetMediaContentBlockRankParams) error
+	// ranks maps each media id to its rank; rank 0 clears it.
+	SetMediaContentBlockRanks(ctx context.Context, ranks interface{}) error
 	SetMediaCoverOverride(ctx context.Context, arg SetMediaCoverOverrideParams) (Medium, error)
 	SetMediaSourceHasSeasons(ctx context.Context, arg SetMediaSourceHasSeasonsParams) (MediaSource, error)
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
