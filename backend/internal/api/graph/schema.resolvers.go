@@ -25,6 +25,7 @@ import (
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	syncpkg "tsunagu/backend/internal/sync"
+	"tsunagu/backend/internal/tagvocab"
 	"tsunagu/backend/internal/titles"
 )
 
@@ -1719,8 +1720,15 @@ func (r *queryResolver) TitlesByGenre(ctx context.Context, genres []string, matc
 	if len(genres) == 0 && len(statuses) == 0 {
 		return &model.MediaPage{Items: []*model.Media{}}, nil
 	}
+	// Stored genres are spelled as the vocabulary spells them.
+	names := make([]string, 0, len(genres))
+	for _, g := range genres {
+		if t, ok := tagvocab.Canonical(g); ok {
+			names = append(names, t.Name)
+		}
+	}
 	q := syncpkg.LibraryQuery{
-		GenreNames:        genres,
+		GenreNames:        names,
 		AnyGenre:          matchAll != nil && !*matchAll,
 		Statuses:          statuses,
 		SortBy:            "library_first",

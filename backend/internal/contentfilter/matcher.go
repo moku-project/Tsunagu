@@ -1,6 +1,10 @@
 package contentfilter
 
-import "strings"
+import (
+	"strings"
+
+	"tsunagu/backend/internal/tagvocab"
+)
 
 type Level int
 
@@ -60,6 +64,14 @@ var alias = map[string]string{
 
 func norm(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
+// vocab is a name as the server's tag vocabulary spells it, so a rule and a title's genres meet on one spelling.
+func vocab(s string) string {
+	if t, ok := tagvocab.Canonical(s); ok {
+		return norm(t.Name)
+	}
+	return s
+}
+
 type matcher struct {
 	genre, tag, title, desc []Rule
 }
@@ -70,6 +82,9 @@ func buildMatcher(rules []Rule) *matcher {
 		r.Keyword = norm(r.Keyword)
 		if r.Keyword == "" {
 			continue
+		}
+		if r.Field == "genre" || r.Field == "tag" {
+			r.Keyword = vocab(r.Keyword)
 		}
 		switch r.Field {
 		case "genre":
@@ -168,6 +183,9 @@ func expand(terms []string) []string {
 		if a, ok := alias[t]; ok {
 			out = append(out, a)
 		}
+		if v := vocab(t); v != t {
+			out = append(out, v)
+		}
 	}
 	return out
 }
@@ -186,6 +204,9 @@ func expandWeighted(terms []string, weights []int) []weighted {
 		out = append(out, weighted{t, w})
 		if a, ok := alias[t]; ok {
 			out = append(out, weighted{a, w})
+		}
+		if v := vocab(t); v != t {
+			out = append(out, weighted{v, w})
 		}
 	}
 	return out
