@@ -5,9 +5,10 @@ SELECT * FROM metadata_links WHERE media_id = ? AND provider = ?;
 SELECT * FROM metadata_links WHERE media_id = ?;
 
 -- name: UpsertMetadataLink :one
-INSERT INTO metadata_links (media_id, provider, provider_id, provider_url, cover_url, confidence, locked)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_links (media_id, provider, provider_id, provider_url, cover_url, confidence, locked, title)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
+    title = excluded.title,
     provider_id = excluded.provider_id,
     provider_url = excluded.provider_url,
     cover_url = excluded.cover_url,
@@ -44,7 +45,8 @@ SELECT m.id
 FROM media m
 WHERE m.added_at IS NOT NULL
   AND m.extension_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM metadata_links ml WHERE ml.media_id = m.id)
+  AND NOT EXISTS (SELECT 1 FROM metadata_links ml WHERE ml.media_id = m.id AND ml.provider = 'anilist')
+  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = 'anilist')
   AND (m.metadata_search_failed_at IS NULL OR m.metadata_search_failed_at < datetime('now', '-7 days'));
 
 -- name: SetMediaMetadataSearchFailed :exec
@@ -92,3 +94,37 @@ WHERE id = sqlc.arg(id)
   AND (cover_path IS NULL OR cover_path = '')
   AND (cover_local_path IS NULL OR cover_local_path = '')
   AND (cover_override IS NULL OR cover_override = '');
+
+-- name: ListMediaForMangaBaka :many
+-- Comics and novels worth matching: the library, local titles, anything read, and anything browsed recently.
+SELECT m.id, m.title, m.content_type,
+    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'anilist'), '') AS TEXT) AS anilist_id,
+    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'mangabaka'), '') AS TEXT) AS mangabaka_id,
+    CAST(COALESCE((SELECT l.locked FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'mangabaka'), 0) AS INTEGER) AS mangabaka_locked,
+    -- Who its sources and AniList say made it, to catch a name shared by an unrelated series.
+    CAST(COALESCE((SELECT group_concat(x, char(10)) FROM (
+        SELECT s.author AS x FROM media_sources s WHERE s.media_id = m.id
+        UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
+        UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = 'anilist'
+    )), '') AS TEXT) AS creators
+FROM media m
+WHERE m.content_type IN ('manga', 'novel')
+  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = 'mangabaka')
+  AND (m.added_at IS NOT NULL
+       OR m.external_id LIKE 'local:%'
+       OR COALESCE(m.last_viewed_at, m.updated_at) >= datetime('now', '-30 days')
+       OR EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id))
+ORDER BY m.id;
+
+-- name: ListComicAndNovelNames :many
+SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
+WHERE m.content_type IN ('manga', 'novel');
+
+-- name: DismissMetadata :exec
+INSERT OR IGNORE INTO metadata_dismissed (media_id, provider) VALUES (?, ?);
+
+-- name: UndismissMetadata :exec
+DELETE FROM metadata_dismissed WHERE media_id = ? AND provider = ?;
+
+-- name: ListDismissedMetadata :many
+SELECT provider FROM metadata_dismissed WHERE media_id = ?;

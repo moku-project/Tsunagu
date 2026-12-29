@@ -80,6 +80,7 @@ type Querier interface {
 	DeleteUnusedTags(ctx context.Context) error
 	DeleteUserContentFilterRules(ctx context.Context) error
 	DismissDuplicate(ctx context.Context, arg DismissDuplicateParams) error
+	DismissMetadata(ctx context.Context, arg DismissMetadataParams) error
 	// No row when the chapter is already queued, downloading, or downloaded.
 	// Files on record block it whatever the history says, since a new download would replace them.
 	EnqueueDownload(ctx context.Context, chapterID int64) (Download, error)
@@ -146,9 +147,11 @@ type Querier interface {
 	ListChaptersByMedia(ctx context.Context, mediaID int64) ([]Chapter, error)
 	ListChaptersBySource(ctx context.Context, sourceID int64) ([]Chapter, error)
 	ListChaptersMissingNumber(ctx context.Context) ([]ListChaptersMissingNumberRow, error)
+	ListComicAndNovelNames(ctx context.Context) ([]ListComicAndNovelNamesRow, error)
 	ListCompletedChapterTitles(ctx context.Context, mediaID int64) ([]ListCompletedChapterTitlesRow, error)
 	ListContentFilterRules(ctx context.Context) ([]ContentFilterRule, error)
 	ListDismissedDuplicates(ctx context.Context, mediaID int64) ([]int64, error)
+	ListDismissedMetadata(ctx context.Context, mediaID int64) ([]string, error)
 	ListDownloadedChapterIDsBySource(ctx context.Context, sourceID int64) ([]int64, error)
 	ListDownloadedEpisodeStreamsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListDownloadedEpisodeStreamsByChapterIDsRow, error)
 	ListDownloadedNovelContentByChapterIDs(ctx context.Context, chapterIds []int64) ([]NovelChapterContent, error)
@@ -174,6 +177,8 @@ type Querier interface {
 	ListMangaPages(ctx context.Context, chapterID int64) ([]MangaPage, error)
 	ListMediaAutomation(ctx context.Context) ([]MediaAutomation, error)
 	ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error)
+	// Comics and novels worth matching: the library, local titles, anything read, and anything browsed recently.
+	ListMediaForMangaBaka(ctx context.Context) ([]ListMediaForMangaBakaRow, error)
 	ListMediaIDs(ctx context.Context) ([]int64, error)
 	ListMediaIDsWithSparseTags(ctx context.Context, mediaID int64) ([]int64, error)
 	ListMediaIDsWithTrackerLinks(ctx context.Context) ([]int64, error)
@@ -284,6 +289,7 @@ type Querier interface {
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
 	TouchMediaViewed(ctx context.Context, id int64) error
 	TouchRepositorySync(ctx context.Context, id int64) error
+	UndismissMetadata(ctx context.Context, arg UndismissMetadataParams) error
 	UpdateAutomationSettings(ctx context.Context, arg UpdateAutomationSettingsParams) (AutomationSetting, error)
 	UpdateChapterExternalID(ctx context.Context, arg UpdateChapterExternalIDParams) error
 	UpdateDownloadProgress(ctx context.Context, arg UpdateDownloadProgressParams) error

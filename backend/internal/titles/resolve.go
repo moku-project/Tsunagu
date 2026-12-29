@@ -18,7 +18,7 @@ const (
 const keyProviderOrder = "metadata.provider_order"
 
 // DefaultProviderOrder is the providers whose values win over the source's, first to last.
-var DefaultProviderOrder = []string{"anilist"}
+var DefaultProviderOrder = []string{"anilist", "mangabaka"}
 
 // ProviderOrder is the user's provider order, or the default.
 func ProviderOrder(ctx context.Context, q *sqlcgen.Queries) []string {
@@ -83,9 +83,11 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 		}
 		return fromSource
 	}
+	// The source is checked on every refresh; a provider's status can be weeks old.
+	status := firstOf(src.Status, pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Status }, sql.NullString{}))
 	if err := q.SetResolvedDetails(ctx, sqlcgen.SetResolvedDetailsParams{
 		Description: pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Description }, src.Description),
-		Status:      pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Status }, src.Status),
+		Status:      status,
 		Author:      pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Authors }, src.Author),
 		ID:          mediaID,
 	}); err != nil {
@@ -182,7 +184,7 @@ func writeTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, genres []
 
 // Bump resolveVersion when the tag vocabulary or Resolve changes, so every title is resolved again once.
 const (
-	resolveVersion  = 1
+	resolveVersion  = 2
 	keyResolvedWith = "metadata.resolved_with"
 	resolveBatch    = 200
 )
@@ -223,4 +225,13 @@ func (s *Store) ResolveAll(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return true, q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: keyResolvedWith, Value: stamp})
+}
+
+func firstOf(vals ...sql.NullString) sql.NullString {
+	for _, v := range vals {
+		if v.Valid && v.String != "" {
+			return v
+		}
+	}
+	return sql.NullString{}
 }

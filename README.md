@@ -72,6 +72,8 @@ the approach pioneered by Suwayomi.
 - **[Mihon](https://github.com/mihonapp/mihon)** (Tachiyomi's successor) — manga extension API and backup format. Apache License 2.0.
 - **[Aniyomi](https://github.com/aniyomiorg/aniyomi)** — anime extension API. Apache License 2.0.
 - **[Suwayomi](https://github.com/Suwayomi/Suwayomi-Server)** — architectural reference for the sandbox/backend split; no code copied. Mozilla Public License 2.0.
+- **[MangaBaka](https://mangabaka.org)** — genres, tags and series details, under [CC BY-NC-SA 4.0](https://mangabaka.org/about/data-license). MangaBaka gathers them from [AniList](https://anilist.co), [MangaUpdates](https://www.mangaupdates.com), [MyAnimeList](https://myanimelist.net) and [Kitsu](https://kitsu.app), each under its own terms.
+- **[AniList](https://anilist.co)** — descriptions, genres, tags and alternative titles for matched titles.
 
 See [`NOTICE.md`](NOTICE.md) for exactly which files are adapted from where,
 and [`THIRD_PARTY_LICENSES/`](THIRD_PARTY_LICENSES/) for full license texts.

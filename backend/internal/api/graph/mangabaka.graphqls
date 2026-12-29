@@ -1,0 +1,24 @@
+"The download every 30 days that matches comics and novels against the MangaBaka database for genres and tags."
+type MangaBakaStatus {
+  "The download is on (mangabaka_import)."
+  enabled: Boolean!
+  "Downloading or matching right now."
+  running: Boolean!
+  "When the last download finished."
+  lastImportedAt: Time
+  "When the next download is due, or the next try after a skip."
+  nextRunAt: Time!
+  "How many titles the last download matched."
+  matched: Int!
+  "Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours."
+  error: String
+}
+
+extend type Query {
+  mangaBaka: MangaBakaStatus!
+}
+
+extend type Mutation {
+  "Starts the download now, even on a metered or slow connection."
+  importMangaBaka: MangaBakaStatus!
+}

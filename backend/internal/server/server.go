@@ -27,6 +27,7 @@ import (
 	"tsunagu/backend/internal/download"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/localsource"
+	"tsunagu/backend/internal/mangabaka"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/mokusync"
 	"tsunagu/backend/internal/sandbox"
@@ -358,6 +359,13 @@ func Start(opts Options) (*Server, error) {
 		syncer.RunDetailsFetch(life, supervised, func() bool { return store.Config().SourceDetailsFetch })
 	})
 	store.OnChange("source_details_fetch", func(context.Context) { syncer.WakeDetailsFetch() })
+	mangaBaka := mangabaka.New(conn, cfg.DataDir, mangabaka.Settings{
+		Enabled:      func() bool { return store.Config().MangaBakaImport },
+		AllowMetered: func() bool { return store.Config().MangaBakaMetered },
+	}, cfMgr)
+	s.goBG(func() { mangaBaka.Run(life) })
+	store.OnChange("mangabaka_import", func(context.Context) { mangaBaka.Wake() })
+	store.OnChange("mangabaka_import_metered", func(context.Context) { mangaBaka.Wake() })
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -432,7 +440,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/", webUI)
 	registerGraphQL(mux, &graph.Resolver{
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,
-		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Sv: serving,
+		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Mb: mangaBaka, Sv: serving,
 		MediaDir: absMediaDir, Name: Name, Version: opts.Version, BuildTime: opts.BuildTime,
 	})
 

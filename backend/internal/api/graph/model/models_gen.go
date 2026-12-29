@@ -301,6 +301,22 @@ type LibraryUpdateStatus struct {
 	FinishedAt      *time.Time `json:"finishedAt,omitempty"`
 }
 
+// The download every 30 days that matches comics and novels against the MangaBaka database for genres and tags.
+type MangaBakaStatus struct {
+	// The download is on (mangabaka_import).
+	Enabled bool `json:"enabled"`
+	// Downloading or matching right now.
+	Running bool `json:"running"`
+	// When the last download finished.
+	LastImportedAt *time.Time `json:"lastImportedAt,omitempty"`
+	// When the next download is due, or the next try after a skip.
+	NextRunAt time.Time `json:"nextRunAt"`
+	// How many titles the last download matched.
+	Matched int32 `json:"matched"`
+	// Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours.
+	Error *string `json:"error,omitempty"`
+}
+
 type Media struct {
 	ID                 string      `json:"id"`
 	ExtensionID        *string     `json:"extensionId,omitempty"`
@@ -338,9 +354,11 @@ type Media struct {
 	Folders             []*Folder      `json:"folders"`
 	TrackLinks          []*TrackLink   `json:"trackLinks"`
 	Metadata            *MetadataMatch `json:"metadata,omitempty"`
-	Source              *Extension     `json:"source,omitempty"`
-	DownloadFolderPath  *string        `json:"downloadFolderPath,omitempty"`
-	ResumePoint         *ResumePoint   `json:"resumePoint,omitempty"`
+	// Every metadata provider that covers this kind of work, with the title's match there.
+	MetadataProviders  []*MetadataProvider `json:"metadataProviders"`
+	Source             *Extension          `json:"source,omitempty"`
+	DownloadFolderPath *string             `json:"downloadFolderPath,omitempty"`
+	ResumePoint        *ResumePoint        `json:"resumePoint,omitempty"`
 	// Every name the title goes by: its sources' names, then its metadata match's.
 	Names []*TitleName `json:"names"`
 	// Every source the title is read from, active first.
@@ -425,9 +443,11 @@ type MetadataCandidate struct {
 }
 
 type MetadataMatch struct {
-	MediaID    string    `json:"mediaId"`
-	Provider   string    `json:"provider"`
-	ProviderID string    `json:"providerId"`
+	MediaID    string `json:"mediaId"`
+	Provider   string `json:"provider"`
+	ProviderID string `json:"providerId"`
+	// The name of the entry, or empty for matches made before names were kept.
+	Title      string    `json:"title"`
 	URL        string    `json:"url"`
 	CoverURL   *string   `json:"coverUrl,omitempty"`
 	MalID      *int32    `json:"malId,omitempty"`
@@ -435,6 +455,16 @@ type MetadataMatch struct {
 	Confidence float64   `json:"confidence"`
 	Locked     bool      `json:"locked"`
 	MatchedAt  time.Time `json:"matchedAt"`
+}
+
+// A title's standing with one metadata provider.
+type MetadataProvider struct {
+	// anilist or mangabaka.
+	Provider string `json:"provider"`
+	// The entry the title is matched to, if any.
+	Match *MetadataMatch `json:"match,omitempty"`
+	// Unlinked by hand, so nothing matches it to this provider automatically until a match is picked by hand.
+	Dismissed bool `json:"dismissed"`
 }
 
 type MigrateMangaFormatResult struct {

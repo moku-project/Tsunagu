@@ -1,10 +1,11 @@
 //go:build !windows
 
-package graph
+package hostinfo
 
 import "golang.org/x/sys/unix"
 
-func diskStats(path string) (totalBytes, freeBytes int64, err error) {
+// DiskStats gives the size of the disk holding path and the space left on it, in bytes.
+func DiskStats(path string) (totalBytes, freeBytes int64, err error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(path, &st); err != nil {
 		return 0, 0, err

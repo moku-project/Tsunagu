@@ -142,6 +142,8 @@ type Media {
   folders: [Folder!]! @goField(forceResolver: true)
   trackLinks: [TrackLink!]! @goField(forceResolver: true)
   metadata: MetadataMatch @goField(forceResolver: true)
+  "Every metadata provider that covers this kind of work, with the title's match there."
+  metadataProviders: [MetadataProvider!]! @goField(forceResolver: true)
   source: Extension @goField(forceResolver: true)
   downloadFolderPath: String @goField(forceResolver: true)
 }
@@ -150,6 +152,8 @@ type MetadataMatch {
   mediaId: ID!
   provider: String!
   providerId: String!
+  "The name of the entry, or empty for matches made before names were kept."
+  title: String!
   url: String!
   coverUrl: String
   malId: Int @goField(forceResolver: true)
@@ -157,6 +161,16 @@ type MetadataMatch {
   confidence: Float!
   locked: Boolean!
   matchedAt: Time!
+}
+
+"A title's standing with one metadata provider."
+type MetadataProvider {
+  "anilist or mangabaka."
+  provider: String!
+  "The entry the title is matched to, if any."
+  match: MetadataMatch
+  "Unlinked by hand, so nothing matches it to this provider automatically until a match is picked by hand."
+  dismissed: Boolean!
 }
 
 type MetadataCandidate {
@@ -676,9 +690,12 @@ type Mutation {
 
   applyMetadataMatch(mediaId: ID!, providerId: String!, provider: String): Media!
 
-  unlinkMetadata(mediaId: ID!): Boolean!
+  unlinkMetadata(mediaId: ID!, provider: String): Boolean!
 
-  refreshMetadataMatch(mediaId: ID!): Media!
+  refreshMetadataMatch(mediaId: ID!, provider: String): Media!
+
+  "Lets automatic matching link a title to a provider again after it was unlinked by hand."
+  allowAutoMetadata(mediaId: ID!, provider: String!): Boolean!
 }
 
 union FilterNode = HeaderFilter | SeparatorFilter | SelectFilter | TextFilter | CheckBoxFilter | TriStateFilter | GroupFilter | SortFilter

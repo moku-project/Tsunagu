@@ -11,6 +11,7 @@ import (
 
 	"tsunagu/backend/internal/api/graph/model"
 	"tsunagu/backend/internal/backup"
+	"tsunagu/backend/internal/hostinfo"
 	"tsunagu/backend/internal/image"
 )
 
@@ -63,7 +64,7 @@ func (r *Resolver) storageInfoModel() (*model.StorageInfo, error) {
 		used += int64(out[i].Bytes)
 	}
 
-	total, free, err := diskStats(r.MediaDir)
+	total, free, err := hostinfo.DiskStats(r.MediaDir)
 	if err != nil {
 		return nil, fmt.Errorf("disk stats: %w", err)
 	}

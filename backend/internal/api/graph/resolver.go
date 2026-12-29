@@ -16,6 +16,7 @@ import (
 	"tsunagu/backend/internal/download"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/localsource"
+	"tsunagu/backend/internal/mangabaka"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/mokusync"
 	"tsunagu/backend/internal/sandbox"
@@ -44,6 +45,7 @@ type Resolver struct {
 	Am  *auth.Manager
 	Ms  *mokusync.Engine
 	Wu  *webui.Manager
+	Mb  *mangabaka.Importer
 	// Sv picks which of a title's sources serves a chapter, falling back when one can't.
 	Sv *titles.Serving
 
@@ -84,7 +86,7 @@ func (r *mutationResolver) refreshMediaFull(ctx context.Context, c *sandbox.Clie
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	if enriched, mErr := r.Md.Refresh(ctx, id); mErr == nil {
+	if enriched, mErr := r.Md.Refresh(ctx, id, metadata.DefaultProvider); mErr == nil {
 		entry = enriched
 	}
 	r.Tk.SyncMediaProgress(ctx, id)

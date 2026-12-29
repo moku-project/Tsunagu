@@ -74,6 +74,7 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 		// Where both have one, into's link to a tracker, metadata match or automation rules wins.
 		{"trackers", `UPDATE OR IGNORE tracker_links SET media_id = ? WHERE media_id = ?`},
 		{"metadata", `UPDATE OR IGNORE metadata_links SET media_id = ? WHERE media_id = ?`},
+		{"dismissed metadata", `UPDATE OR IGNORE metadata_dismissed SET media_id = ? WHERE media_id = ?`},
 		{"automation", `UPDATE OR IGNORE media_automation SET media_id = ? WHERE media_id = ?`},
 		{"history", `UPDATE reading_sessions SET media_id = ? WHERE media_id = ?`},
 	}

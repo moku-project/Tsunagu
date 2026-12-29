@@ -22,6 +22,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/localsource"
+	"tsunagu/backend/internal/mangabaka"
 	"tsunagu/backend/internal/metadata"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/titles"
@@ -81,6 +82,7 @@ func toMetadataMatch(l sqlcgen.MetadataLink) *model.MetadataMatch {
 		MediaID:    strconv.FormatInt(l.MediaID, 10),
 		Provider:   l.Provider,
 		ProviderID: l.ProviderID,
+		Title:      l.Title,
 		URL:        l.ProviderUrl,
 		CoverURL:   coverURL,
 		Confidence: l.Confidence,
@@ -987,4 +989,23 @@ func toMediaSource(row sqlcgen.ListSourcesOfTitlesRow) *model.MediaSource {
 		ChaptersSyncedAt:   nullTimePtr(s.ChaptersSyncedAt),
 		AddedAt:            s.AddedAt,
 	}
+}
+
+func mangaBakaStatus(st mangabaka.Status) *model.MangaBakaStatus {
+	out := &model.MangaBakaStatus{Enabled: st.Enabled, Running: st.Running, Matched: int32(st.Matched), NextRunAt: st.NextRunAt}
+	if st.Error != "" {
+		out.Error = &st.Error
+	}
+	if !st.ImportedAt.IsZero() {
+		out.LastImportedAt = &st.ImportedAt
+	}
+	return out
+}
+
+// providerOr is the provider asked for, or AniList when none was.
+func providerOr(p *string) string {
+	if p == nil || *p == "" {
+		return metadata.DefaultProvider
+	}
+	return *p
 }

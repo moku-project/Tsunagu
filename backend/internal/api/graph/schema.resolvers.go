@@ -357,6 +357,26 @@ func (r *mediaResolver) Metadata(ctx context.Context, obj *model.Media) (*model.
 	return toMetadataMatch(*link), nil
 }
 
+func (r *mediaResolver) MetadataProviders(ctx context.Context, obj *model.Media) ([]*model.MetadataProvider, error) {
+	id, err := parseID(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	states, err := r.Md.Providers(ctx, id, metadata.ContentType(contentTypeToString(&obj.ContentType)))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.MetadataProvider, 0, len(states))
+	for _, s := range states {
+		p := &model.MetadataProvider{Provider: s.Provider, Dismissed: s.Dismissed}
+		if s.Link != nil {
+			p.Match = toMetadataMatch(*s.Link)
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
 func (r *mediaResolver) Source(ctx context.Context, obj *model.Media) (*model.Extension, error) {
 	if obj.ExtensionID == nil {
 		return nil, nil
@@ -1511,34 +1531,30 @@ func (r *mutationResolver) ApplyMetadataMatch(ctx context.Context, mediaID strin
 	if err != nil {
 		return nil, err
 	}
-	prov := metadata.DefaultProvider
-	if provider != nil && *provider != "" {
-		prov = *provider
-	}
-	updated, err := r.Md.Apply(ctx, id, prov, providerID)
+	updated, err := r.Md.Apply(ctx, id, providerOr(provider), providerID)
 	if err != nil {
 		return nil, err
 	}
 	return toMedia(updated, r.MediaDir), nil
 }
 
-func (r *mutationResolver) UnlinkMetadata(ctx context.Context, mediaID string) (bool, error) {
+func (r *mutationResolver) UnlinkMetadata(ctx context.Context, mediaID string, provider *string) (bool, error) {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return false, err
 	}
-	if err := r.Md.Unlink(ctx, id); err != nil {
+	if err := r.Md.Unlink(ctx, id, providerOr(provider)); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-func (r *mutationResolver) RefreshMetadataMatch(ctx context.Context, mediaID string) (*model.Media, error) {
+func (r *mutationResolver) RefreshMetadataMatch(ctx context.Context, mediaID string, provider *string) (*model.Media, error) {
 	id, err := parseID(mediaID)
 	if err != nil {
 		return nil, err
 	}
-	updated, err := r.Md.Refresh(ctx, id)
+	updated, err := r.Md.Refresh(ctx, id, providerOr(provider))
 	if err != nil {
 		return nil, err
 	}
@@ -1548,6 +1564,17 @@ func (r *mutationResolver) RefreshMetadataMatch(ctx context.Context, mediaID str
 		updated = m
 	}
 	return toMedia(updated, r.MediaDir), nil
+}
+
+func (r *mutationResolver) AllowAutoMetadata(ctx context.Context, mediaID string, provider string) (bool, error) {
+	id, err := parseID(mediaID)
+	if err != nil {
+		return false, err
+	}
+	if err := r.Md.AllowAutomatic(ctx, id, provider); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (r *queryResolver) AutomationSettings(ctx context.Context) (*model.AutomationSettings, error) {
@@ -2394,12 +2421,8 @@ func (r *queryResolver) TrackerLibrary(ctx context.Context, trackerKey string, c
 }
 
 func (r *queryResolver) SearchMetadata(ctx context.Context, query string, contentType model.ContentType, provider *string) ([]*model.MetadataCandidate, error) {
-	prov := metadata.DefaultProvider
-	if provider != nil && *provider != "" {
-		prov = *provider
-	}
 	ct := metadata.ContentType(contentTypeToString(&contentType))
-	cands, err := r.Md.Search(ctx, prov, query, ct)
+	cands, err := r.Md.Search(ctx, providerOr(provider), query, ct)
 	if err != nil {
 		return nil, err
 	}

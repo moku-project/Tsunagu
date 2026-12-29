@@ -146,7 +146,8 @@ DELETE FROM media WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM reading_sessions x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM tracker_links x WHERE x.media_id = m.id)
-      AND NOT EXISTS (SELECT 1 FROM metadata_links x WHERE x.media_id = m.id)
+      -- An automatic MangaBaka match is made for browsed titles too, so it doesn't count as something recorded.
+      AND NOT EXISTS (SELECT 1 FROM metadata_links x WHERE x.media_id = m.id AND (x.provider != 'mangabaka' OR x.locked = 1))
       AND NOT EXISTS (SELECT 1 FROM media_folders x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM media_automation x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM media_sync_aliases x WHERE x.media_id = m.id)

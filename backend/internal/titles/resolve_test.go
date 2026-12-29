@@ -186,3 +186,30 @@ func TestResolveAllRunsOncePerVocabulary(t *testing.T) {
 		t.Fatalf("second ResolveAll = %v, %v; want it skipped", ran, err)
 	}
 }
+
+func TestTheSourcesStatusWinsOverAProviders(t *testing.T) {
+	f := newFixture(t)
+	m, src := f.title("src.a", "1", "Frieren")
+	f.exec(`UPDATE media_sources SET status = 'Completed' WHERE id = ?`, src.ID)
+	if err := f.q.UpsertMetadataRecord(f.ctx, sqlcgen.UpsertMetadataRecordParams{
+		MediaID: m.ID, Provider: "mangabaka", Status: sql.NullString{String: "Ongoing", Valid: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.resolve(m.ID)
+	status := func() string {
+		got, err := f.q.GetMedia(f.ctx, m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Status.String
+	}
+	if got := status(); got != "Completed" {
+		t.Fatalf("status = %q, want the source's", got)
+	}
+	f.exec(`UPDATE media_sources SET status = NULL WHERE id = ?`, src.ID)
+	f.resolve(m.ID)
+	if got := status(); got != "Ongoing" {
+		t.Fatalf("without a source status = %q, want the provider's", got)
+	}
+}

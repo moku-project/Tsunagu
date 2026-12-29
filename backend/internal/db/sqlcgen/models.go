@@ -237,6 +237,11 @@ type Medium struct {
 	DetailsAttemptedAt     sql.NullTime   `json:"details_attempted_at"`
 }
 
+type MetadataDismissed struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+}
+
 type MetadataLink struct {
 	ID          int64     `json:"id"`
 	MediaID     int64     `json:"media_id"`
@@ -247,6 +252,7 @@ type MetadataLink struct {
 	Locked      int64     `json:"locked"`
 	MatchedAt   time.Time `json:"matched_at"`
 	CoverUrl    string    `json:"cover_url"`
+	Title       string    `json:"title"`
 }
 
 type MetadataRecord struct {

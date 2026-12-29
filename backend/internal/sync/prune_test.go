@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,7 +26,12 @@ func TestPruneBrowsedKeepsAnythingUsed(t *testing.T) {
 			(3, 'read', 'manga', 'Browsed and read', NULL, ` + old + `),
 			(4, 'stale', 'manga', 'Only browsed', NULL, ` + old + `),
 			(5, 'local:manga/x', 'manga', 'Local', NULL, ` + old + `),
-			(6, 'kept-files', 'manga', 'Downloads cleared, files kept', NULL, ` + old + `);
+			(6, 'kept-files', 'manga', 'Downloads cleared, files kept', NULL, ` + old + `),
+			(7, 'auto-matched', 'manga', 'Matched by the MangaBaka import', NULL, ` + old + `),
+			(8, 'locked', 'manga', 'MangaBaka match picked by hand', NULL, ` + old + `);
+		INSERT INTO metadata_links (media_id, provider, provider_id, provider_url, confidence, locked) VALUES
+			(7, 'mangabaka', '1', 'u', 0.95, 0),
+			(8, 'mangabaka', '2', 'u', 1, 1);
 		INSERT INTO media_sources (id, media_id, kind, package_name, external_id) VALUES (3, 3, 'extension', 'p', 'read');
 		INSERT INTO chapters (id, media_id, source_id, external_id, source_order) VALUES (1, 3, 3, 'c1', 1);
 		INSERT INTO reading_progress (media_id, chapter_id, progress, completed) VALUES (3, 1, 0.5, 0);
@@ -49,8 +55,8 @@ func TestPruneBrowsedKeepsAnythingUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 {
-		t.Fatalf("pruned %d titles, want 1", n)
+	if n != 2 {
+		t.Fatalf("pruned %d titles, want 2", n)
 	}
 	var left []int64
 	rows, err := conn.Query(`SELECT id FROM media ORDER BY id`)
@@ -63,8 +69,8 @@ func TestPruneBrowsedKeepsAnythingUsed(t *testing.T) {
 		left = append(left, id)
 	}
 	rows.Close()
-	if len(left) != 5 || left[2] != 3 || left[3] != 5 || left[4] != 6 {
-		t.Fatalf("left %v, want 1, 2, 3, 5 and 6", left)
+	if fmt.Sprint(left) != "[1 2 3 5 6 8]" {
+		t.Fatalf("left %v, want 1, 2, 3, 5, 6 and 8", left)
 	}
 	if _, err := os.Stat(cover); !os.IsNotExist(err) {
 		t.Fatalf("cover of the pruned title still on disk")
