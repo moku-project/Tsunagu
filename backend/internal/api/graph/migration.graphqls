@@ -51,3 +51,7 @@ extend type Mutation {
   "Stops the running migration after the title in progress; the rest stay on their old sources."
   cancelMigration: MigrationJob
 }
+
+extend type Mutation {
+  migrateMedia(fromMediaId: ID!, toExtensionId: ID!, toExternalId: String!): Media!
+}

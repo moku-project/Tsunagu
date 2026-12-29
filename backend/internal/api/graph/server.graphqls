@@ -1,0 +1,77 @@
+scalar Time
+
+directive @goField(forceResolver: Boolean, name: String, omittable: Boolean) on INPUT_FIELD_DEFINITION | FIELD_DEFINITION
+
+enum ContentType {
+  NOVEL
+  MANGA
+  ANIME
+}
+
+enum SolverMode { DISABLED EXTERNAL MANAGED }
+
+enum SolverState { NOT_INSTALLED DOWNLOADING INSTALLED RUNNING ERROR }
+
+enum SettingKind { BOOTSTRAP RUNTIME }
+
+enum SettingType { BOOL INT STRING }
+
+enum SettingScope { LIVE SANDBOX_RESTART FULL_RESTART }
+
+enum SettingSource { FILE DB DEFAULT }
+
+type ServerSetting {
+  key: String!
+  value: String!
+  default: String!
+  type: SettingType!
+  kind: SettingKind!
+  scope: SettingScope!
+  source: SettingSource!
+  editable: Boolean!
+  description: String!
+}
+
+type UpdateSettingResult {
+  setting: ServerSetting!
+  restartRequired: Boolean!
+}
+
+type CloudflareSolver {
+  mode: SolverMode!
+  state: SolverState!
+  downloadProgress: Float
+  version: String
+  url: String
+  reachable: Boolean!
+  error: String
+  supportedOnPlatform: Boolean!
+}
+
+type AuthStatus {
+  passwordSet: Boolean!
+}
+
+type AboutServer {
+  "The name the owner gave this server (the server_name setting), or Tsunagu."
+  name: String!
+  version: String!
+  buildTime: String!
+  "Created once and never changed, so clients can tell servers apart even when their address changes."
+  instanceId: String!
+}
+
+type Query {
+  about: AboutServer!
+  cloudflareSolver: CloudflareSolver!
+  serverSettings: [ServerSetting!]!
+  authStatus: AuthStatus!
+}
+
+type Mutation {
+  updateServerSetting(key: String!, value: String!): UpdateSettingResult!
+  installCloudflareSolver: CloudflareSolver!
+  uninstallCloudflareSolver: Boolean!
+  setPassword(newPassword: String!): Boolean!
+  disableServerAuth: Boolean!
+}

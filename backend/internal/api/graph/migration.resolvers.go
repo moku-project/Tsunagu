@@ -18,6 +18,21 @@ func (r *mutationResolver) CancelMigration(ctx context.Context) (*model.Migratio
 	return r.cancelMigration(), nil
 }
 
+func (r *mutationResolver) MigrateMedia(ctx context.Context, fromMediaID string, toExtensionID string, toExternalID string) (*model.Media, error) {
+	fromID, err := parseID(fromMediaID)
+	if err != nil {
+		return nil, err
+	}
+	// Detached from the request: a client that drops mid-migration mustn't cut it off halfway.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationTimeout)
+	defer cancel()
+	m, err := r.migrateOne(ctx, fromID, toExtensionID, toExternalID)
+	if err != nil {
+		return nil, err
+	}
+	return toMedia(m), nil
+}
+
 func (r *queryResolver) MigrationJob(ctx context.Context) (*model.MigrationJob, error) {
 	return r.migrationJobs().snapshot(), nil
 }

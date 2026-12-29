@@ -1,0 +1,165 @@
+package sync
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log"
+	"strings"
+
+	"tsunagu/backend/internal/contenttype"
+	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/repository"
+)
+
+func (s *Syncer) AddRepository(ctx context.Context, indexURL string, name string) (sqlcgen.Repository, error) {
+	parsed, err := repository.FetchIndex(indexURL)
+	if err != nil {
+		return sqlcgen.Repository{}, err
+	}
+
+	repoContentType := contenttype.Manga
+	if len(parsed) > 0 {
+		if parsed[0].ContentType != "" {
+			repoContentType = parsed[0].ContentType
+		} else {
+			repoContentType = repository.ClassifyContentType(parsed[0].PackageName)
+		}
+	}
+
+	if name == "" {
+		name = repository.DeriveRepoName(indexURL)
+	}
+
+	repo, err := s.q.GetRepositoryByURL(ctx, indexURL)
+	if err != nil {
+		repo, err = s.q.CreateRepository(ctx, sqlcgen.CreateRepositoryParams{
+			IndexUrl:    indexURL,
+			Name:        nullString(name),
+			ContentType: repoContentType,
+		})
+		if err != nil {
+			return sqlcgen.Repository{}, fmt.Errorf("create repository: %w", err)
+		}
+	}
+
+	if err := s.applyRepoIndex(ctx, repo.ID, parsed); err != nil {
+		return sqlcgen.Repository{}, err
+	}
+	return s.q.GetRepository(ctx, repo.ID)
+}
+
+func (s *Syncer) applyRepoIndex(ctx context.Context, repoID int64, parsed []repository.ParsedExtension) error {
+	for _, ext := range parsed {
+		contentType := ext.ContentType
+		if contentType == "" {
+			contentType = repository.ClassifyContentType(ext.PackageName)
+		}
+		if _, err := s.q.UpsertExtension(ctx, sqlcgen.UpsertExtensionParams{
+			RepositoryID: repoID,
+			PackageName:  ext.PackageName,
+			Name:         ext.Name,
+			Version:      ext.VersionName,
+			ContentType:  contentType,
+			Lang:         strings.ToLower(strings.TrimSpace(ext.Lang)),
+			IconUrl:      nullString(ext.IconURL),
+			ApkUrl:       ext.ApkURL,
+			JarUrl:       nullString(ext.JarURL),
+			IsNsfw:       ext.IsNsfw,
+		}); err != nil && !errors.Is(err, sql.ErrNoRows) { // ErrNoRows: another repo owns this package
+			return fmt.Errorf("upsert extension %s: %w", ext.PackageName, err)
+		}
+	}
+	if err := s.q.TouchRepositorySync(ctx, repoID); err != nil {
+		return fmt.Errorf("touch repository sync: %w", err)
+	}
+	return nil
+}
+
+func (s *Syncer) ListRepositories(ctx context.Context) ([]sqlcgen.Repository, error) {
+	return s.q.ListRepositories(ctx)
+}
+
+func (s *Syncer) SyncRepository(ctx context.Context, id int64) (sqlcgen.Repository, error) {
+	repo, err := s.q.GetRepository(ctx, id)
+	if err != nil {
+		return sqlcgen.Repository{}, fmt.Errorf("get repository %d: %w", id, err)
+	}
+	if strings.HasPrefix(repo.IndexUrl, "local:") {
+		return repo, nil
+	}
+	parsed, err := repository.FetchIndex(repo.IndexUrl)
+	if err != nil {
+		return sqlcgen.Repository{}, err
+	}
+	if err := s.applyRepoIndex(ctx, repo.ID, parsed); err != nil {
+		return sqlcgen.Repository{}, err
+	}
+	return s.q.GetRepository(ctx, repo.ID)
+}
+
+func (s *Syncer) SyncAllRepositories(ctx context.Context) ([]sqlcgen.Repository, error) {
+	repos, err := s.q.ListRepositories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sqlcgen.Repository, 0, len(repos))
+	for _, repo := range repos {
+		if strings.HasPrefix(repo.IndexUrl, "local:") {
+			out = append(out, repo)
+			continue
+		}
+		updated, err := s.SyncRepository(ctx, repo.ID)
+		if err != nil {
+			log.Printf("sync repository %d (%s): %v", repo.ID, repo.IndexUrl, err)
+			out = append(out, repo)
+			continue
+		}
+		out = append(out, updated)
+	}
+	return out, nil
+}
+
+const sideloadRepoURL = "local:sideload"
+
+func (s *Syncer) getOrCreateSideloadRepo(ctx context.Context) (sqlcgen.Repository, error) {
+	repo, err := s.q.GetRepositoryByURL(ctx, sideloadRepoURL)
+	if err == nil {
+		return repo, nil
+	}
+	return s.q.CreateRepository(ctx, sqlcgen.CreateRepositoryParams{
+		IndexUrl:    sideloadRepoURL,
+		Name:        sql.NullString{String: "Sideloaded", Valid: true},
+		ContentType: contenttype.Manga,
+	})
+}
+
+func (s *Syncer) RenameRepository(ctx context.Context, id int64, name string) (sqlcgen.Repository, error) {
+	return s.q.UpdateRepositoryName(ctx, sqlcgen.UpdateRepositoryNameParams{
+		Name: nullString(name),
+		ID:   id,
+	})
+}
+
+func (s *Syncer) DeleteRepository(ctx context.Context, id int64) error {
+	// Installed extensions stay as sideloads.
+	if sideload, err := s.getOrCreateSideloadRepo(ctx); err != nil {
+		return fmt.Errorf("getting sideload repository: %w", err)
+	} else if sideload.ID != id {
+		if err := s.q.MoveInstalledExtensions(ctx, sqlcgen.MoveInstalledExtensionsParams{FromRepo: id, ToRepo: sideload.ID}); err != nil {
+			return fmt.Errorf("keep installed extensions of repository %d: %w", id, err)
+		}
+	}
+	exts, err := s.q.ListExtensionsByRepository(ctx, id)
+	if err != nil {
+		return fmt.Errorf("list extensions for repository %d: %w", id, err)
+	}
+
+	for _, ext := range exts {
+		if err := s.q.MarkSourcesExtensionRemoved(ctx, sql.NullInt64{Int64: ext.ID, Valid: true}); err != nil {
+			return fmt.Errorf("mark media for extension %s: %w", ext.PackageName, err)
+		}
+	}
+	return s.q.DeleteRepository(ctx, id)
+}

@@ -7,12 +7,42 @@ package graph
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"tsunagu/backend/internal/api/graph/model"
 )
 
 func (r *mutationResolver) StartDownloadsMove(ctx context.Context, newPath string, migrate bool) (*model.DownloadsMoveJob, error) {
 	job, _, err := r.startDownloadsMove(newPath, migrate)
 	return job, err
+}
+
+func (r *mutationResolver) RelocateDownloads(ctx context.Context, newPath string, migrate bool) (*model.RelocateDownloadsResult, error) {
+	return r.relocateDownloads(ctx, newPath, migrate)
+}
+
+func (r *mutationResolver) RelocateLocalSource(ctx context.Context, newPath string, migrate bool) (*model.RelocateLocalSourceResult, error) {
+	res, err := r.Ls.Relocate(newPath, migrate)
+	if err != nil {
+		return nil, err
+	}
+	persist := res.NewPath
+	if abs, aerr := filepath.Abs(r.Ls.DefaultDir()); aerr == nil && abs == res.NewPath {
+		persist = ""
+	}
+	if _, err := r.Cfg.Set(ctx, "local_source_dir", persist); err != nil {
+		return nil, fmt.Errorf("persist local_source_dir: %w", err)
+	}
+	// Rescan so page rows point at the new paths and the old location's rows are pruned.
+	if _, err := r.Ls.Scan(ctx); err != nil {
+		return nil, fmt.Errorf("rescan after relocate: %w", err)
+	}
+	return &model.RelocateLocalSourceResult{
+		NewPath:    res.NewPath,
+		Migrated:   migrate,
+		MovedFiles: int32(res.MovedFiles),
+		MovedBytes: float64(res.MovedBytes),
+	}, nil
 }
 
 func (r *queryResolver) DownloadsMoveJob(ctx context.Context) (*model.DownloadsMoveJob, error) {

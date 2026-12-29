@@ -1,0 +1,81 @@
+type Repository {
+  id: ID!
+  indexUrl: String!
+  name: String
+  contentType: ContentType!
+  addedAt: Time!
+  lastSyncedAt: Time
+}
+
+type Extension {
+  id: ID!
+  repositoryId: ID!
+  packageName: String!
+  name: String!
+  version: String!
+  contentType: ContentType!
+  lang: String!
+  iconUrl: String
+  apkUrl: String
+  jarUrl: String
+  jarPath: String
+  installed: Boolean!
+  enabled: Boolean!
+  discoveredAt: Time!
+  installedAt: Time
+  installedVersion: String
+  needsUpdate: Boolean
+  isNsfw: Boolean!
+  displayName: String!
+  supportsLatest: Boolean!
+  "The site the loaded source reads from, once the extension host has loaded it."
+  baseUrl: String
+}
+
+type ExtensionPage {
+  items: [Extension!]!
+  total: Int!
+  languages: [String!]!
+}
+
+enum SourcePreferenceType { LIST MULTI_SELECT SWITCH EDIT_TEXT }
+
+type SourcePreference {
+  key: String!
+  title: String!
+  summary: String!
+  type: SourcePreferenceType!
+  entries: [String!]!
+  entryValues: [String!]!
+  currentValue: String!
+  defaultValue: String!
+}
+
+extend type Query {
+  repositories: [Repository!]!
+  availableExtensions(repositoryId: ID!): [Extension!]!
+  installedExtensions: [Extension!]!
+  extensions(
+    repositoryId: ID
+    query: String
+    contentType: ContentType
+    lang: String
+    installed: Boolean
+    limit: Int = 60
+    offset: Int = 0
+  ): ExtensionPage!
+  sourcePreferences(extensionId: ID!): [SourcePreference!]!
+}
+
+extend type Mutation {
+  addRepository(indexUrl: String!, name: String): Repository!
+  renameRepository(repositoryId: ID!, name: String!): Repository!
+  deleteRepository(repositoryId: ID!): Boolean!
+  syncRepository(repositoryId: ID!): Repository!
+  syncRepositories: [Repository!]!
+  setSourcePreference(extensionId: ID!, key: String!, value: String!): [SourcePreference!]!
+  installExtension(packageName: String!): Extension!
+  installExternalExtension(url: String!): Extension!
+  uninstallExtension(packageName: String!): Extension!
+  updateExtension(packageName: String!): Extension!
+}

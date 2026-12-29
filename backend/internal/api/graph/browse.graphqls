@@ -1,0 +1,93 @@
+type SearchResponse {
+  results: [Media!]!
+  hasNextPage: Boolean!
+}
+
+union FilterNode = HeaderFilter | SeparatorFilter | SelectFilter | TextFilter | CheckBoxFilter | TriStateFilter | GroupFilter | SortFilter
+
+type HeaderFilter {
+  name: String!
+}
+
+type SeparatorFilter {
+  name: String!
+}
+
+type SelectFilter {
+  name: String!
+  values: [String!]!
+  state: Int!
+}
+
+type TextFilter {
+  name: String!
+  state: String!
+}
+
+type CheckBoxFilter {
+  name: String!
+  state: Boolean!
+}
+
+type TriStateFilter {
+  name: String!
+  state: Int!
+}
+
+type GroupFilter {
+  name: String!
+  children: [FilterNode!]!
+}
+
+type SortFilter {
+  name: String!
+  values: [String!]!
+  hasState: Boolean!
+  index: Int
+  ascending: Boolean
+}
+
+input FilterInput {
+  name: String!
+  select: SelectFilterInput
+  text: TextFilterInput
+  checkbox: CheckBoxFilterInput
+  tristate: TriStateFilterInput
+  group: GroupFilterInput
+  sort: SortFilterInput
+}
+
+input SelectFilterInput {
+  state: Int!
+}
+
+input TextFilterInput {
+  state: String!
+}
+
+input CheckBoxFilterInput {
+  state: Boolean!
+}
+
+input TriStateFilterInput {
+  state: Int!
+}
+
+input GroupFilterInput {
+  children: [FilterInput!]!
+}
+
+input SortFilterInput {
+  hasState: Boolean!
+  index: Int
+  ascending: Boolean
+}
+
+extend type Query {
+  resolveMedia(extensionId: ID!, externalId: String!, syncChapters: Boolean = true): Media!
+  search(extensionId: ID!, query: String!, page: Int, filters: [FilterInput!]): SearchResponse!
+  filterOptions(extensionId: ID!): [FilterNode!]!
+  popularManga(extensionId: ID!, page: Int): SearchResponse!
+  latestUpdates(extensionId: ID!, page: Int): SearchResponse!
+  localSourceSearch(query: String, page: Int): SearchResponse!
+}

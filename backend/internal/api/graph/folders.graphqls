@@ -1,0 +1,30 @@
+type Folder {
+  id: ID!
+  name: String!
+  kind: String!
+  systemKey: String
+  parentFolderId: ID
+  sortOrder: Int!
+  includeInUpdate: Boolean!
+  includeInDownload: Boolean!
+  """Content types this folder is designated for; empty means all types."""
+  contentTypes: [ContentType!]!
+}
+
+extend type Query {
+  folders: [Folder!]!
+  folder(id: ID!): Folder
+  mediaInFolder(folderId: ID!): [Media!]!
+}
+
+extend type Mutation {
+  createFolder(name: String!, parentFolderId: ID): Folder!
+  renameFolder(folderId: ID!, name: String!): Folder!
+  deleteFolder(folderId: ID!): Boolean!
+  addMediaToFolder(mediaId: ID!, folderId: ID!): Boolean!
+  removeMediaFromFolder(mediaId: ID!, folderId: ID!): Boolean!
+  refreshFolder(folderId: ID!): [Media!]!
+  reorderFolder(folderId: ID!, sortOrder: Int!): Folder!
+  updateFolderFlags(folderId: ID!, includeInUpdate: Boolean, includeInDownload: Boolean): Folder!
+  setFolderContentTypes(folderId: ID!, contentTypes: [ContentType!]!): Folder!
+}

@@ -40,3 +40,22 @@ extend type Mutation {
   """
   startDownloadsMove(newPath: String!, migrate: Boolean!): DownloadsMoveJob!
 }
+
+type RelocateDownloadsResult {
+  newPath: String!
+  migrated: Boolean!
+  movedFiles: Int!
+  movedBytes: Float!
+}
+
+type RelocateLocalSourceResult {
+  newPath: String!
+  migrated: Boolean!
+  movedFiles: Int!
+  movedBytes: Float!
+}
+
+extend type Mutation {
+  relocateDownloads(newPath: String!, migrate: Boolean!): RelocateDownloadsResult!
+  relocateLocalSource(newPath: String!, migrate: Boolean!): RelocateLocalSourceResult!
+}

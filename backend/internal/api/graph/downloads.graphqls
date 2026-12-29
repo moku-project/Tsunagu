@@ -1,0 +1,46 @@
+enum DownloadStatus {
+  QUEUED
+  DOWNLOADING
+  DONE
+  FAILED
+}
+
+type Download {
+  id: ID!
+  mediaId: ID!
+  chapterId: ID!
+  chapter: Chapter! @goField(forceResolver: true)
+  status: DownloadStatus!
+  progress: Float!
+  downloadedBytes: Float
+  bytesPerSec: Float
+  finalSizeBytes: Float
+  error: String
+  createdAt: Time!
+  completedAt: Time
+}
+
+type DownloaderStatus {
+  isRunning: Boolean!
+  queuedCount: Int!
+  downloadingCount: Int!
+  failedCount: Int!
+}
+
+extend type Query {
+  downloadStatus(mediaId: ID!, chapterId: ID!): Download
+  "With doneLimit, only that many of the most recently finished downloads come back."
+  downloadQueue(doneLimit: Int): [Download!]!
+  downloaderStatus: DownloaderStatus!
+}
+
+extend type Mutation {
+  dequeueDownload(mediaId: ID!, chapterId: ID!): Boolean!
+  enqueueDownload(mediaId: ID!, chapterIds: [ID!]!): [Download!]!
+  retryDownload(mediaId: ID!, chapterId: ID!): Download!
+  deleteDownload(mediaId: ID!, chapterIds: [ID!]!): Boolean!
+  reorderDownload(mediaId: ID!, chapterId: ID!, position: Int!): Boolean!
+  clearDownloads(status: [DownloadStatus!]): Boolean!
+  startDownloader: Boolean!
+  stopDownloader: Boolean!
+}

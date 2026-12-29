@@ -1,0 +1,121 @@
+type TagFacet {
+  id: ID!
+  name: String!
+  count: Int!
+  maxWeight: Int!
+}
+
+type Media {
+  id: ID!
+  extensionId: ID
+  extensionName: String!
+
+  sourceName: String!
+  externalId: String!
+  contentType: ContentType!
+  title: String!
+  thumbnailUrl: String
+  hasCoverOverride: Boolean!
+  description: String @goField(forceResolver: true)
+  status: String
+  author: String
+  artist: String
+  detailsFetchedAt: Time
+  extensionRemovedAt: Time
+  addedAt: Time
+  lastViewedAt: Time
+  inLibrary: Boolean!
+  chapters: [Chapter!]! @goField(forceResolver: true)
+  chapterCount: Int! @goField(forceResolver: true)
+  unreadCount: Int! @goField(forceResolver: true)
+  downloadedCount: Int! @goField(forceResolver: true)
+  "Chapters of this title the reader bookmarked."
+  bookmarkedCount: Int! @goField(forceResolver: true)
+  nextUnreadChapter: Chapter @goField(forceResolver: true)
+  latestChapter: Chapter @goField(forceResolver: true)
+  readingProgress: [ReadingProgress!]! @goField(forceResolver: true)
+  "When any chapter of this title was last read: the same value the LAST_READ_AT library sort uses."
+  lastReadAt: Time @goField(forceResolver: true)
+  "When the newest chapter of this title was first found on one of its active sources."
+  latestChapterSeenAt: Time @goField(forceResolver: true)
+  tags: [String!]! @goField(forceResolver: true)
+  genres: [String!]! @goField(forceResolver: true)
+  folders: [Folder!]! @goField(forceResolver: true)
+  trackLinks: [TrackLink!]! @goField(forceResolver: true)
+  metadata: MetadataMatch @goField(forceResolver: true)
+  "Every metadata provider that covers this kind of work, with the title's match there."
+  metadataProviders: [MetadataProvider!]! @goField(forceResolver: true)
+  source: Extension @goField(forceResolver: true)
+  downloadFolderPath: String @goField(forceResolver: true)
+}
+
+type MediaPage {
+  items: [Media!]!
+  total: Int!
+  hasMore: Boolean!
+}
+
+enum LibrarySort {
+  TITLE
+  ADDED_AT
+  LAST_READ_AT
+  LATEST_CHAPTER_AT
+  UNREAD_COUNT
+}
+
+input LibrarySortInput {
+  by: LibrarySort! = ADDED_AT
+  ascending: Boolean! = false
+}
+
+input LibraryFilter {
+  contentType: ContentType
+
+  inLibrary: Boolean = true
+  unreadOnly: Boolean
+  downloadedOnly: Boolean
+  "Titles with at least one bookmarked chapter."
+  bookmarkedOnly: Boolean
+  tagIds: [ID!]
+  genreIds: [ID!]
+  folderId: ID
+  query: String
+  "False skips the server's content filter, for clients that apply their own."
+  contentFilter: Boolean = true
+}
+
+extend type Query {
+  libraryTags(minCount: Int = 1): [TagFacet!]!
+  libraryGenres(minCount: Int = 1): [TagFacet!]!
+  """
+  Stored titles with the given genres, in the library or seen while browsing, library first. Genre names
+  match ignoring case; matchAll asks for every genre, else any. Statuses match ignoring case and spacing,
+  so ON_HIATUS finds "On Hiatus". Titles the content filter hides are left out.
+  """
+  titlesByGenre(
+    genres: [String!]!
+    matchAll: Boolean = true
+    statuses: [String!]
+    contentType: ContentType
+    limit: Int = 100
+    offset: Int = 0
+  ): MediaPage!
+  library(filter: LibraryFilter, sort: LibrarySortInput, limit: Int = 100, offset: Int = 0): MediaPage!
+  media(id: ID!): Media
+  """
+  The chapters already stored for a title, without asking its source or counting as a view the way
+  media(id) does: its active source's. With extensionId and externalId, the chapters of that one source
+  of the title instead, for a client that reads through that source itself.
+  """
+  chapters(mediaId: ID!, extensionId: ID, externalId: String): [Chapter!]!
+}
+
+extend type Mutation {
+  setInLibrary(mediaId: ID!, inLibrary: Boolean!): Media!
+  refreshMetadata(mediaId: ID!, syncChapters: Boolean = true): Media!
+  setMediaCover(mediaId: ID!, url: String): Media!
+  refetchMediaCover(mediaId: ID!): Media!
+  rescanLocalMedia: [Media!]!
+  deleteLocalSeries(mediaId: ID!): Boolean!
+  renameLocalSeries(mediaId: ID!, newTitle: String!): Media!
+}

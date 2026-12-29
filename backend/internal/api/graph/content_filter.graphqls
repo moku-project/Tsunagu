@@ -1,0 +1,24 @@
+enum FilterField { GENRE TAG TITLE DESCRIPTION }
+
+enum ContentBlockLevel { MODERATE STRICT }
+
+type ContentFilterRule {
+  id: ID!
+  category: String!
+  field: FilterField!
+  keyword: String!
+  minWeight: Int!
+  blockLevel: ContentBlockLevel!
+  isDefault: Boolean!
+}
+
+extend type Query {
+  contentFilterRules: [ContentFilterRule!]!
+}
+
+extend type Mutation {
+  addContentFilterRule(category: String!, field: FilterField!, keyword: String!, minWeight: Int = 0, blockLevel: ContentBlockLevel!): ContentFilterRule!
+  removeContentFilterRule(id: ID!): Boolean!
+  resetContentFilterRules: Boolean!
+  recomputeContentFilter: Boolean!
+}

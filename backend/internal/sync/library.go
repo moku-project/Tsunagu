@@ -1,0 +1,232 @@
+package sync
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/titlematch"
+)
+
+// chapterUnread holds for chapter c when no copy of its number, from any scanlator, is read; matches CountUnreadChaptersByMediaIDs.
+const chapterUnread = `NOT EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.chapter_id = c.id AND rp.completed = TRUE)
+	AND (c.number IS NULL OR c.number <= 0 OR NOT EXISTS (
+	SELECT 1 FROM chapters r JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
+	WHERE r.media_id = c.media_id AND r.number = c.number AND r.source_id = c.source_id))`
+
+type LibraryQuery struct {
+	ContentType    string
+	InLibrary      *bool
+	UnreadOnly     bool
+	DownloadedOnly bool
+	BookmarkedOnly bool
+	TagIDs         []int64
+	GenreIDs       []int64
+	FolderID       *int64
+	Search         string
+	SortBy         string
+	Ascending      bool
+	Limit          int
+	Offset         int
+
+	// GenreNames match ignoring case; all of them unless AnyGenre.
+	GenreNames []string
+	AnyGenre   bool
+	// Statuses match ignoring case and spacing, so ON_HIATUS finds "On Hiatus".
+	Statuses []string
+
+	ContentFilterRank int
+}
+
+func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Medium, int, error) {
+	var where []string
+	var args []interface{}
+
+	switch {
+	case q.InLibrary != nil && *q.InLibrary:
+		where = append(where, "m.added_at IS NOT NULL")
+	case q.InLibrary != nil && !*q.InLibrary:
+		where = append(where, "m.added_at IS NULL")
+	}
+	if q.ContentType != "" {
+		where = append(where, "m.content_type = ?")
+		args = append(args, q.ContentType)
+	}
+	if q.Search != "" {
+		// Any name the title goes by matches, in any script, ignoring accents and punctuation.
+		cond := "m.title LIKE '%' || ? || '%'"
+		args = append(args, q.Search)
+		if n := titlematch.Normalize(q.Search); n != "" {
+			cond = "(" + cond + " OR EXISTS (SELECT 1 FROM media_titles t WHERE t.media_id = m.id AND t.normalized LIKE '%' || ? || '%'))"
+			args = append(args, n)
+		}
+		where = append(where, cond)
+	}
+	if q.FolderID != nil {
+		where = append(where, "m.id IN (SELECT media_id FROM media_folders WHERE folder_id = ?)")
+		args = append(args, *q.FolderID)
+	}
+	if len(q.TagIDs) > 0 {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.TagIDs)), ",")
+		where = append(where, "m.id IN (SELECT media_id FROM media_tags WHERE tag_id IN ("+ph+
+			") GROUP BY media_id HAVING COUNT(DISTINCT tag_id) = ?)")
+		for _, id := range q.TagIDs {
+			args = append(args, id)
+		}
+		args = append(args, len(q.TagIDs))
+	}
+	if len(q.GenreIDs) > 0 {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.GenreIDs)), ",")
+		where = append(where, "m.id IN (SELECT media_id FROM media_genres WHERE genre_id IN ("+ph+
+			") GROUP BY media_id HAVING COUNT(DISTINCT genre_id) = ?)")
+		for _, id := range q.GenreIDs {
+			args = append(args, id)
+		}
+		args = append(args, len(q.GenreIDs))
+	}
+	if len(q.GenreNames) > 0 {
+		const hasGenre = "EXISTS (SELECT 1 FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = m.id AND g.name COLLATE NOCASE IN (%s))"
+		if q.AnyGenre {
+			where = append(where, fmt.Sprintf(hasGenre, strings.TrimSuffix(strings.Repeat("?,", len(q.GenreNames)), ",")))
+			for _, n := range q.GenreNames {
+				args = append(args, strings.TrimSpace(n))
+			}
+		} else {
+			for _, n := range q.GenreNames {
+				where = append(where, fmt.Sprintf(hasGenre, "?"))
+				args = append(args, strings.TrimSpace(n))
+			}
+		}
+	}
+	if len(q.Statuses) > 0 {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.Statuses)), ",")
+		where = append(where, "UPPER(REPLACE(TRIM(m.status), ' ', '_')) IN ("+ph+")")
+		for _, s := range q.Statuses {
+			args = append(args, strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", "_")))
+		}
+	}
+	if q.ContentFilterRank > 0 {
+		where = append(where, "(m.content_block_rank IS NULL OR m.content_block_rank > ?)")
+		args = append(args, q.ContentFilterRank)
+	}
+	if q.UnreadOnly {
+		where = append(where, `EXISTS (
+			SELECT 1 FROM chapters c
+			WHERE c.media_id = m.id AND c.source_id IN (SELECT source_id FROM active_sources) AND `+chapterUnread+`)`)
+	}
+	if q.BookmarkedOnly {
+		where = append(where, `EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)`)
+	}
+	if q.DownloadedOnly {
+		// IN, not a correlated EXISTS: the finished downloads are listed once instead of once per title.
+		where = append(where, `m.id IN (
+			SELECT c.media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id WHERE d.status = 'done')`)
+	}
+
+	whereSQL := ""
+	if len(where) > 0 {
+		whereSQL = " WHERE " + strings.Join(where, " AND ")
+	}
+
+	dir := "DESC"
+	if q.Ascending {
+		dir = "ASC"
+	}
+	var orderJoin, orderSQL string
+	switch q.SortBy {
+	case "title":
+		orderSQL = "ORDER BY m.title COLLATE NOCASE " + dir
+	case "library_first":
+		orderSQL = "ORDER BY m.added_at IS NULL, m.title COLLATE NOCASE " + dir
+	case "last_read_at":
+		orderJoin = "LEFT JOIN (SELECT media_id, MAX(updated_at) v FROM reading_progress GROUP BY media_id) rp ON rp.media_id = m.id"
+		orderSQL = "ORDER BY rp.v " + dir
+	case "latest_chapter_at":
+		orderJoin = "LEFT JOIN (SELECT media_id, MAX(uploaded_at) v FROM chapters WHERE source_id IN (SELECT source_id FROM active_sources) GROUP BY media_id) ch ON ch.media_id = m.id"
+		orderSQL = "ORDER BY ch.v " + dir
+	case "unread_count":
+		orderJoin = `LEFT JOIN (
+			SELECT c.media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.number ELSE -c.id END) v FROM chapters c
+			WHERE c.source_id IN (SELECT source_id FROM active_sources) AND ` + chapterUnread + `
+			GROUP BY c.media_id) uc ON uc.media_id = m.id`
+		orderSQL = "ORDER BY uc.v " + dir
+	default:
+		orderSQL = "ORDER BY m.added_at " + dir
+	}
+	// Ties break by id so offset paging returns every title once.
+	orderSQL += ", m.id " + dir
+
+	var total int
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM media m"+whereSQL, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count library: %w", err)
+	}
+
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 100
+	}
+	pageArgs := append(append([]interface{}{}, args...), limit, q.Offset)
+	idSQL := "SELECT m.id FROM media m " + orderJoin + whereSQL + " " + orderSQL + " LIMIT ? OFFSET ?"
+	rows, err := s.db.QueryContext(ctx, idSQL, pageArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query library: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if len(ids) == 0 {
+		return nil, total, nil
+	}
+
+	fetched, err := s.q.ListMediaByIDs(ctx, ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("hydrate library page: %w", err)
+	}
+	byID := make(map[int64]sqlcgen.Medium, len(fetched))
+	for _, m := range fetched {
+		byID[m.ID] = m
+	}
+	ordered := make([]sqlcgen.Medium, 0, len(ids))
+	for _, id := range ids {
+		if m, ok := byID[id]; ok {
+			ordered = append(ordered, m)
+		}
+	}
+	return ordered, total, nil
+}
+
+// PruneBrowsed deletes titles that were only ever browsed, with their cached covers, so browsing doesn't grow the database for good.
+func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
+	total := 0
+	for {
+		ids, err := s.q.PruneBrowsedMedia(ctx)
+		if err != nil {
+			return total, err
+		}
+		for _, id := range ids {
+			for _, pattern := range []string{"%d.*", "%d-original.*", "%d-w*.*"} {
+				matches, _ := filepath.Glob(filepath.Join(s.mediaDir, "covers", fmt.Sprintf(pattern, id)))
+				for _, p := range matches {
+					_ = os.Remove(p)
+				}
+			}
+		}
+		total += len(ids)
+		if len(ids) == 0 || ctx.Err() != nil {
+			return total, nil
+		}
+	}
+}

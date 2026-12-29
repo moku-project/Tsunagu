@@ -1,0 +1,102 @@
+type Chapter {
+  id: ID!
+  mediaId: ID!
+  externalId: String!
+  title: String
+  number: Float
+  sourceOrder: Int
+
+  scanlator: String
+  uploadedAt: Time
+  "Bookmarked by the reader, as in Mihon."
+  bookmarked: Boolean!
+  readingProgress: ReadingProgress @goField(forceResolver: true)
+  completed: Boolean! @goField(forceResolver: true)
+  downloaded: Boolean! @goField(forceResolver: true)
+  download: Download @goField(forceResolver: true)
+  pages: [String!] @goField(forceResolver: true)
+  pageCount: Int @goField(forceResolver: true)
+  pdfSource: Boolean! @goField(forceResolver: true)
+  videoUrl: String @goField(forceResolver: true)
+
+  videoStream: VideoStream @goField(forceResolver: true)
+}
+
+type VideoStream {
+
+  url: String!
+  sources: [VideoSource!]!
+  subtitles: [SubtitleTrack!]!
+  audioTracks: [AudioTrack!]!
+  skipMarkers: [SkipMarker!]!
+}
+
+type VideoSource {
+  label: String!
+  resolution: Int
+  preferred: Boolean!
+
+  kind: String!
+
+  server: String!
+
+  url: String!
+}
+
+type SubtitleTrack {
+  lang: String!
+
+  url: String!
+}
+
+type AudioTrack {
+  lang: String!
+  url: String!
+}
+
+type SkipMarker {
+  type: String!
+  name: String!
+  startMs: Int!
+  endMs: Int!
+}
+
+type ReadingProgress {
+  id: ID!
+  mediaId: ID!
+  chapterId: ID!
+  progress: Float!
+  completed: Boolean!
+  positionSeconds: Float
+  durationSeconds: Float
+  updatedAt: Time!
+}
+
+type RecentChapter {
+  chapter: Chapter!
+  media: Media!
+  "When the server first saw this chapter. Set on chapterUpdates; many chapters have no upload date."
+  foundAt: Time
+}
+
+extend type Query {
+  chapter(id: ID!): Chapter
+  """
+  Reading progress on a title's chapter list. With extensionId and externalId, progress on that one
+  source's chapters instead.
+  """
+  readingProgress(mediaId: ID!, extensionId: ID, externalId: String): [ReadingProgress!]!
+  recentChapters(since: Time, limit: Int): [RecentChapter!]!
+  chapterUpdates(since: Time, limit: Int): [RecentChapter!]!
+  skipTimestamps(chapterId: ID!, episodeLengthMs: Int): [SkipMarker!]!
+}
+
+extend type Mutation {
+  markChaptersRead(mediaId: ID!, chapterIds: [ID!]!, read: Boolean!): [ReadingProgress!]!
+  "Bookmarks or unbookmarks chapters of one title."
+  setChaptersBookmarked(mediaId: ID!, chapterIds: [ID!]!, bookmarked: Boolean!): [Chapter!]!
+  syncChapters(mediaId: ID!): [Chapter!]!
+  "page is the page the reader is on; it comes back in Media.resumePoint and syncs to paired devices."
+  updateReadingProgress(mediaId: ID!, chapterId: ID!, progress: Float!, completed: Boolean, positionSeconds: Float, durationSeconds: Float, page: Int): ReadingProgress!
+  markChapterRead(mediaId: ID!, chapterId: ID!): ReadingProgress!
+}

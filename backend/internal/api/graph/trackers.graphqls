@@ -1,0 +1,95 @@
+type Tracker {
+  key: String!
+  name: String!
+  configured: Boolean!
+  isLoggedIn: Boolean!
+  authUrl: String
+  username: String
+  scoreOptions: [String!]!
+
+  statusOptions: [TrackStatus!]!
+
+  iconUrl: String
+
+  supportsLibraryImport: Boolean!
+
+  "The kinds of title it keeps lists of; a title of another kind can't be tracked on it."
+  contentTypes: [ContentType!]!
+}
+
+type TrackStatus {
+  value: Int!
+
+  name: String!
+
+  animeName: String!
+}
+
+type TrackSearchResult {
+  remoteId: String!
+  title: String!
+  url: String!
+  coverUrl: String
+  summary: String
+
+  totalChapters: Int
+  publishingStatus: String
+
+  "ANIME, MANGA or NOVEL."
+  mediaType: String
+}
+
+type TrackerLibraryEntry {
+  remoteId: String!
+  title: String!
+  titleRomaji: String
+  titleEnglish: String
+  status: String! @deprecated(reason: "The tracker's own status word. Use statusValue.")
+  statusValue: Int!
+  progress: Float!
+  score: Float!
+  coverUrl: String
+  mediaType: String
+  url: String
+  totalChapters: Int
+}
+
+type TrackLink {
+  id: ID!
+  mediaId: ID!
+  trackerKey: String!
+  remoteId: String!
+  title: String!
+  url: String!
+  status: Int!
+  statusName: String!
+  lastChapterRead: Float!
+  totalChapters: Int!
+  score: Float!
+  startedAt: Time
+  finishedAt: Time
+  private: Boolean!
+  lastSyncedAt: Time
+}
+
+extend type Query {
+  trackers: [Tracker!]!
+  trackSearch(trackerKey: String!, query: String!, contentType: ContentType): [TrackSearchResult!]!
+  trackerLibrary(
+    trackerKey: String!
+    contentType: ContentType!
+    statuses: [String!] @deprecated(reason: "AniList status words. Use statusValues.")
+    statusValues: [Int!]
+  ): [TrackerLibraryEntry!]!
+}
+
+extend type Mutation {
+  trackerLogin(trackerKey: String!, token: String!): Tracker!
+  trackerLogout(trackerKey: String!): Boolean!
+  bindTrack(mediaId: ID!, trackerKey: String!, remoteId: String!): TrackLink!
+  createTrackerStub(trackerKey: String!, remoteId: String!, contentType: ContentType!, title: String!, coverUrl: String): Media!
+  updateTrack(linkId: ID!, status: Int, score: Float, lastChapterRead: Float): TrackLink!
+  unbindTrack(linkId: ID!): Boolean!
+  resyncTrack(linkId: ID!): TrackLink!
+  pullTracker(mediaId: ID!): [TrackLink!]!
+}
