@@ -206,6 +206,15 @@ const maxSearches = 3
 
 // findMatch searches a source by the title's names; an entry tied to the title's AniList match wins outright.
 func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium, src Source) (Candidate, float64, error) {
+	if src.Key == AniList {
+		if id, err := m.q.TiedAniListID(ctx, media.ID); err == nil && id != "" {
+			c, err := src.Lookup.Fetch(ctx, id)
+			if err != nil {
+				return Candidate{}, 0, err
+			}
+			return *c, 1, nil
+		}
+	}
 	names := []string{media.Title}
 	if rows, err := m.q.ListTitleNames(ctx, media.ID); err == nil {
 		for _, r := range rows {

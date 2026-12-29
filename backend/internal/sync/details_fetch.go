@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	gosync "sync"
+	"sync/atomic"
 	"time"
 
 	"tsunagu/backend/internal/sandbox"
@@ -16,7 +17,7 @@ const (
 	// Sources fetched from at once.
 	detailsSources = 3
 	detailsBatch   = 300
-	// After this many failures in a row a source is left until the next round.
+	// After this many failures in a row a source is left until the next idle round.
 	detailsMaxFailures = 3
 	detailsIdle        = 15 * time.Minute
 )
@@ -69,12 +70,15 @@ func (s *Syncer) fetchDetailsRound(ctx context.Context, sc *sandbox.SupervisedCl
 	}
 	jobs := make(chan []int64)
 	var wg gosync.WaitGroup
+	var gaveUp atomic.Bool
 	for range min(detailsSources, len(order)) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for ids := range jobs {
-				s.fetchSourceDetails(ctx, sc, ids)
+				if !s.fetchSourceDetails(ctx, sc, ids) {
+					gaveUp.Store(true)
+				}
 			}
 		}()
 	}
@@ -86,19 +90,20 @@ func (s *Syncer) fetchDetailsRound(ctx context.Context, sc *sandbox.SupervisedCl
 	}
 	close(jobs)
 	wg.Wait()
-	return ctx.Err() == nil && len(rows) == detailsBatch
+	// A source that keeps failing waits for the idle gap rather than being retried straight away.
+	return ctx.Err() == nil && !gaveUp.Load() && len(rows) == detailsBatch
 }
 
-// fetchSourceDetails fetches one source's titles in turn, backing off as failures add up.
-func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedClient, ids []int64) {
+// fetchSourceDetails fetches one source's titles in turn, backing off as failures add up; false if it gave up.
+func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedClient, ids []int64) bool {
 	failures := 0
 	for i, id := range ids {
 		if i > 0 && !sleepCtx(ctx, detailsGap<<failures) {
-			return
+			return true
 		}
 		if err := s.q.SetDetailsAttempted(ctx, id); err != nil {
 			log.Printf("details fetch: %v", err)
-			return
+			return false
 		}
 		// Shared with an open of the same title, so the source is asked once.
 		_, err, _ := s.fetches.Do(fmt.Sprintf("hydrate:%d", id), func() (any, error) {
@@ -111,9 +116,10 @@ func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedC
 		failures++
 		log.Printf("details fetch: title %d: %v", id, err)
 		if failures == detailsMaxFailures {
-			return
+			return false
 		}
 	}
+	return true
 }
 
 // fetchListedDetails skips the cover download, since nobody has looked at the title yet.

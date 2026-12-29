@@ -64,8 +64,8 @@ SELECT EXISTS (SELECT 1 FROM metadata_misses WHERE media_id = ? AND provider = ?
 SELECT * FROM metadata_links WHERE media_id IN (sqlc.slice('media_ids'));
 
 -- name: UpsertMetadataRecord :exec
-INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
     description = excluded.description,
     status      = excluded.status,
@@ -73,7 +73,13 @@ ON CONFLICT(media_id, provider) DO UPDATE SET
     cover_url   = excluded.cover_url,
     start_year  = excluded.start_year,
     is_adult    = excluded.is_adult,
+    anilist_id  = excluded.anilist_id,
     fetched_at  = CURRENT_TIMESTAMP;
+
+-- name: TiedAniListID :one
+-- The AniList entry another provider's match ties a title to; empty when none does.
+SELECT CAST(COALESCE((SELECT anilist_id FROM metadata_records
+    WHERE media_id = ? AND provider != 'anilist' AND anilist_id != '' LIMIT 1), '') AS TEXT);
 
 -- name: DeleteMetadataRecord :exec
 DELETE FROM metadata_records WHERE media_id = ? AND provider = ?;
@@ -104,7 +110,7 @@ WHERE id = sqlc.arg(id)
   AND (cover_override IS NULL OR cover_override = '');
 
 -- name: ListMediaToMatch :many
--- Titles worth matching against a source's download: the library, local titles, anything read, and anything browsed recently.
+-- Every title a source's download covers, browsed ones too, so genre search finds them.
 SELECT m.id, m.title, m.content_type,
     CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = 'anilist'), '') AS TEXT) AS anilist_id,
     CAST(COALESCE(l.provider_id, '') AS TEXT) AS provider_id,
@@ -121,10 +127,6 @@ LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = sqlc.arg(provid
 WHERE m.content_type IN (SELECT value FROM json_each(sqlc.arg(kinds)))
   AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = sqlc.arg(provider))
   AND (sqlc.narg(only) IS NULL OR m.id IN (SELECT value FROM json_each(sqlc.narg(only))))
-  AND (m.added_at IS NOT NULL
-       OR m.external_id LIKE 'local:%'
-       OR COALESCE(m.last_viewed_at, m.updated_at) >= datetime('now', '-30 days')
-       OR EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id))
 ORDER BY m.id;
 
 -- name: ListNamesToMatch :many

@@ -86,6 +86,7 @@ func (s *Syncer) SetActiveSource(ctx context.Context, sourceID int64) (sqlcgen.M
 			return sqlcgen.Medium{}, err
 		}
 	}
+	s.rerank(ctx, src.MediaID)
 	return s.q.GetMedia(ctx, src.MediaID)
 }
 
@@ -102,6 +103,7 @@ func (s *Syncer) ReorderSources(ctx context.Context, mediaID int64, order []int6
 			return sqlcgen.Medium{}, err
 		}
 	}
+	s.rerank(ctx, mediaID)
 	return s.q.GetMedia(ctx, mediaID)
 }
 
@@ -110,6 +112,7 @@ func (s *Syncer) RemoveSource(ctx context.Context, sourceID int64, deleteDownloa
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
+	s.rerank(ctx, mediaID)
 	return s.q.GetMedia(ctx, mediaID)
 }
 

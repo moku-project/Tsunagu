@@ -187,13 +187,12 @@ type Querier interface {
 	ListMediaIDsWithSparseTags(ctx context.Context, arg ListMediaIDsWithSparseTagsParams) ([]int64, error)
 	ListMediaIDsWithTrackerLinks(ctx context.Context) ([]int64, error)
 	ListMediaInFolder(ctx context.Context, folderID int64) ([]Medium, error)
-	// Titles a source listed but nobody opened, newest first, skipping any tried in the last day and any
-	// PruneBrowsedMedia is about to delete.
+	// Titles a source listed but nobody opened, newest first, skipping any tried in the last day.
 	ListMediaNeedingDetails(ctx context.Context, limit int64) ([]ListMediaNeedingDetailsRow, error)
 	ListMediaSources(ctx context.Context, mediaID int64) ([]MediaSource, error)
 	// Titles a source should look up in the background: the library first, then browsed titles of the kinds asked for, newest first.
 	ListMediaToBackfill(ctx context.Context, arg ListMediaToBackfillParams) ([]ListMediaToBackfillRow, error)
-	// Titles worth matching against a source's download: the library, local titles, anything read, and anything browsed recently.
+	// Every title a source's download covers, browsed ones too, so genre search finds them.
 	ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error)
 	ListMediaWithProvider(ctx context.Context, provider string) ([]int64, error)
 	ListMetadataLinksByMedia(ctx context.Context, mediaID int64) ([]MetadataLink, error)
@@ -302,6 +301,8 @@ type Querier interface {
 	SetSetting(ctx context.Context, arg SetSettingParams) error
 	SourceHasGenres(ctx context.Context, sourceID int64) (bool, error)
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
+	// The AniList entry another provider's match ties a title to; empty when none does.
+	TiedAniListID(ctx context.Context, mediaID int64) (string, error)
 	TouchMediaViewed(ctx context.Context, id int64) error
 	TouchRepositorySync(ctx context.Context, id int64) error
 	UndismissMetadata(ctx context.Context, arg UndismissMetadataParams) error

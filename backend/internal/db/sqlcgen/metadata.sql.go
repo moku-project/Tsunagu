@@ -343,10 +343,6 @@ LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?1
 WHERE m.content_type IN (SELECT value FROM json_each(?2))
   AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?1)
   AND (?3 IS NULL OR m.id IN (SELECT value FROM json_each(?3)))
-  AND (m.added_at IS NOT NULL
-       OR m.external_id LIKE 'local:%'
-       OR COALESCE(m.last_viewed_at, m.updated_at) >= datetime('now', '-30 days')
-       OR EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id))
 ORDER BY m.id
 `
 
@@ -367,7 +363,7 @@ type ListMediaToMatchRow struct {
 	Creators    string  `json:"creators"`
 }
 
-// Titles worth matching against a source's download: the library, local titles, anything read, and anything browsed recently.
+// Every title a source's download covers, browsed ones too, so genre search finds them.
 func (q *Queries) ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Provider, arg.Kinds, arg.Only)
 	if err != nil {
@@ -550,7 +546,7 @@ func (q *Queries) ListMetadataProviders(ctx context.Context) ([]string, error) {
 }
 
 const listMetadataRecords = `-- name: ListMetadataRecords :many
-SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at FROM metadata_records WHERE media_id = ?
+SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at, anilist_id FROM metadata_records WHERE media_id = ?
 `
 
 func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error) {
@@ -572,6 +568,7 @@ func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]Met
 			&i.StartYear,
 			&i.IsAdult,
 			&i.FetchedAt,
+			&i.AnilistID,
 		); err != nil {
 			return nil, err
 		}
@@ -720,6 +717,19 @@ func (q *Queries) RecordMetadataMiss(ctx context.Context, arg RecordMetadataMiss
 	return err
 }
 
+const tiedAniListID = `-- name: TiedAniListID :one
+SELECT CAST(COALESCE((SELECT anilist_id FROM metadata_records
+    WHERE media_id = ? AND provider != 'anilist' AND anilist_id != '' LIMIT 1), '') AS TEXT)
+`
+
+// The AniList entry another provider's match ties a title to; empty when none does.
+func (q *Queries) TiedAniListID(ctx context.Context, mediaID int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, tiedAniListID, mediaID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const undismissMetadata = `-- name: UndismissMetadata :exec
 DELETE FROM metadata_dismissed WHERE media_id = ? AND provider = ?
 `
@@ -787,8 +797,8 @@ func (q *Queries) UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLink
 }
 
 const upsertMetadataRecord = `-- name: UpsertMetadataRecord :exec
-INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
     description = excluded.description,
     status      = excluded.status,
@@ -796,6 +806,7 @@ ON CONFLICT(media_id, provider) DO UPDATE SET
     cover_url   = excluded.cover_url,
     start_year  = excluded.start_year,
     is_adult    = excluded.is_adult,
+    anilist_id  = excluded.anilist_id,
     fetched_at  = CURRENT_TIMESTAMP
 `
 
@@ -808,6 +819,7 @@ type UpsertMetadataRecordParams struct {
 	CoverUrl    sql.NullString `json:"cover_url"`
 	StartYear   sql.NullInt64  `json:"start_year"`
 	IsAdult     bool           `json:"is_adult"`
+	AnilistID   string         `json:"anilist_id"`
 }
 
 func (q *Queries) UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRecordParams) error {
@@ -820,6 +832,7 @@ func (q *Queries) UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRe
 		arg.CoverUrl,
 		arg.StartYear,
 		arg.IsAdult,
+		arg.AnilistID,
 	)
 	return err
 }

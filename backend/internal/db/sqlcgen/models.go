@@ -270,6 +270,7 @@ type MetadataRecord struct {
 	StartYear   sql.NullInt64  `json:"start_year"`
 	IsAdult     bool           `json:"is_adult"`
 	FetchedAt   time.Time      `json:"fetched_at"`
+	AnilistID   string         `json:"anilist_id"`
 }
 
 type MetadataTag struct {

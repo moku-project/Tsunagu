@@ -63,6 +63,19 @@ func TestAMangaBakaMatchDoesNotStopAniListMatching(t *testing.T) {
 	}
 }
 
+func TestAniListFetchesTheEntryAnotherMatchTiesTheTitleTo(t *testing.T) {
+	m, ctx := newTestManager(t)
+	al := m.stub(AniList)
+	al.found = []Candidate{{Provider: AniList, ProviderID: "77", PrimaryTitle: "Something Else Entirely"}}
+	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: other, ProviderID: "10", PrimaryTitle: "Tower Climber", AniListID: "77"}, 0.95, false); err != nil {
+		t.Fatal(err)
+	}
+	m.autoMatch(ctx, 1, m.sources[0], false)
+	if l, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: AniList}); err != nil || l.ProviderID != "77" || al.fetched != 1 {
+		t.Fatalf("AniList link %+v (%v) after %d fetches, want entry 77 fetched once", l, err, al.fetched)
+	}
+}
+
 func TestUnlinkingStaysUntilAMatchIsPickedByHand(t *testing.T) {
 	m, ctx := newTestManager(t)
 	if _, err := m.applyCandidate(ctx, 1, Candidate{Provider: AniList, ProviderID: "20", PrimaryTitle: "Tower Climber"}, 0.9, false); err != nil {

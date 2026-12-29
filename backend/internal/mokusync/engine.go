@@ -33,7 +33,7 @@ type Engine struct {
 	resolve   resolveState
 	resolver  Resolver
 	recompute Recomputer
-	// regrouped are titles whose sources the last write moved between titles; guarded by mu.
+	// regrouped are titles whose sources the last write moved or reordered; guarded by mu.
 	regrouped map[int64]bool
 	notify    notifier
 	// newOps is set while a write stores ops this instance hadn't seen; guarded by mu.
@@ -594,8 +594,13 @@ func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		if err := project(ctx, tx, t); err != nil {
 			return fmt.Errorf("project %s %q %s: %w", t.kind, t.key, t.field, err)
 		}
-		if t.kind == KindTitleSource {
+		switch t.kind {
+		case KindTitleSource:
 			if err := e.noteRegrouped(ctx, tx, t); err != nil {
+				return err
+			}
+		case KindTitleOrder:
+			if err := e.noteReordered(ctx, tx, t); err != nil {
 				return err
 			}
 		}
@@ -880,6 +885,19 @@ func nowMillis() int64 { return time.Now().UnixMilli() }
 
 // Named reports whether someone has named this device; pairing and announcing wait until then.
 func (e *Engine) Named() bool { return e.Name() != "" }
+
+// noteReordered records a title whose active source may have changed, and with it its genres.
+func (e *Engine) noteReordered(ctx context.Context, tx *sql.Tx, t target) error {
+	title, ok, err := resolveMedia(ctx, tx, t.key)
+	if err != nil || !ok {
+		return err
+	}
+	if e.regrouped == nil {
+		e.regrouped = map[int64]bool{}
+	}
+	e.regrouped[title] = true
+	return nil
+}
 
 // noteRegrouped records the title a source sync moved, and the title the source now sits in.
 func (e *Engine) noteRegrouped(ctx context.Context, tx *sql.Tx, t target) error {
