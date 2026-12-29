@@ -14,6 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import tsunagu.source.HlsStreams
 import tsunagu.source.SourceHttpServers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -93,6 +94,7 @@ object AnimeVideoLoader {
                 }
             }?.let { SourceHttpServers.localize(source, it) }
                 ?.takeIf { it.videoUrl.isNotBlank() && it.videoUrl != "null" }
+                ?.let { HlsStreams.prepare(source.client, it.headers ?: source.headers, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
