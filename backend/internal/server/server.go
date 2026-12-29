@@ -155,6 +155,10 @@ func Start(opts Options) (*Server, error) {
 	s.cleanups = append(s.cleanups, func() { _ = ln.Close() })
 	boundAddr := ln.Addr().String()
 
+	// SQLite reads this once, before its first open; Android has no /tmp, and elsewhere /tmp may be RAM.
+	if os.Getenv("SQLITE_TMPDIR") == "" {
+		_ = os.Setenv("SQLITE_TMPDIR", filepath.Dir(bootCfg.DBPath))
+	}
 	// A restore staged through the API replaces the database before anything opens it.
 	if restored, err := backup.ApplyPending(context.Background(), bootCfg.DBPath, filepath.Join(bootCfg.DataDir, "backups")); err != nil {
 		log.Printf("%v; starting on the existing database", err)
@@ -247,9 +251,9 @@ func Start(opts Options) (*Server, error) {
 			continue
 		}
 		im := dataset.New(conn, datasetDir, src, dataset.Settings{
-			Enabled:      func() bool { return metadataMgr.Enabled(life, src) },
+			Enabled:      func() (bool, error) { return metadataMgr.Switch(life, src, "enabled") },
 			AllowMetered: func() bool { return store.Config().MetadataImportMetered },
-			Keep:         func() bool { return metadataMgr.Keeps(life, src) },
+			Keep:         func() (bool, error) { return metadataMgr.Switch(life, src, "keep") },
 		}, cfMgr)
 		imports[src.Key] = im
 		metadataMgr.UseLocal(src.Key, im)
@@ -261,7 +265,8 @@ func Start(opts Options) (*Server, error) {
 	})
 	syncer.SetEnricher(metadataMgr)
 	syncer.SetRecomputer(cfMgr)
-	syncer.Titles().OnStored(func(ids []int64) { s.goBG(func() { metadataMgr.MatchLocally(life, ids) }) })
+	syncer.Titles().OnStored(metadataMgr.Stored)
+	s.goBG(func() { metadataMgr.RunLocalMatching(life) })
 
 	sandboxAddr := cfg.SandboxAddr
 	if opts.ExternalSandbox {

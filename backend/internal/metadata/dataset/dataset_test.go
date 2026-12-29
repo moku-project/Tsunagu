@@ -165,7 +165,7 @@ func TestSwitchingASourceOffStopsItsImport(t *testing.T) {
 	on.Store(true)
 	dl := hangingDownload{asked: make(chan struct{})}
 	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: dl}, Settings{
-		Enabled: on.Load, AllowMetered: func() bool { return true }, Keep: func() bool { return false },
+		Enabled: func() (bool, error) { return on.Load(), nil }, AllowMetered: func() bool { return true }, Keep: func() (bool, error) { return false, nil },
 	}, nil)
 	done := make(chan time.Duration)
 	go func() { done <- im.pass(context.Background(), true) }()
@@ -192,7 +192,7 @@ func TestWakingADueSourceReadsAsRunningAndAskingAgainQueuesNothing(t *testing.T)
 	}
 	t.Cleanup(func() { conn.Close() })
 	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: hangingDownload{asked: make(chan struct{})}}, Settings{
-		Enabled: func() bool { return true }, AllowMetered: func() bool { return true }, Keep: func() bool { return false },
+		Enabled: func() (bool, error) { return true, nil }, AllowMetered: func() bool { return true }, Keep: func() (bool, error) { return false, nil },
 	}, nil)
 	ctx := context.Background()
 	im.Wake(ctx)
@@ -279,19 +279,31 @@ func TestAKeptDatabaseMatchesUnmatchedTitlesByAnyOfTheirNames(t *testing.T) {
 	}
 }
 
-func TestSwitchingKeepOffDeletesTheKeptDatabase(t *testing.T) {
+func TestSwitchingKeepOffDeletesTheKeptDatabaseButAFailedReadDoesNot(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	var keep atomic.Bool
+	var keep, unreadable atomic.Bool
+	unreadable.Store(true)
 	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: hangingDownload{asked: make(chan struct{})}}, Settings{
-		Enabled: func() bool { return true }, AllowMetered: func() bool { return true }, Keep: keep.Load,
+		Enabled: func() (bool, error) { return true, nil }, AllowMetered: func() bool { return true },
+		Keep: func() (bool, error) {
+			if unreadable.Load() {
+				return false, context.Canceled
+			}
+			return keep.Load(), nil
+		},
 	}, nil)
 	if err := os.MkdirAll(im.keptDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	im.settleKept(context.Background())
+	if _, err := os.Stat(im.keptDir()); err != nil {
+		t.Fatalf("kept database deleted when its setting couldn't be read: %v", err)
+	}
+	unreadable.Store(false)
 	im.settleKept(context.Background())
 	if _, err := os.Stat(im.keptDir()); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("kept database still there with keep off: %v", err)

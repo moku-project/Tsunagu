@@ -122,17 +122,18 @@ SELECT m.id, m.title, m.content_type,
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = 'anilist'
     )), '') AS TEXT) AS creators
-FROM media m
+FROM json_each(sqlc.arg(ids)) j
+JOIN media m ON m.id = j.value
 LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = sqlc.arg(provider)
 WHERE m.content_type IN (SELECT value FROM json_each(sqlc.arg(kinds)))
   AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = sqlc.arg(provider))
-  AND (sqlc.narg(only) IS NULL OR m.id IN (SELECT value FROM json_each(sqlc.narg(only))))
 ORDER BY m.id;
 
+-- name: ListMediaIDsOfKinds :many
+SELECT id FROM media WHERE content_type IN (SELECT value FROM json_each(sqlc.arg(kinds))) ORDER BY id;
+
 -- name: ListNamesToMatch :many
-SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
-WHERE m.content_type IN (SELECT value FROM json_each(sqlc.arg(kinds)))
-  AND (sqlc.narg(only) IS NULL OR m.id IN (SELECT value FROM json_each(sqlc.narg(only))));
+SELECT t.media_id, t.name FROM json_each(sqlc.arg(ids)) j JOIN media_titles t ON t.media_id = j.value;
 
 -- name: DismissMetadata :exec
 INSERT OR IGNORE INTO metadata_dismissed (media_id, provider) VALUES (?, ?);

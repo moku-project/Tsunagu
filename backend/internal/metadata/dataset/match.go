@@ -133,10 +133,17 @@ type entry struct {
 	creators creators
 }
 
-// loadTitles reads the titles worth matching, or only one when only is set.
-func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, only any) (map[int64]*title, error) {
+// loadTitles reads the titles worth matching among ids, or every title the source covers when ids is nil.
+func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, ids []int64) (map[int64]*title, error) {
 	kinds, _ := json.Marshal(src.Covers)
-	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Provider: src.Key, Kinds: string(kinds), Only: only})
+	if ids == nil {
+		var err error
+		if ids, err = q.ListMediaIDsOfKinds(ctx, string(kinds)); err != nil {
+			return nil, fmt.Errorf("list titles to match: %w", err)
+		}
+	}
+	idList, _ := json.Marshal(ids)
+	rows, err := q.ListMediaToMatch(ctx, sqlcgen.ListMediaToMatchParams{Ids: string(idList), Provider: src.Key, Kinds: string(kinds)})
 	if err != nil {
 		return nil, fmt.Errorf("list titles to match: %w", err)
 	}
@@ -150,7 +157,7 @@ func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, on
 		}
 		ours[r.ID] = t
 	}
-	names, err := q.ListNamesToMatch(ctx, sqlcgen.ListNamesToMatchParams{Kinds: string(kinds), Only: only})
+	names, err := q.ListNamesToMatch(ctx, string(idList))
 	if err != nil {
 		return nil, fmt.Errorf("list names to match: %w", err)
 	}

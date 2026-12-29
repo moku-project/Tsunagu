@@ -38,10 +38,11 @@ type Recomputer interface {
 
 // Settings are read on every pass, so changes apply without a restart.
 type Settings struct {
-	Enabled      func() bool
+	// Enabled and Keep report an error when the setting can't be read, so nothing is deleted on a guess.
+	Enabled      func() (bool, error)
 	AllowMetered func() bool
 	// Keep leaves the database on disk after an import, so titles added later match against it straight away.
-	Keep func() bool
+	Keep func() (bool, error)
 }
 
 // Importer keeps one source's matches as fresh as its download.
@@ -103,7 +104,7 @@ func (s Status) nextDue() time.Time {
 
 // due is when the next import runs; one asked to keep the database and holding none runs as soon as it may try again.
 func (im *Importer) due(s Status) time.Time {
-	if im.settings.Keep() && !im.holding() {
+	if im.keeps() && !im.holding() {
 		return s.AttemptedAt.Add(retryAfter)
 	}
 	return s.nextDue()
@@ -130,7 +131,7 @@ func (im *Importer) Status(ctx context.Context) Status {
 	if v, err := im.q.GetSetting(ctx, im.key("skipped")); err == nil {
 		s.Skipped = v == "1"
 	}
-	s.Keep = im.settings.Keep()
+	s.Keep = im.keeps()
 	im.keptMu.RLock()
 	s.Kept, s.Size = im.kept != nil, im.keptBytes
 	im.keptMu.RUnlock()
@@ -147,7 +148,7 @@ func (im *Importer) Status(ctx context.Context) Status {
 
 // Wake makes the loop look again after a setting changed: a source switched off stops its import, and a due one reads as running straight away.
 func (im *Importer) Wake(ctx context.Context) {
-	if !im.settings.Enabled() {
+	if !im.enabled() {
 		im.mu.Lock()
 		if im.stop != nil {
 			im.stop()
@@ -206,7 +207,7 @@ func (im *Importer) Run(ctx context.Context) {
 func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	every := im.src.Download.Every()
 	im.settleKept(ctx)
-	if !im.settings.Enabled() {
+	if !im.enabled() {
 		im.setRunning(false)
 		return every
 	}
@@ -219,7 +220,7 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	im.mu.Lock()
 	im.running, im.stop = true, stop
 	im.mu.Unlock()
-	if !im.settings.Enabled() {
+	if !im.enabled() {
 		stop()
 	}
 	im.save(ctx, "attempted_at", time.Now().UTC().Format(time.RFC3339))
@@ -277,7 +278,7 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 		return Result{}, fmt.Errorf("download the %s database: %w", im.src.Label, err)
 	}
 	res, err := Match(ctx, im.db, im.src, d)
-	keep := err == nil && im.settings.Keep()
+	keep := err == nil && im.keeps()
 	if keep {
 		if err := buildIndex(ctx, d, tmp); err != nil {
 			log.Printf("%s: index the database to keep: %v", im.src.Key, err)
@@ -324,6 +325,16 @@ func (im *Importer) MatchTitles(ctx context.Context, ids []int64) []int64 {
 	return res.matched
 }
 
+func (im *Importer) enabled() bool {
+	on, err := im.settings.Enabled()
+	return err == nil && on
+}
+
+func (im *Importer) keeps() bool {
+	on, err := im.settings.Keep()
+	return err == nil && on
+}
+
 func (im *Importer) keptDir() string { return filepath.Join(im.dir, im.src.Key+".kept") }
 
 func (im *Importer) holding() bool {
@@ -336,7 +347,13 @@ func (im *Importer) holding() bool {
 func (im *Importer) settleKept(ctx context.Context) {
 	im.keptMu.Lock()
 	defer im.keptMu.Unlock()
-	if !im.settings.Enabled() || !im.settings.Keep() {
+	on, err := im.settings.Enabled()
+	keep, kerr := im.settings.Keep()
+	if err = errors.Join(err, kerr); err != nil {
+		log.Printf("%s: read whether to keep the database: %v", im.src.Key, err)
+		return
+	}
+	if !on || !keep {
 		im.dropLocked()
 		return
 	}

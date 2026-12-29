@@ -302,3 +302,26 @@ func TestBackfillTakesTheLibraryThenBrowsedTitlesOfTheKindsAsked(t *testing.T) {
 		t.Fatalf("backfill order %v, want %v: the library, then browsed anime newest first, nothing missed lately", got, want)
 	}
 }
+
+type heardLocal chan []int64
+
+func (h heardLocal) MatchTitles(_ context.Context, ids []int64) []int64 {
+	h <- ids
+	return nil
+}
+
+func TestStoredTitlesAreMatchedLocallyInOneBatch(t *testing.T) {
+	m, _ := newTestManager(t)
+	heard := make(heardLocal, 4)
+	m.UseLocal(other, heard)
+	m.Stored([]int64{1, 2})
+	m.Stored([]int64{2, 3})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.RunLocalMatching(ctx)
+	got := <-heard
+	slices.Sort(got)
+	if !slices.Equal(got, []int64{1, 2, 3}) {
+		t.Fatalf("matched %v, want the two batches as one: [1 2 3]", got)
+	}
+}

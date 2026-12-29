@@ -271,6 +271,33 @@ func (q *Queries) ListDismissedMetadata(ctx context.Context, mediaID int64) ([]s
 	return items, nil
 }
 
+const listMediaIDsOfKinds = `-- name: ListMediaIDsOfKinds :many
+SELECT id FROM media WHERE content_type IN (SELECT value FROM json_each(?1)) ORDER BY id
+`
+
+func (q *Queries) ListMediaIDsOfKinds(ctx context.Context, kinds interface{}) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listMediaIDsOfKinds, kinds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMediaToBackfill = `-- name: ListMediaToBackfill :many
 SELECT m.id, CAST(m.added_at IS NOT NULL AS INTEGER) AS in_library
 FROM media m
@@ -338,18 +365,18 @@ SELECT m.id, m.title, m.content_type,
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT r.authors FROM metadata_records r WHERE r.media_id = m.id AND r.provider = 'anilist'
     )), '') AS TEXT) AS creators
-FROM media m
-LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?1
-WHERE m.content_type IN (SELECT value FROM json_each(?2))
-  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?1)
-  AND (?3 IS NULL OR m.id IN (SELECT value FROM json_each(?3)))
+FROM json_each(?1) j
+JOIN media m ON m.id = j.value
+LEFT JOIN metadata_links l ON l.media_id = m.id AND l.provider = ?2
+WHERE m.content_type IN (SELECT value FROM json_each(?3))
+  AND NOT EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = m.id AND d.provider = ?2)
 ORDER BY m.id
 `
 
 type ListMediaToMatchParams struct {
+	Ids      interface{} `json:"ids"`
 	Provider string      `json:"provider"`
 	Kinds    interface{} `json:"kinds"`
-	Only     interface{} `json:"only"`
 }
 
 type ListMediaToMatchRow struct {
@@ -365,7 +392,7 @@ type ListMediaToMatchRow struct {
 
 // Every title a source's download covers, browsed ones too, so genre search finds them.
 func (q *Queries) ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error) {
-	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Provider, arg.Kinds, arg.Only)
+	rows, err := q.db.QueryContext(ctx, listMediaToMatch, arg.Ids, arg.Provider, arg.Kinds)
 	if err != nil {
 		return nil, err
 	}
@@ -618,23 +645,16 @@ func (q *Queries) ListMetadataTags(ctx context.Context, mediaID int64) ([]Metada
 }
 
 const listNamesToMatch = `-- name: ListNamesToMatch :many
-SELECT t.media_id, t.name FROM media_titles t JOIN media m ON m.id = t.media_id
-WHERE m.content_type IN (SELECT value FROM json_each(?1))
-  AND (?2 IS NULL OR m.id IN (SELECT value FROM json_each(?2)))
+SELECT t.media_id, t.name FROM json_each(?1) j JOIN media_titles t ON t.media_id = j.value
 `
-
-type ListNamesToMatchParams struct {
-	Kinds interface{} `json:"kinds"`
-	Only  interface{} `json:"only"`
-}
 
 type ListNamesToMatchRow struct {
 	MediaID int64  `json:"media_id"`
 	Name    string `json:"name"`
 }
 
-func (q *Queries) ListNamesToMatch(ctx context.Context, arg ListNamesToMatchParams) ([]ListNamesToMatchRow, error) {
-	rows, err := q.db.QueryContext(ctx, listNamesToMatch, arg.Kinds, arg.Only)
+func (q *Queries) ListNamesToMatch(ctx context.Context, ids interface{}) ([]ListNamesToMatchRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNamesToMatch, ids)
 	if err != nil {
 		return nil, err
 	}

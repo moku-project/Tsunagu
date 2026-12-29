@@ -1761,6 +1761,9 @@ func (r *queryResolver) TitlesByGenre(ctx context.Context, genres []string, matc
 			names = append(names, t.Name)
 		}
 	}
+	if len(genres) > 0 && len(names) == 0 {
+		return &model.MediaPage{Items: []*model.Media{}}, nil
+	}
 	q := syncpkg.LibraryQuery{
 		GenreNames:        names,
 		AnyGenre:          matchAll != nil && !*matchAll,
@@ -1774,10 +1777,10 @@ func (r *queryResolver) TitlesByGenre(ctx context.Context, genres []string, matc
 		q.ContentType = contentTypeToString(contentType)
 	}
 	if limit != nil {
-		q.Limit = int(*limit)
+		q.Limit = min(max(int(*limit), 1), 500)
 	}
 	if offset != nil {
-		q.Offset = int(*offset)
+		q.Offset = max(int(*offset), 0)
 	}
 	rows, total, err := r.Sy.QueryLibrary(ctx, q)
 	if err != nil {

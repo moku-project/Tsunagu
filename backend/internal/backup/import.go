@@ -184,6 +184,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			Status:      mangaStatusFromInt[bm.Status],
 			Author:      derefOr(bm.Author, ""),
 			Artist:      derefOr(bm.Artist, ""),
+			Genres:      bm.Genre,
 			WithDetails: true,
 		})
 		if err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,10 +46,43 @@ type Manager struct {
 	sources   []Source
 	recompute Recomputer
 	locals    map[string]Local
+
+	stored    chan struct{}
+	pendingMu sync.Mutex
+	pending   map[int64]bool
 }
 
 func NewManager(db *sql.DB, q *sqlcgen.Queries, sources []Source, r Recomputer) *Manager {
-	return &Manager{db: db, q: q, sources: sources, recompute: r, locals: map[string]Local{}}
+	return &Manager{db: db, q: q, sources: sources, recompute: r, locals: map[string]Local{}, stored: make(chan struct{}, 1), pending: map[int64]bool{}}
+}
+
+// Stored queues titles just stored for RunLocalMatching.
+func (m *Manager) Stored(ids []int64) {
+	m.pendingMu.Lock()
+	for _, id := range ids {
+		m.pending[id] = true
+	}
+	m.pendingMu.Unlock()
+	select {
+	case m.stored <- struct{}{}:
+	default:
+	}
+}
+
+// RunLocalMatching matches queued titles against the kept databases, one batch at a time, until ctx ends.
+func (m *Manager) RunLocalMatching(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.stored:
+		}
+		m.pendingMu.Lock()
+		ids := slices.Collect(maps.Keys(m.pending))
+		clear(m.pending)
+		m.pendingMu.Unlock()
+		m.MatchLocally(ctx, ids)
+	}
 }
 
 // UseLocal tries a source's kept database before looking titles up online; call it before matching starts.
@@ -84,7 +118,23 @@ func (m *Manager) lookup(ctx context.Context, key string) (Source, error) {
 
 // Enabled reports whether a source is on; only optional sources can be off.
 func (m *Manager) Enabled(ctx context.Context, src Source) bool {
-	return !src.Optional || m.flag(ctx, src, "enabled", src.OnByDefault)
+	on, _ := m.Switch(ctx, src, "enabled")
+	return on
+}
+
+// Switch reads one of a source's switches, "enabled" or "keep"; an error means it couldn't be read.
+func (m *Manager) Switch(ctx context.Context, src Source, name string) (bool, error) {
+	switch {
+	case name == "enabled" && !src.Optional:
+		return true, nil
+	case name == "keep" && src.Download == nil:
+		return false, nil
+	}
+	v, err := m.q.GetSetting(ctx, SettingKey(src.Key, name))
+	if errors.Is(err, sql.ErrNoRows) {
+		return name == "enabled" && src.OnByDefault, nil
+	}
+	return v == "1", err
 }
 
 func (m *Manager) SetEnabled(ctx context.Context, key string, on bool) error {
@@ -98,11 +148,6 @@ func (m *Manager) SetEnabled(ctx context.Context, key string, on bool) error {
 	return m.setFlag(ctx, src, "enabled", on)
 }
 
-// Keeps reports whether a source's database stays on disk after each download.
-func (m *Manager) Keeps(ctx context.Context, src Source) bool {
-	return src.Download != nil && m.flag(ctx, src, "keep", false)
-}
-
 func (m *Manager) SetKeep(ctx context.Context, key string, on bool) error {
 	src, err := m.Source(key)
 	if err != nil {
@@ -112,14 +157,6 @@ func (m *Manager) SetKeep(ctx context.Context, key string, on bool) error {
 		return fmt.Errorf("%s publishes no database to keep", src.Label)
 	}
 	return m.setFlag(ctx, src, "keep", on)
-}
-
-func (m *Manager) flag(ctx context.Context, src Source, name string, def bool) bool {
-	v, err := m.q.GetSetting(ctx, SettingKey(src.Key, name))
-	if err != nil {
-		return def
-	}
-	return v == "1"
 }
 
 func (m *Manager) setFlag(ctx context.Context, src Source, name string, on bool) error {

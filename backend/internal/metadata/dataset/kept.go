@@ -3,7 +3,6 @@ package dataset
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -95,8 +94,7 @@ func buildIndex(ctx context.Context, d metadata.Dump, dir string) error {
 
 // match matches those of ids with no match yet against the kept dump.
 func (k *kept) match(ctx context.Context, conn *sql.DB, src metadata.Source, ids []int64) (Result, error) {
-	only, _ := json.Marshal(ids)
-	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, string(only))
+	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, ids)
 	if err != nil {
 		return Result{}, err
 	}

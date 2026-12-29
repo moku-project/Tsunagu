@@ -184,6 +184,7 @@ type Querier interface {
 	ListMediaAutomation(ctx context.Context) ([]MediaAutomation, error)
 	ListMediaByIDs(ctx context.Context, ids []int64) ([]Medium, error)
 	ListMediaIDs(ctx context.Context) ([]int64, error)
+	ListMediaIDsOfKinds(ctx context.Context, kinds interface{}) ([]int64, error)
 	ListMediaIDsWithSparseTags(ctx context.Context, arg ListMediaIDsWithSparseTagsParams) ([]int64, error)
 	ListMediaIDsWithTrackerLinks(ctx context.Context) ([]int64, error)
 	ListMediaInFolder(ctx context.Context, folderID int64) ([]Medium, error)
@@ -203,7 +204,7 @@ type Querier interface {
 	ListMetadataProviders(ctx context.Context) ([]string, error)
 	ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error)
 	ListMetadataTags(ctx context.Context, mediaID int64) ([]MetadataTag, error)
-	ListNamesToMatch(ctx context.Context, arg ListNamesToMatchParams) ([]ListNamesToMatchRow, error)
+	ListNamesToMatch(ctx context.Context, ids interface{}) ([]ListNamesToMatchRow, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
 	// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
