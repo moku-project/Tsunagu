@@ -146,8 +146,7 @@ func (g *guard) check(now time.Time) error {
 	return nil
 }
 
-// download unpacks the dump's database straight from the stream, so the archive never touches the disk,
-// and checks the archive against its checksum.
+// download unpacks the database straight from the stream, so the archive never touches the disk, and checks its sum.
 func download(ctx context.Context, client *http.Client, f dumpFile, dest string, w watch) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url, nil)
 	if err != nil {
@@ -181,7 +180,7 @@ func download(ctx context.Context, client *http.Client, f dumpFile, dest string,
 	if _, err := io.Copy(io.Discard, body); err != nil {
 		return err
 	}
-	if got := hex.EncodeToString(hash.Sum(nil)); got != f.sum {
+	if got := hex.EncodeToString(hash.Sum(nil)); !strings.EqualFold(got, f.sum) {
 		return fmt.Errorf("the MangaBaka dump's checksum is %s, want %s", got, f.sum)
 	}
 	return nil

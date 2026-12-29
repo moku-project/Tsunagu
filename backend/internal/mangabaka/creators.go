@@ -18,8 +18,7 @@ var (
 	}
 )
 
-// creators is how a work's creators are compared. Names are written many ways across sites, so a mismatch
-// proves nothing; only agreement counts.
+// creators compares who made a work; names are spelled many ways, so only agreement counts, never a mismatch.
 type creators struct {
 	// names are each name with its parts sorted, and with its spaces dropped.
 	names map[string]bool

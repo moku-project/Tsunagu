@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"tsunagu/backend/internal/db"
+	"tsunagu/backend/internal/metadata"
 )
 
 // fakeDump writes a dump with the tables and columns the import reads.
@@ -94,6 +95,7 @@ func TestImportMatchesTitlesAndResolvesTheirTags(t *testing.T) {
 			(40, NULL, NULL, 'completed', 'safe', 'manga', NULL);
 		INSERT INTO series_titles (series_id, position, language, traits, title, is_primary) VALUES
 			(10, 0, 'en', '["official"]', 'Tower Climber', 1),
+			(10, 1, 'ko', '["native"]', '탑 클라이머', 1),
 			(11, 0, 'en', '["official"]', 'Tower Climber', 1),
 			(20, 0, 'en', '[]', 'Dice', 0),
 			(21, 0, 'en', '[]', 'Dice', 0),
@@ -163,6 +165,9 @@ func TestImportMatchesTitlesAndResolvesTheirTags(t *testing.T) {
 		t.Errorf("match named %q with cover %q, want the series' English title and its cover", name, cover)
 	}
 
+	if names := namesOf(t, conn, `SELECT name FROM media_titles WHERE media_id = ? AND origin = 'metadata' AND provider = 'mangabaka'`, 1); !slices.Equal(names, []string{"Tower Climber", "탑 클라이머"}) {
+		t.Errorf("names %v, want every name the series goes by", names)
+	}
 	genres := namesOf(t, conn, `SELECT g.name FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = ?`, 1)
 	if !slices.Equal(genres, []string{"Action", "Sci-Fi"}) {
 		t.Errorf("genres %v, want Action and Sci-Fi", genres)
@@ -260,5 +265,42 @@ func TestAFailedTryWaitsBeforeTheNext(t *testing.T) {
 	fresh := Status{ImportedAt: now, AttemptedAt: now}
 	if due := fresh.nextDue(); !due.Equal(now.Add(Interval)) {
 		t.Errorf("just imported: due %v, want in %s", due, Interval)
+	}
+}
+
+func TestImportLeavesTitlesChangedMeanwhileAlone(t *testing.T) {
+	conn := ourDB(t, `
+		INSERT INTO media (id, external_id, content_type, title, added_at) VALUES
+			(1, 'a', 'manga', 'Picked Meanwhile', CURRENT_TIMESTAMP),
+			(2, 'b', 'manga', 'Unlinked Meanwhile', CURRENT_TIMESTAMP),
+			(3, 'c', 'manga', 'Locked Meanwhile', CURRENT_TIMESTAMP),
+			(4, 'd', 'manga', 'Deleted Meanwhile', CURRENT_TIMESTAMP),
+			(5, 'e', 'manga', 'Untouched', CURRENT_TIMESTAMP);
+		INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (3, 'mangabaka', '10', 0.9, 0);
+	`)
+	// What the import read before anyone changed anything.
+	ours := map[int64]*title{1: {id: 1}, 2: {id: 2}, 3: {id: 3, current: 10}, 4: {id: 4}, 5: {id: 5}}
+	chosen := map[int64]choice{1: {series: 10, confidence: 0.95}, 2: {series: 10, confidence: 0.95}, 4: {series: 10, confidence: 0.95}, 5: {series: 10, confidence: 0.95}}
+	known := map[int64]series{10: {MangaBakaSeries: metadata.MangaBakaSeries{ID: 10, Type: "manhwa", Status: "releasing", ContentRating: "safe"}}}
+	if _, err := conn.Exec(`
+		INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (1, 'mangabaka', '20', 1, 1);
+		INSERT INTO metadata_dismissed (media_id, provider) VALUES (2, 'mangabaka');
+		UPDATE metadata_links SET locked = 1 WHERE media_id = 3;
+		DELETE FROM media WHERE id = 4;
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := write(context.Background(), conn, ours, chosen, []int64{3}, known)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, w := range map[int64]string{1: "20", 2: "", 3: "10", 5: "10"} {
+		if got := linkOf(t, conn, id); got != w {
+			t.Errorf("title %d matched %q, want %q", id, got, w)
+		}
+	}
+	if res.Matched != 1 || res.Removed != 0 {
+		t.Errorf("result %+v, want only the untouched title counted", res)
 	}
 }

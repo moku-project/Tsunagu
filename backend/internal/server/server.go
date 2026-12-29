@@ -230,7 +230,7 @@ func Start(opts Options) (*Server, error) {
 		ClientSecret: cfg.MALClientSecret,
 		CallbackURL:  strings.TrimRight(cfg.PublicURL, "/") + "/api/tracker/mal/callback",
 	})
-	metadataMgr := metadata.NewManager(conn, q)
+	metadataMgr := metadata.NewManager(conn, q, metadata.Settings{MangaBaka: func() bool { return store.Config().MangaBakaImport }})
 	syncer.SetEnricher(metadataMgr)
 	metadataMgr.SetRecomputer(cfMgr)
 	syncer.SetRecomputer(cfMgr)

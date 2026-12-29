@@ -1024,7 +1024,7 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 }
 
 func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
-	// Backgrounded: AniList lookups can take the full 15s timeout, and this runs inside mutation resolvers.
+	// Backgrounded: metadata lookups can take the full timeout, and this runs inside mutation resolvers.
 	anilistrl.Go(enrichTimeout, func(ctx context.Context) { s.maybeEnrich(ctx, id) })
 	if s.recompute != nil {
 		if err := s.recompute.RecomputeMedia(ctx, id); err != nil {
@@ -1033,7 +1033,7 @@ func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 	}
 }
 
-const enrichTimeout = 15 * time.Second
+const enrichTimeout = 30 * time.Second
 
 func (s *Syncer) maybeEnrich(ctx context.Context, mediaID int64) {
 	if s.enricher == nil {

@@ -240,6 +240,7 @@ func toCandidate(m alMedia) Candidate {
 	}
 
 	return Candidate{
+		Provider:     DefaultProvider,
 		ProviderID:   strconv.Itoa(m.ID),
 		URL:          m.SiteURL,
 		PrimaryTitle: primary,

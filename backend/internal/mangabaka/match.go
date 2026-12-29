@@ -18,9 +18,6 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// Provider is the name MangaBaka matches are stored under.
-const Provider = metadata.MangaBakaProvider
-
 const (
 	// writeBatch keeps each write short, so the app's own writes aren't held up for long.
 	writeBatch = 200
@@ -39,15 +36,8 @@ type title struct {
 }
 
 type series struct {
-	id            int64
-	kind          string
-	status        string
-	contentRating string
-	year          int
-	title         string
-	cover         string
-	authors       []string
-	creators      creators
+	metadata.MangaBakaSeries
+	creators creators
 }
 
 type candidate struct {
@@ -109,7 +99,7 @@ func match(ctx context.Context, conn *sql.DB, path string) (Result, error) {
 		}
 	}
 	for _, s := range byAniList {
-		need[s] = true
+		need[follow(merged, s)] = true
 	}
 	for _, cs := range cands {
 		for id := range cs {
@@ -136,14 +126,10 @@ func match(ctx context.Context, conn *sql.DB, path string) (Result, error) {
 	for _, c := range chosen {
 		ids[c.series] = true
 	}
-	tags, err := readTags(ctx, dump, ids)
-	if err != nil {
+	if err := readDetails(ctx, dump, ids, known); err != nil {
 		return Result{}, err
 	}
-	if err := write(ctx, conn, ours, chosen, removed, known, tags); err != nil {
-		return Result{}, err
-	}
-	return Result{Matched: len(chosen), Removed: len(removed)}, nil
+	return write(ctx, conn, ours, chosen, removed, known)
 }
 
 func loadTitles(ctx context.Context, q *sqlcgen.Queries) (map[int64]*title, error) {
@@ -291,11 +277,8 @@ func readNames(ctx context.Context, dump *sql.DB, ours map[int64]*title) (map[in
 func readSeries(ctx context.Context, dump *sql.DB, ids map[int64]bool) (map[int64]series, error) {
 	out := make(map[int64]series, len(ids))
 	err := inChunks(ids, func(args []any) error {
-		rows, err := dump.QueryContext(ctx, `SELECT id, type, status, content_rating,
-			COALESCE(CAST(NULLIF(substr(published_start_date, 1, 4), '') AS INTEGER), 0),
-			COALESCE(authors, '[]'), COALESCE(artists, '[]'), COALESCE(cover_url_template, ''),
-			COALESCE((SELECT t.title FROM series_titles t WHERE t.series_id = series.id
-			          ORDER BY t.language = 'en' AND t.is_primary DESC, t.is_primary DESC, t.position LIMIT 1), '')
+		rows, err := dump.QueryContext(ctx, `SELECT id, type, status, content_rating, COALESCE(published_start_date, ''),
+			COALESCE(authors, '[]'), COALESCE(artists, '[]'), COALESCE(cover_url_template, '')
 			FROM series WHERE id IN (?`+strings.Repeat(",?", len(args)-1)+`)`, args...)
 		if err != nil {
 			return fmt.Errorf("read series: %w", err)
@@ -304,54 +287,66 @@ func readSeries(ctx context.Context, dump *sql.DB, ids map[int64]bool) (map[int6
 		for rows.Next() {
 			var s series
 			var authors, artists string
-			if err := rows.Scan(&s.id, &s.kind, &s.status, &s.contentRating, &s.year, &authors, &artists, &s.cover, &s.title); err != nil {
+			if err := rows.Scan(&s.ID, &s.Type, &s.Status, &s.ContentRating, &s.Published.StartDate, &authors, &artists, &s.Cover.URLTemplate); err != nil {
 				return err
 			}
 			var drew []string
-			_ = json.Unmarshal([]byte(authors), &s.authors)
+			_ = json.Unmarshal([]byte(authors), &s.Authors)
 			_ = json.Unmarshal([]byte(artists), &drew)
-			s.creators = creatorsOf(append(slices.Clone(s.authors), drew...)...)
-			out[s.id] = s
+			s.creators = creatorsOf(append(slices.Clone(s.Authors), drew...)...)
+			out[s.ID] = s
 		}
 		return rows.Err()
 	})
 	return out, err
 }
 
-type seriesTag struct {
-	name    string
-	genre   bool
-	weight  int
-	spoiler bool
-}
-
-func readTags(ctx context.Context, dump *sql.DB, ids map[int64]bool) (map[int64][]seriesTag, error) {
-	out := make(map[int64][]seriesTag, len(ids))
-	err := inChunks(ids, func(args []any) error {
-		rows, err := dump.QueryContext(ctx, `SELECT st.series_id, t.name, t.is_genre,
-			st.weight, COALESCE(st.is_spoiler, 0)
+// readDetails adds the names and tags of the series in ids, which are only needed for the ones chosen.
+func readDetails(ctx context.Context, dump *sql.DB, ids map[int64]bool, known map[int64]series) error {
+	return inChunks(ids, func(args []any) error {
+		in := `(?` + strings.Repeat(",?", len(args)-1) + `)`
+		rows, err := dump.QueryContext(ctx, `SELECT series_id, language, COALESCE(traits, '[]'), title, is_primary
+			FROM series_titles WHERE series_id IN `+in+` ORDER BY series_id, position`, args...)
+		if err != nil {
+			return fmt.Errorf("read series names: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var sid int64
+			var t metadata.MangaBakaTitle
+			var traits string
+			if err := rows.Scan(&sid, &t.Language, &traits, &t.Title, &t.IsPrimary); err != nil {
+				return err
+			}
+			_ = json.Unmarshal([]byte(traits), &t.Traits)
+			s := known[sid]
+			s.Titles = append(s.Titles, t)
+			known[sid] = s
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows, err = dump.QueryContext(ctx, `SELECT st.series_id, t.name, t.is_genre, st.weight, COALESCE(st.is_spoiler, 0)
 			FROM series_tags st
 			JOIN tags t0 ON t0.id = st.tag_id
 			JOIN tags t ON t.id = COALESCE(t0.merged_with, t0.id)
-			WHERE st.series_id IN (?`+strings.Repeat(",?", len(args)-1)+`)
-			ORDER BY st.series_id, st.position`, args...)
+			WHERE st.series_id IN `+in+` ORDER BY st.series_id, st.position`, args...)
 		if err != nil {
 			return fmt.Errorf("read series tags: %w", err)
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var sid int64
-			var t seriesTag
-			var weight string
-			if err := rows.Scan(&sid, &t.name, &t.genre, &weight, &t.spoiler); err != nil {
+			var t metadata.MangaBakaTag
+			if err := rows.Scan(&sid, &t.Name, &t.IsGenre, &t.Weight, &t.IsSpoiler); err != nil {
 				return err
 			}
-			t.weight = metadata.MangaBakaWeight(weight)
-			out[sid] = append(out[sid], t)
+			s := known[sid]
+			s.Tags = append(s.Tags, t)
+			known[sid] = s
 		}
 		return rows.Err()
 	})
-	return out, err
 }
 
 func inChunks(ids map[int64]bool, fn func([]any) error) error {
@@ -371,15 +366,14 @@ func inChunks(ids map[int64]bool, fn func([]any) error) error {
 	return fn(args)
 }
 
-// decide picks a title's series: its locked match, then its AniList entry's, then a clear name match,
-// then the match it already had.
+// decide picks a series: the locked match, then the AniList entry.s, then a clear name match, then the current one.
 func decide(t *title, merged map[int64]int64, byAniList map[int64]int64, cands map[int64]*candidate, known map[int64]series) (choice, bool) {
 	exists := func(id int64) bool { _, ok := known[id]; return ok }
 	current := follow(merged, t.current)
 	if t.locked {
 		return choice{series: current, keep: true}, t.current != 0 && exists(current)
 	}
-	if sid, ok := byAniList[t.anilist]; ok && t.anilist != 0 && exists(sid) {
+	if sid := follow(merged, byAniList[t.anilist]); t.anilist != 0 && exists(sid) {
 		return choice{series: sid, confidence: 1}, true
 	}
 	type ranked struct {
@@ -425,10 +419,11 @@ func better(a, b candidate) bool {
 }
 
 // fits reports whether a series is the same kind of work as the title: prose for novels, comics otherwise.
-func fits(t *title, s series) bool { return t.novel == (s.kind == "novel") }
+func fits(t *title, s series) bool { return t.novel == (s.Type == "novel") }
 
+// write stores the decisions in batches, leaving any title whose match changed since it was read as it is now.
 func write(ctx context.Context, conn *sql.DB, ours map[int64]*title, chosen map[int64]choice, removed []int64,
-	known map[int64]series, tags map[int64][]seriesTag) error {
+	known map[int64]series) (Result, error) {
 	type op struct {
 		media int64
 		c     choice
@@ -441,61 +436,61 @@ func write(ctx context.Context, conn *sql.DB, ours map[int64]*title, chosen map[
 	for _, id := range removed {
 		ops = append(ops, op{media: id, drop: true})
 	}
+	var res Result
 	for start := 0; start < len(ops); start += writeBatch {
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
-			return err
+			return res, err
 		}
 		q := sqlcgen.New(tx)
+		batch := res
 		for _, o := range ops[start:min(start+writeBatch, len(ops))] {
-			if o.drop {
-				err = metadata.RemoveProvider(ctx, q, o.media, Provider)
-			} else {
+			t := ours[o.media]
+			now, err := q.GetMetadataStanding(ctx, sqlcgen.GetMetadataStandingParams{MediaID: o.media, Provider: metadata.MangaBakaProvider})
+			if err == nil && !t.unchanged(now) {
+				continue
+			}
+			switch {
+			case err != nil:
+			case o.drop:
+				err = metadata.RemoveProvider(ctx, q, o.media, metadata.MangaBakaProvider)
+				batch.Removed++
+			default:
 				conf := o.c.confidence
 				if o.c.keep {
 					conf = existingConfidence(ctx, q, o.media)
 				}
-				err = metadata.WriteCandidate(ctx, q, o.media, Provider, toCandidate(known[o.c.series], tags[o.c.series]), conf, ours[o.media].locked)
+				err = metadata.WriteCandidate(ctx, q, o.media, known[o.c.series].Candidate(), conf, t.locked)
+				batch.Matched++
 			}
 			if err != nil {
 				tx.Rollback()
-				return fmt.Errorf("store the MangaBaka match of title %d: %w", o.media, err)
+				return res, fmt.Errorf("store the MangaBaka match of title %d: %w", o.media, err)
 			}
 		}
 		if err := tx.Commit(); err != nil {
-			return err
+			return res, err
 		}
+		res = batch
 	}
-	return nil
+	return res, nil
+}
+
+// unchanged reports whether a title's MangaBaka match is still what the import read.
+func (t *title) unchanged(now sqlcgen.GetMetadataStandingRow) bool {
+	id := ""
+	if t.current != 0 {
+		id = strconv.FormatInt(t.current, 10)
+	}
+	return now.Present && !now.Dismissed && now.ProviderID == id && (now.Locked != 0) == t.locked
 }
 
 func existingConfidence(ctx context.Context, q *sqlcgen.Queries, mediaID int64) float64 {
-	l, err := q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: Provider})
+	l, err := q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: metadata.MangaBakaProvider})
 	if err != nil {
 		return 0.85
 	}
 	return l.Confidence
-}
-
-func toCandidate(s series, tags []seriesTag) metadata.Candidate {
-	c := metadata.Candidate{
-		ProviderID:   strconv.FormatInt(s.id, 10),
-		URL:          metadata.MangaBakaURL(s.id),
-		PrimaryTitle: s.title,
-		CoverURL:     metadata.MangaBakaCover(s.cover),
-		Status:       metadata.MangaBakaStatus(s.status),
-		StartYear:    s.year,
-		IsAdult:      metadata.MangaBakaAdult(s.contentRating),
-		Authors:      s.authors,
-	}
-	for _, t := range tags {
-		if t.genre {
-			c.Genres = append(c.Genres, t.name)
-			continue
-		}
-		c.Tags = append(c.Tags, metadata.Tag{Name: t.name, Weight: t.weight, Spoiler: t.spoiler})
-	}
-	return c
 }
 
 var bracketed = regexp.MustCompile(`\s*[(\[][^()\[\]]*[)\]]\s*$`)

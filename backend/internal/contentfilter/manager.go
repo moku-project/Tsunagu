@@ -140,26 +140,18 @@ func (mgr *Manager) ResetRules(ctx context.Context) error {
 
 func (mgr *Manager) RecomputeMedia(ctx context.Context, mediaID int64) error {
 	m, _ := mgr.snapshot()
-	if !m.hasRules() {
-		return mgr.q.SetMediaContentBlockRank(ctx, sqlcgen.SetMediaContentBlockRankParams{ID: mediaID})
-	}
 	in, err := mgr.q.GetContentFilterInputs(ctx, mediaID)
 	if err != nil {
 		return err
 	}
-	genreRows, _ := mgr.q.ListGenresForMedia(ctx, mediaID)
-	genres := make([]string, len(genreRows))
-	for i, g := range genreRows {
-		genres[i] = g.Name
+	rank := 0
+	if m.hasRules() {
+		rank = mgr.ruleRank(ctx, m, mediaID, in.Title, in.Description.String)
 	}
-	tagRows, _ := mgr.q.ListTagsWithWeightForMedia(ctx, mediaID)
-	tags := make([]string, len(tagRows))
-	weights := make([]int, len(tagRows))
-	for i, t := range tagRows {
-		tags[i] = t.Name
-		weights[i] = int(t.Weight)
+	// A provider marking a title adult hides it as the most explicit rule would.
+	if in.Adult {
+		rank = int(Moderate)
 	}
-	rank := m.blockRank(in.Title, in.Description.String, genres, tags, weights)
 	var nr sql.NullInt64
 	if rank > 0 {
 		nr = sql.NullInt64{Int64: int64(rank), Valid: true}
@@ -202,7 +194,7 @@ func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 
 // Bump rankVersion when blockRank or the titles it ranks change, so stored ranks are redone once.
 const (
-	rankVersion   = 2
+	rankVersion   = 3
 	keyRankedWith = "content_filter_ranked_with"
 )
 
@@ -255,4 +247,20 @@ func (mgr *Manager) BrowseAllowed(title string, genres []string) bool {
 		}
 	}
 	return !Hidden(rank, lvl)
+}
+
+func (mgr *Manager) ruleRank(ctx context.Context, m *matcher, mediaID int64, title, desc string) int {
+	genreRows, _ := mgr.q.ListGenresForMedia(ctx, mediaID)
+	genres := make([]string, len(genreRows))
+	for i, g := range genreRows {
+		genres[i] = g.Name
+	}
+	tagRows, _ := mgr.q.ListTagsWithWeightForMedia(ctx, mediaID)
+	tags := make([]string, len(tagRows))
+	weights := make([]int, len(tagRows))
+	for i, t := range tagRows {
+		tags[i] = t.Name
+		weights[i] = int(t.Weight)
+	}
+	return m.blockRank(title, desc, genres, tags, weights)
 }

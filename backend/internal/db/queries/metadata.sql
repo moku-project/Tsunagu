@@ -128,3 +128,14 @@ DELETE FROM metadata_dismissed WHERE media_id = ? AND provider = ?;
 
 -- name: ListDismissedMetadata :many
 SELECT provider FROM metadata_dismissed WHERE media_id = ?;
+
+-- name: GetMetadataStanding :one
+SELECT
+    EXISTS (SELECT 1 FROM media WHERE media.id = sqlc.arg(media_id)) AS present,
+    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = sqlc.arg(media_id) AND l.provider = sqlc.arg(provider)), '') AS TEXT) AS provider_id,
+    CAST(COALESCE((SELECT l.locked FROM metadata_links l WHERE l.media_id = sqlc.arg(media_id) AND l.provider = sqlc.arg(provider)), 0) AS INTEGER) AS locked,
+    EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = sqlc.arg(media_id) AND d.provider = sqlc.arg(provider)) AS dismissed;
+
+-- name: ClearFilledMediaCover :exec
+UPDATE media SET cover_path = NULL
+WHERE id = sqlc.arg(id) AND cover_path = CAST(sqlc.arg(cover_path) AS TEXT) AND CAST(sqlc.arg(cover_path) AS TEXT) != '';

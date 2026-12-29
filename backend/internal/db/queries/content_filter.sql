@@ -22,10 +22,13 @@ UPDATE media SET content_block_rank = ? WHERE id = ?;
 SELECT id FROM media m
 WHERE m.added_at IS NOT NULL OR m.content_block_rank IS NOT NULL
    OR EXISTS (SELECT 1 FROM media_genres mg WHERE mg.media_id = m.id)
+   OR EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.is_adult = 1)
 ORDER BY id;
 
 -- name: GetContentFilterInputs :one
-SELECT title, description FROM media WHERE id = ?;
+SELECT title, description,
+    EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = media.id AND r.is_adult = 1) AS adult
+FROM media WHERE id = ?;
 
 -- name: ListMediaIDsWithSparseTags :many
 SELECT m.id

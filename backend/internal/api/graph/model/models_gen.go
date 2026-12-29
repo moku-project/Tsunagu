@@ -315,6 +315,8 @@ type MangaBakaStatus struct {
 	Matched int32 `json:"matched"`
 	// Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours.
 	Error *string `json:"error,omitempty"`
+	// The network or disk check stopped the last attempt, rather than a failure.
+	Skipped bool `json:"skipped"`
 }
 
 type Media struct {

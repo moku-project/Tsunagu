@@ -540,3 +540,35 @@ func TestASearchListingGivesATitleGenresOnlyWhenItHasNone(t *testing.T) {
 		t.Fatalf("a fallback source's listing set the title's genres: added=%v %v", got.GenresAdded, f.genres(m.ID))
 	}
 }
+
+func TestMergingSettlesAMatchAgainstAnUnlink(t *testing.T) {
+	f := newFixture(t)
+	into, _ := f.title("src.a", "/a", "Kept", 1)
+	from, _ := f.title("src.b", "/b", "Merged", 1)
+	// into was unlinked from AniList by hand; from has an automatic AniList match.
+	f.exec(`INSERT INTO metadata_dismissed (media_id, provider) VALUES (?, 'anilist')`, into.ID)
+	f.exec(`INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (?, 'anilist', '7', 0.9, 0)`, from.ID)
+	f.exec(`INSERT INTO metadata_records (media_id, provider) VALUES (?, 'anilist')`, from.ID)
+	// into has a MangaBaka match picked by hand; from was unlinked from MangaBaka.
+	f.exec(`INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (?, 'mangabaka', '9', 1, 1)`, into.ID)
+	f.exec(`INSERT INTO metadata_dismissed (media_id, provider) VALUES (?, 'mangabaka')`, from.ID)
+
+	if err := f.store.Merge(f.ctx, into.ID, from.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.int(`SELECT COUNT(*) FROM metadata_links WHERE media_id = ? AND provider = 'anilist'`, into.ID); n != 0 {
+		t.Error("an automatic match outweighed an unlink made by hand")
+	}
+	if n := f.int(`SELECT COUNT(*) FROM metadata_records WHERE media_id = ? AND provider = 'anilist'`, into.ID); n != 0 {
+		t.Error("the dropped match's details stayed")
+	}
+	if n := f.int(`SELECT COUNT(*) FROM metadata_dismissed WHERE media_id = ? AND provider = 'anilist'`, into.ID); n != 1 {
+		t.Error("the unlink was lost")
+	}
+	if n := f.int(`SELECT COUNT(*) FROM metadata_links WHERE media_id = ? AND provider = 'mangabaka' AND locked = 1`, into.ID); n != 1 {
+		t.Error("an unlink outweighed a match picked by hand")
+	}
+	if n := f.int(`SELECT COUNT(*) FROM metadata_dismissed WHERE media_id = ? AND provider = 'mangabaka'`, into.ID); n != 0 {
+		t.Error("a title kept both a match picked by hand and an unlink")
+	}
+}

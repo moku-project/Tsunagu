@@ -264,6 +264,7 @@ type ComplexityRoot struct {
 		Matched        func(childComplexity int) int
 		NextRunAt      func(childComplexity int) int
 		Running        func(childComplexity int) int
+		Skipped        func(childComplexity int) int
 	}
 
 	Media struct {
@@ -2088,6 +2089,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MangaBakaStatus.Running(childComplexity), true
+	case "MangaBakaStatus.skipped":
+		if e.ComplexityRoot.MangaBakaStatus.Skipped == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MangaBakaStatus.Skipped(childComplexity), true
 
 	case "Media.addedAt":
 		if e.ComplexityRoot.Media.AddedAt == nil {
@@ -6195,6 +6202,8 @@ func (ec *executionContext) childFields_MangaBakaStatus(ctx context.Context, fie
 		return ec.fieldContext_MangaBakaStatus_matched(ctx, field)
 	case "error":
 		return ec.fieldContext_MangaBakaStatus_error(ctx, field)
+	case "skipped":
+		return ec.fieldContext_MangaBakaStatus_skipped(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MangaBakaStatus", field.Name)
 }
@@ -13436,6 +13445,29 @@ func (ec *executionContext) _MangaBakaStatus_error(ctx context.Context, field gr
 }
 func (ec *executionContext) fieldContext_MangaBakaStatus_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MangaBakaStatus_skipped(ctx context.Context, field graphql.CollectedField, obj *model.MangaBakaStatus) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MangaBakaStatus_skipped(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Skipped, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MangaBakaStatus_skipped(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MangaBakaStatus", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
 func (ec *executionContext) _Media_id(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
@@ -31502,6 +31534,11 @@ func (ec *executionContext) _MangaBakaStatus(ctx context.Context, sel ast.Select
 		case "error":
 			out.Values[i] = ec._MangaBakaStatus_error(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "skipped":
+			out.Values[i] = ec._MangaBakaStatus_skipped(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:

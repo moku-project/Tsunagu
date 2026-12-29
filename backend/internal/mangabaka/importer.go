@@ -1,5 +1,4 @@
-// Package mangabaka matches titles against the MangaBaka database dump and gives them its genres and tags.
-// The dump is downloaded, read and deleted in one go; only the matches are kept.
+// Package mangabaka downloads the MangaBaka database, matches titles against it, keeps the matches and deletes it.
 package mangabaka
 
 import (
@@ -36,6 +35,7 @@ const (
 	keyAttemptedAt = "mangabaka.attempted_at"
 	keyMatched     = "mangabaka.matched"
 	keyError       = "mangabaka.error"
+	keySkipped     = "mangabaka.skipped"
 	tempPattern    = "mangabaka-*"
 )
 
@@ -73,16 +73,16 @@ func New(conn *sql.DB, dir string, s Settings, r Recomputer) *Importer {
 	}
 }
 
-// Status is the last import's outcome.
 type Status struct {
 	Enabled     bool
 	Running     bool
 	ImportedAt  time.Time
 	AttemptedAt time.Time
-	// NextRunAt is when the next import is due.
-	NextRunAt time.Time
-	Matched   int
-	Error     string
+	NextRunAt   time.Time
+	Matched     int
+	Error       string
+	// Skipped means the network or disk check stopped the last attempt, rather than a failure.
+	Skipped bool
 }
 
 // nextDue is when the next import runs: Interval after the last one, but never sooner than retryAfter after the last try.
@@ -110,6 +110,9 @@ func (im *Importer) Status(ctx context.Context) Status {
 	}
 	if v, err := im.q.GetSetting(ctx, keyError); err == nil {
 		s.Error = v
+	}
+	if v, err := im.q.GetSetting(ctx, keySkipped); err == nil {
+		s.Skipped = v == "1"
 	}
 	// A download that is overdue runs as soon as the loop gets to it.
 	s.NextRunAt = s.nextDue()
@@ -178,12 +181,18 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	if err != nil {
 		log.Printf("mangabaka: %v", err)
 		im.save(ctx, keyError, err.Error())
+		skipped := ""
+		if errors.Is(err, ErrMetered) || errors.Is(err, ErrSlow) || errors.Is(err, ErrNoSpace) {
+			skipped = "1"
+		}
+		im.save(ctx, keySkipped, skipped)
 		return retryAfter
 	}
 	log.Printf("mangabaka: matched %d titles, dropped %d stale matches", res.Matched, res.Removed)
 	im.save(ctx, keyImportedAt, time.Now().UTC().Format(time.RFC3339))
 	im.save(ctx, keyMatched, strconv.Itoa(res.Matched))
 	im.save(ctx, keyError, "")
+	im.save(ctx, keySkipped, "")
 	return Interval
 }
 

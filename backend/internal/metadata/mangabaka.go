@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"tsunagu/backend/internal/anilistrl"
 	"tsunagu/backend/internal/titlematch"
 )
 
@@ -20,28 +21,30 @@ const MangaBakaProvider = "mangabaka"
 
 const mangaBakaAPI = "https://api.mangabaka.org/v2/series"
 
-// MangaBaka looks series up on the MangaBaka API. Searching allows 30 requests a minute, so it serves
-// people choosing a match by hand; bulk matching reads the database dump instead.
-type MangaBaka struct{ http *http.Client }
+// MangaBaka looks series up on its API, which allows 30 requests a minute: enough for single titles, not bulk.
+type MangaBaka struct {
+	http  *http.Client
+	limit *anilistrl.Limiter
+}
 
 func NewMangaBaka() *MangaBaka {
-	return &MangaBaka{http: &http.Client{Timeout: 15 * time.Second}}
+	return &MangaBaka{http: &http.Client{Timeout: 15 * time.Second}, limit: anilistrl.NewLimiter(2 * time.Second)}
 }
 
 func (b *MangaBaka) Key() string { return MangaBakaProvider }
 
-// MangaBakaURL is a series' page.
-func MangaBakaURL(id int64) string { return "https://mangabaka.org/" + strconv.FormatInt(id, 10) }
+// mangaBakaURL is a series' page.
+func mangaBakaURL(id int64) string { return "https://mangabaka.org/" + strconv.FormatInt(id, 10) }
 
-// MangaBakaCover sizes a cover from its URL template.
-func MangaBakaCover(template string) string {
+// mangaBakaCover sizes a cover from its URL template.
+func mangaBakaCover(template string) string {
 	if template == "" {
 		return ""
 	}
 	return strings.NewReplacer("{width}", "480", "{format}", "jpg").Replace(template)
 }
 
-func MangaBakaStatus(s string) string {
+func mangaBakaStatus(s string) string {
 	switch s {
 	case "releasing":
 		return "Ongoing"
@@ -57,8 +60,8 @@ func MangaBakaStatus(s string) string {
 	return ""
 }
 
-// MangaBakaWeight puts a tag's weight on the 0-100 scale tags use.
-func MangaBakaWeight(w string) int {
+// mangaBakaWeight puts a tag's weight on the 0-100 scale tags use.
+func mangaBakaWeight(w string) int {
 	switch w {
 	case "defining":
 		return 100
@@ -72,37 +75,50 @@ func MangaBakaWeight(w string) int {
 	return 0
 }
 
-// MangaBakaAdult reports whether a content rating is erotica or pornography.
-func MangaBakaAdult(rating string) bool { return rating == "erotica" || rating == "pornographic" }
+// mangaBakaAdult reports whether a content rating is erotica or pornography.
+func mangaBakaAdult(rating string) bool { return rating == "erotica" || rating == "pornographic" }
 
-type mbSeries struct {
-	ID            int64  `json:"id"`
-	Type          string `json:"type"`
-	Status        string `json:"status"`
-	ContentRating string `json:"content_rating"`
-	MergedWith    *int64 `json:"merged_with"`
-	Titles        []struct {
-		Language  string   `json:"language"`
-		Traits    []string `json:"traits"`
-		Title     string   `json:"title"`
-		IsPrimary bool     `json:"is_primary"`
-	} `json:"titles"`
-	Cover struct {
+// MangaBakaSeries is a series as the API and the database dump both describe it.
+type MangaBakaSeries struct {
+	ID            int64            `json:"id"`
+	Type          string           `json:"type"`
+	Status        string           `json:"status"`
+	ContentRating string           `json:"content_rating"`
+	MergedWith    *int64           `json:"merged_with"`
+	Titles        []MangaBakaTitle `json:"titles"`
+	Cover         struct {
 		URLTemplate string `json:"url_template"`
 	} `json:"cover"`
 	Authors   []string `json:"authors"`
 	Published struct {
 		StartDate string `json:"start_date"`
 	} `json:"published"`
-	Tags []struct {
-		Name      string `json:"name"`
-		IsGenre   bool   `json:"is_genre"`
-		IsSpoiler bool   `json:"is_spoiler"`
-		Weight    string `json:"weight"`
-	} `json:"tags"`
+	Tags   []MangaBakaTag `json:"tags"`
+	Source struct {
+		AniList struct {
+			ID int64 `json:"id"`
+		} `json:"anilist"`
+	} `json:"source"`
+}
+
+type MangaBakaTitle struct {
+	Language  string   `json:"language"`
+	Traits    []string `json:"traits"`
+	Title     string   `json:"title"`
+	IsPrimary bool     `json:"is_primary"`
+}
+
+type MangaBakaTag struct {
+	Name      string `json:"name"`
+	IsGenre   bool   `json:"is_genre"`
+	IsSpoiler bool   `json:"is_spoiler"`
+	Weight    string `json:"weight"`
 }
 
 func (b *MangaBaka) get(ctx context.Context, u string, out any) error {
+	if err := b.limit.Wait(ctx); err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return err
@@ -134,14 +150,14 @@ func (b *MangaBaka) Search(ctx context.Context, query string, ct ContentType) ([
 		v.Add("type_not", "novel")
 	}
 	var res struct {
-		Data []mbSeries `json:"data"`
+		Data []MangaBakaSeries `json:"data"`
 	}
 	if err := b.get(ctx, mangaBakaAPI+"/search?"+v.Encode(), &res); err != nil {
 		return nil, err
 	}
 	out := make([]Candidate, 0, len(res.Data))
 	for _, s := range res.Data {
-		out = append(out, s.candidate())
+		out = append(out, s.Candidate())
 	}
 	return out, nil
 }
@@ -151,13 +167,13 @@ func (b *MangaBaka) Fetch(ctx context.Context, providerID string) (*Candidate, e
 	id := providerID
 	for range 3 {
 		var res struct {
-			Data mbSeries `json:"data"`
+			Data MangaBakaSeries `json:"data"`
 		}
 		if err := b.get(ctx, mangaBakaAPI+"/"+url.PathEscape(id)+"?schema=full", &res); err != nil {
 			return nil, err
 		}
 		if res.Data.MergedWith == nil {
-			c := res.Data.candidate()
+			c := res.Data.Candidate()
 			return &c, nil
 		}
 		id = strconv.FormatInt(*res.Data.MergedWith, 10)
@@ -165,14 +181,19 @@ func (b *MangaBaka) Fetch(ctx context.Context, providerID string) (*Candidate, e
 	return nil, fmt.Errorf("mangabaka: series %s merges in a loop", providerID)
 }
 
-func (s mbSeries) candidate() Candidate {
+// Candidate maps a series to a match: its English primary name is its title.
+func (s MangaBakaSeries) Candidate() Candidate {
 	c := Candidate{
+		Provider:   MangaBakaProvider,
 		ProviderID: strconv.FormatInt(s.ID, 10),
-		URL:        MangaBakaURL(s.ID),
-		CoverURL:   MangaBakaCover(s.Cover.URLTemplate),
-		Status:     MangaBakaStatus(s.Status),
+		URL:        mangaBakaURL(s.ID),
+		CoverURL:   mangaBakaCover(s.Cover.URLTemplate),
+		Status:     mangaBakaStatus(s.Status),
 		Authors:    s.Authors,
-		IsAdult:    MangaBakaAdult(s.ContentRating),
+		IsAdult:    mangaBakaAdult(s.ContentRating),
+	}
+	if s.Source.AniList.ID != 0 {
+		c.AniListID = strconv.FormatInt(s.Source.AniList.ID, 10)
 	}
 	if len(s.Published.StartDate) >= 4 {
 		c.StartYear, _ = strconv.Atoi(s.Published.StartDate[:4])
@@ -198,7 +219,7 @@ func (s mbSeries) candidate() Candidate {
 			c.Genres = append(c.Genres, t.Name)
 			continue
 		}
-		c.Tags = append(c.Tags, Tag{Name: t.Name, Weight: MangaBakaWeight(t.Weight), Spoiler: t.IsSpoiler})
+		c.Tags = append(c.Tags, Tag{Name: t.Name, Weight: mangaBakaWeight(t.Weight), Spoiler: t.IsSpoiler})
 	}
 	return c
 }

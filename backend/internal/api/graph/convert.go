@@ -93,7 +93,7 @@ func toMetadataMatch(l sqlcgen.MetadataLink) *model.MetadataMatch {
 
 func toMetadataCandidate(c metadata.Candidate) *model.MetadataCandidate {
 	m := &model.MetadataCandidate{
-		Provider:   "anilist",
+		Provider:   c.Provider,
 		ProviderID: c.ProviderID,
 		Title:      c.PrimaryTitle,
 		URL:        c.URL,
@@ -992,7 +992,7 @@ func toMediaSource(row sqlcgen.ListSourcesOfTitlesRow) *model.MediaSource {
 }
 
 func mangaBakaStatus(st mangabaka.Status) *model.MangaBakaStatus {
-	out := &model.MangaBakaStatus{Enabled: st.Enabled, Running: st.Running, Matched: int32(st.Matched), NextRunAt: st.NextRunAt}
+	out := &model.MangaBakaStatus{Enabled: st.Enabled, Running: st.Running, Matched: int32(st.Matched), NextRunAt: st.NextRunAt, Skipped: st.Skipped}
 	if st.Error != "" {
 		out.Error = &st.Error
 	}

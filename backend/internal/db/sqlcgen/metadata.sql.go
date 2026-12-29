@@ -65,6 +65,21 @@ func (q *Queries) BackfillMissingCoversFromMetadata(ctx context.Context) (int64,
 	return result.RowsAffected()
 }
 
+const clearFilledMediaCover = `-- name: ClearFilledMediaCover :exec
+UPDATE media SET cover_path = NULL
+WHERE id = ?1 AND cover_path = CAST(?2 AS TEXT) AND CAST(?2 AS TEXT) != ''
+`
+
+type ClearFilledMediaCoverParams struct {
+	ID        int64  `json:"id"`
+	CoverPath string `json:"cover_path"`
+}
+
+func (q *Queries) ClearFilledMediaCover(ctx context.Context, arg ClearFilledMediaCoverParams) error {
+	_, err := q.db.ExecContext(ctx, clearFilledMediaCover, arg.ID, arg.CoverPath)
+	return err
+}
+
 const clearMetadataTags = `-- name: ClearMetadataTags :exec
 DELETE FROM metadata_tags WHERE media_id = ? AND provider = ?
 `
@@ -175,6 +190,38 @@ func (q *Queries) GetMetadataLink(ctx context.Context, arg GetMetadataLinkParams
 		&i.MatchedAt,
 		&i.CoverUrl,
 		&i.Title,
+	)
+	return i, err
+}
+
+const getMetadataStanding = `-- name: GetMetadataStanding :one
+SELECT
+    EXISTS (SELECT 1 FROM media WHERE media.id = ?1) AS present,
+    CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = ?1 AND l.provider = ?2), '') AS TEXT) AS provider_id,
+    CAST(COALESCE((SELECT l.locked FROM metadata_links l WHERE l.media_id = ?1 AND l.provider = ?2), 0) AS INTEGER) AS locked,
+    EXISTS (SELECT 1 FROM metadata_dismissed d WHERE d.media_id = ?1 AND d.provider = ?2) AS dismissed
+`
+
+type GetMetadataStandingParams struct {
+	MediaID  int64  `json:"media_id"`
+	Provider string `json:"provider"`
+}
+
+type GetMetadataStandingRow struct {
+	Present    bool   `json:"present"`
+	ProviderID string `json:"provider_id"`
+	Locked     int64  `json:"locked"`
+	Dismissed  bool   `json:"dismissed"`
+}
+
+func (q *Queries) GetMetadataStanding(ctx context.Context, arg GetMetadataStandingParams) (GetMetadataStandingRow, error) {
+	row := q.db.QueryRowContext(ctx, getMetadataStanding, arg.MediaID, arg.Provider)
+	var i GetMetadataStandingRow
+	err := row.Scan(
+		&i.Present,
+		&i.ProviderID,
+		&i.Locked,
+		&i.Dismissed,
 	)
 	return i, err
 }

@@ -12,6 +12,8 @@ type MangaBakaStatus {
   matched: Int!
   "Why the last attempt was skipped or failed, such as a metered connection. It runs again in 6 hours."
   error: String
+  "The network or disk check stopped the last attempt, rather than a failure."
+  skipped: Boolean!
 }
 
 extend type Query {

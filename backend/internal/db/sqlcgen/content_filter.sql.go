@@ -68,18 +68,21 @@ func (q *Queries) DeleteUserContentFilterRules(ctx context.Context) error {
 }
 
 const getContentFilterInputs = `-- name: GetContentFilterInputs :one
-SELECT title, description FROM media WHERE id = ?
+SELECT title, description,
+    EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = media.id AND r.is_adult = 1) AS adult
+FROM media WHERE id = ?
 `
 
 type GetContentFilterInputsRow struct {
 	Title       string         `json:"title"`
 	Description sql.NullString `json:"description"`
+	Adult       bool           `json:"adult"`
 }
 
 func (q *Queries) GetContentFilterInputs(ctx context.Context, id int64) (GetContentFilterInputsRow, error) {
 	row := q.db.QueryRowContext(ctx, getContentFilterInputs, id)
 	var i GetContentFilterInputsRow
-	err := row.Scan(&i.Title, &i.Description)
+	err := row.Scan(&i.Title, &i.Description, &i.Adult)
 	return i, err
 }
 
@@ -252,6 +255,7 @@ const listRecomputableMediaIDs = `-- name: ListRecomputableMediaIDs :many
 SELECT id FROM media m
 WHERE m.added_at IS NOT NULL OR m.content_block_rank IS NOT NULL
    OR EXISTS (SELECT 1 FROM media_genres mg WHERE mg.media_id = m.id)
+   OR EXISTS (SELECT 1 FROM metadata_records r WHERE r.media_id = m.id AND r.is_adult = 1)
 ORDER BY id
 `
 

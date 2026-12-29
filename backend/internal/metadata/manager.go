@@ -36,17 +36,24 @@ type Manager struct {
 	db        *sql.DB
 	q         *sqlcgen.Queries
 	providers map[string]Provider
+	settings  Settings
 	recompute Recomputer
 }
 
-func NewManager(db *sql.DB, q *sqlcgen.Queries) *Manager {
+// Settings says whether titles may be matched to MangaBaka automatically; AniList always may.
+type Settings struct {
+	MangaBaka func() bool
+}
+
+func NewManager(db *sql.DB, q *sqlcgen.Queries, s Settings) *Manager {
 	return &Manager{
 		db: db,
 		q:  q,
 		providers: map[string]Provider{
-			"anilist":         NewAniList(),
+			DefaultProvider:   NewAniList(),
 			MangaBakaProvider: NewMangaBaka(),
 		},
+		settings: s,
 	}
 }
 
@@ -54,32 +61,49 @@ func (m *Manager) SetRecomputer(r Recomputer) { m.recompute = r }
 
 const DefaultProvider = "anilist"
 
+// AutoEnrich matches a title wherever it may be matched automatically, AniList first so MangaBaka can follow its match.
 func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) error {
-	media, err := m.q.GetMedia(ctx, mediaID)
-	if err != nil {
-		return nil
-	}
-	if !m.mayAutoMatch(ctx, mediaID) {
-		return nil
-	}
-	if outcome, _ := m.tryMatch(ctx, media); outcome == matchOutcomeNoMatch {
-		_ = m.q.SetMediaMetadataSearchFailed(ctx, mediaID)
+	m.autoMatch(ctx, mediaID, DefaultProvider)
+	if m.settings.MangaBaka() {
+		m.autoMatch(ctx, mediaID, MangaBakaProvider)
 	}
 	return nil
 }
 
-func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium) (matchOutcome, error) {
-	best, score, err := m.findMatch(ctx, media)
+func (m *Manager) autoMatch(ctx context.Context, mediaID int64, provider string) {
+	media, err := m.q.GetMedia(ctx, mediaID)
+	if err != nil || !m.mayAutoMatch(ctx, mediaID, provider) {
+		return
+	}
+	if provider == MangaBakaProvider && contentTypeOf(media) == Anime {
+		return
+	}
+	if outcome, _ := m.tryMatch(ctx, media, provider); outcome == matchOutcomeNoMatch && provider == DefaultProvider {
+		_ = m.q.SetMediaMetadataSearchFailed(ctx, mediaID)
+	}
+}
+
+func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium, provider string) (matchOutcome, error) {
+	best, score, err := m.findMatch(ctx, media, provider)
 	if err != nil {
-		log.Printf("metadata: auto search %q: %v", media.Title, err)
+		log.Printf("metadata: auto search %s for %q: %v", provider, media.Title, err)
 		return matchOutcomeError, err
 	}
 	if score < AutoApplyScore {
-		log.Printf("metadata: no confident match for %q (best %.2f)", media.Title, score)
+		log.Printf("metadata: no confident %s match for %q (best %.2f)", provider, media.Title, score)
 		return matchOutcomeNoMatch, nil
 	}
-	if _, err := m.applyCandidate(ctx, media.ID, DefaultProvider, best, score, false); err != nil {
-		log.Printf("metadata: apply auto match for media %d: %v", media.ID, err)
+	if provider == MangaBakaProvider {
+		// MangaBaka's search leaves tags out, so the match is fetched whole.
+		full, err := m.providers[provider].Fetch(ctx, best.ProviderID)
+		if err != nil {
+			log.Printf("metadata: fetch %s match for media %d: %v", provider, media.ID, err)
+			return matchOutcomeError, err
+		}
+		best = *full
+	}
+	if _, err := m.applyCandidate(ctx, media.ID, best, score, false); err != nil {
+		log.Printf("metadata: apply auto %s match for media %d: %v", provider, media.ID, err)
 		return matchOutcomeError, err
 	}
 	return matchOutcomeMatched, nil
@@ -87,13 +111,20 @@ func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium) (matchOutc
 
 const maxSearches = 3
 
-func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium) (Candidate, float64, error) {
+// findMatch searches a provider by the title's names; an entry tied to the title's AniList match wins outright.
+func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium, provider string) (Candidate, float64, error) {
 	names := []string{media.Title}
 	if rows, err := m.q.ListTitleNames(ctx, media.ID); err == nil {
 		for _, r := range rows {
 			if r.Origin == titles.OriginSource {
 				names = append(names, r.Name)
 			}
+		}
+	}
+	aniList := ""
+	if provider != DefaultProvider {
+		if l, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: media.ID, Provider: DefaultProvider}); err == nil {
+			aniList = l.ProviderID
 		}
 	}
 	var best Candidate
@@ -108,9 +139,14 @@ func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium) (Candidat
 			break
 		}
 		searched[key] = true
-		cands, err := m.providers[DefaultProvider].Search(ctx, name, contentTypeOf(media))
+		cands, err := m.providers[provider].Search(ctx, name, contentTypeOf(media))
 		if err != nil {
 			return best, bestScore, err
+		}
+		for _, c := range cands {
+			if aniList != "" && c.AniListID == aniList {
+				return c, 1, nil
+			}
 		}
 		if c, s := bestMatch(names, cands); s > bestScore {
 			best, bestScore = c, s
@@ -149,7 +185,7 @@ func (m *Manager) EnrichLibrary(ctx context.Context) {
 		if err != nil {
 			continue
 		}
-		outcome, err := m.tryMatch(ctx, media)
+		outcome, err := m.tryMatch(ctx, media, DefaultProvider)
 		switch outcome {
 		case matchOutcomeMatched:
 			matched++
@@ -203,11 +239,7 @@ func (m *Manager) refreshSparseTags(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: id, Provider: DefaultProvider})
-		if err != nil || link.Locked != 0 {
-			continue
-		}
-		if _, err := m.Apply(ctx, id, DefaultProvider, link.ProviderID); err != nil {
+		if _, err := m.refetch(ctx, id, DefaultProvider); err != nil {
 			log.Printf("metadata backfill: refresh tags for media %d: %v", id, err)
 			if errors.Is(err, anilistrl.ErrRateLimited) {
 				log.Printf("metadata backfill: anilist rate-limited during sparse-tag refresh, stopping")
@@ -234,7 +266,7 @@ func (m *Manager) Apply(ctx context.Context, mediaID int64, provider, providerID
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	return m.applyCandidate(ctx, mediaID, provider, *cand, 1, true)
+	return m.applyCandidate(ctx, mediaID, *cand, 1, true)
 }
 
 // Refresh fetches a title's match with a provider again. An automatic AniList match is looked for afresh.
@@ -253,21 +285,24 @@ func (m *Manager) Refresh(ctx context.Context, mediaID int64, provider string) (
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return sqlcgen.Medium{}, err
 	}
-	if err != nil && !m.mayAutoMatch(ctx, mediaID) {
+	if err != nil && !m.mayAutoMatch(ctx, mediaID, DefaultProvider) {
 		return media, nil
 	}
-	best, score, err := m.findMatch(ctx, media)
+	best, score, err := m.findMatch(ctx, media, DefaultProvider)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
 	if score < AutoApplyScore {
 		return media, nil
 	}
-	return m.applyCandidate(ctx, mediaID, DefaultProvider, best, score, false)
+	return m.applyCandidate(ctx, mediaID, best, score, false)
 }
 
 // Unlink drops a title's match with a provider, and keeps it unmatched there until one is picked by hand.
 func (m *Manager) Unlink(ctx context.Context, mediaID int64, provider string) error {
+	if err := m.known(provider); err != nil {
+		return err
+	}
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -392,14 +427,25 @@ func (m *Manager) fetchMalID(ctx context.Context, mediaID int64) (int, error) {
 	return mal, nil
 }
 
-func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider string, c Candidate, confidence float64, locked bool) (sqlcgen.Medium, error) {
+func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, c Candidate, confidence float64, locked bool) (sqlcgen.Medium, error) {
+	provider := c.Provider
 	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
 	defer tx.Rollback()
 	qtx := m.q.WithTx(tx)
-	if err := WriteCandidate(ctx, qtx, mediaID, provider, c, confidence, locked); err != nil {
+	if !locked {
+		now, err := qtx.GetMetadataStanding(ctx, sqlcgen.GetMetadataStandingParams{MediaID: mediaID, Provider: provider})
+		if err != nil {
+			return sqlcgen.Medium{}, err
+		}
+		// An automatic match never replaces one picked by hand, or undoes an unlink made while it searched.
+		if now.Dismissed || now.Locked != 0 {
+			return m.q.GetMedia(ctx, mediaID)
+		}
+	}
+	if err := WriteCandidate(ctx, qtx, mediaID, c, confidence, locked); err != nil {
 		return sqlcgen.Medium{}, err
 	}
 	// A match picked by hand undoes an earlier unlink.
@@ -418,7 +464,13 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider st
 }
 
 // WriteCandidate stores a provider's match for a title and resolves the title again.
-func WriteCandidate(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, provider string, c Candidate, confidence float64, locked bool) error {
+func WriteCandidate(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, c Candidate, confidence float64, locked bool) error {
+	provider := c.Provider
+	if old, err := qtx.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: provider}); err == nil && old.CoverUrl != c.CoverURL {
+		if err := qtx.ClearFilledMediaCover(ctx, sqlcgen.ClearFilledMediaCoverParams{ID: mediaID, CoverPath: old.CoverUrl}); err != nil {
+			return err
+		}
+	}
 	if err := qtx.UpsertMetadataRecord(ctx, sqlcgen.UpsertMetadataRecordParams{
 		MediaID:     mediaID,
 		Provider:    provider,
@@ -458,6 +510,14 @@ func WriteCandidate(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, pr
 
 // RemoveProvider drops a provider's match for a title and resolves the title again.
 func RemoveProvider(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, provider string) error {
+	switch old, err := qtx.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: provider}); {
+	case err == nil:
+		if err := refillCover(ctx, qtx, mediaID, provider, old.CoverUrl); err != nil {
+			return err
+		}
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
 	if err := qtx.DeleteMetadataLink(ctx, sqlcgen.DeleteMetadataLinkParams{MediaID: mediaID, Provider: provider}); err != nil {
 		return err
 	}
@@ -536,12 +596,26 @@ func (m *Manager) refetch(ctx context.Context, mediaID int64, provider string) (
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	return m.applyCandidate(ctx, mediaID, provider, *cand, link.Confidence, link.Locked != 0)
+	return m.applyCandidate(ctx, mediaID, *cand, link.Confidence, link.Locked != 0)
 }
 
-// AllowAutomatic lets automatic matching link a title to a provider again after it was unlinked.
+// AllowAutomatic undoes an unlink and looks for a match with that provider right away.
 func (m *Manager) AllowAutomatic(ctx context.Context, mediaID int64, provider string) error {
-	return m.q.UndismissMetadata(ctx, sqlcgen.UndismissMetadataParams{MediaID: mediaID, Provider: provider})
+	if err := m.known(provider); err != nil {
+		return err
+	}
+	if err := m.q.UndismissMetadata(ctx, sqlcgen.UndismissMetadataParams{MediaID: mediaID, Provider: provider}); err != nil {
+		return err
+	}
+	m.autoMatch(ctx, mediaID, provider)
+	return nil
+}
+
+func (m *Manager) known(provider string) error {
+	if _, ok := m.providers[provider]; !ok {
+		return fmt.Errorf("unknown metadata provider %q", provider)
+	}
+	return nil
 }
 
 // ProviderState is a title's standing with one provider.
@@ -578,11 +652,28 @@ func (m *Manager) Providers(ctx context.Context, mediaID int64, ct ContentType) 
 	return out, nil
 }
 
-// mayAutoMatch reports whether a title has no AniList match and wasn't unlinked from AniList by hand.
-func (m *Manager) mayAutoMatch(ctx context.Context, mediaID int64) bool {
-	if _, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: DefaultProvider}); err == nil {
+// mayAutoMatch reports whether a title has no match with a provider and wasn't unlinked from it by hand.
+func (m *Manager) mayAutoMatch(ctx context.Context, mediaID int64, provider string) bool {
+	if _, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: provider}); err == nil {
 		return false
 	}
 	dismissed, err := m.q.ListDismissedMetadata(ctx, mediaID)
-	return err == nil && !slices.Contains(dismissed, DefaultProvider)
+	return err == nil && !slices.Contains(dismissed, provider)
+}
+
+// refillCover takes back the cover a provider filled in for a title, and fills in another provider's instead.
+func refillCover(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, provider, cover string) error {
+	if err := qtx.ClearFilledMediaCover(ctx, sqlcgen.ClearFilledMediaCoverParams{ID: mediaID, CoverPath: cover}); err != nil {
+		return err
+	}
+	links, err := qtx.ListMetadataLinksByMedia(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		if l.Provider != provider && l.CoverUrl != "" {
+			return qtx.GapFillMediaCover(ctx, sqlcgen.GapFillMediaCoverParams{CoverPath: l.CoverUrl, ID: mediaID})
+		}
+	}
+	return nil
 }

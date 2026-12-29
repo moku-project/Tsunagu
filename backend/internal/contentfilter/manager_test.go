@@ -102,3 +102,36 @@ func TestRuleChangesRankBrowsedTitlesWithGenres(t *testing.T) {
 		t.Fatalf("browsed title with a blocked genre ranked %+v", r)
 	}
 }
+
+func TestATitleAProviderMarksAdultIsHidden(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	for _, q := range []string{
+		`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (1, 'a', 'manga', 'Quiet Title', CURRENT_TIMESTAMP), (2, 'b', 'manga', 'Other Title', CURRENT_TIMESTAMP)`,
+		`INSERT INTO metadata_records (media_id, provider, is_adult) VALUES (1, 'mangabaka', 1), (2, 'anilist', 0)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mgr, err := New(ctx, sqlcgen.New(conn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.RecomputeAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int]sql.NullInt64{1: {Int64: int64(Moderate), Valid: true}, 2: {}} {
+		var r sql.NullInt64
+		if err := conn.QueryRowContext(ctx, `SELECT content_block_rank FROM media WHERE id = ?`, id).Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		if r != want {
+			t.Errorf("title %d ranked %+v, want %+v", id, r, want)
+		}
+	}
+}

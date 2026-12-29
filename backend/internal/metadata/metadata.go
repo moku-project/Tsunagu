@@ -28,6 +28,7 @@ const (
 )
 
 type Candidate struct {
+	Provider     string
 	ProviderID   string
 	URL          string
 	PrimaryTitle string
@@ -41,6 +42,8 @@ type Candidate struct {
 	Tags        []Tag
 	StartYear   int
 	IsAdult     bool
+	// AniListID is the AniList entry another provider ties this one to.
+	AniListID string
 }
 
 func (c Candidate) nameTexts() []string {

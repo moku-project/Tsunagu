@@ -452,7 +452,7 @@ func (s *Scanner) upsertMedia(ctx context.Context, externalID, ct, title, cover 
 }
 
 func (s *Scanner) maybeEnrich(mediaID int64) {
-	anilistrl.Go(15*time.Second, func(ctx context.Context) {
+	anilistrl.Go(30*time.Second, func(ctx context.Context) {
 		if err := s.enricher.AutoEnrich(ctx, mediaID); err != nil {
 			log.Printf("localsource: metadata auto-enrich for media %d: %v", mediaID, err)
 		}

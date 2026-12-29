@@ -29,6 +29,7 @@ type Querier interface {
 	ClearDownloads(ctx context.Context) error
 	ClearDownloadsByStatus(ctx context.Context, statuses []string) error
 	ClearExtensionIconPaths(ctx context.Context) error
+	ClearFilledMediaCover(ctx context.Context, arg ClearFilledMediaCoverParams) error
 	ClearGenresForMedia(ctx context.Context, mediaID int64) error
 	ClearMediaCoverPaths(ctx context.Context) error
 	ClearMetadataTags(ctx context.Context, arg ClearMetadataTagsParams) error
@@ -113,6 +114,7 @@ type Querier interface {
 	GetMediaSource(ctx context.Context, id int64) (MediaSource, error)
 	GetMediaSourceByIdentity(ctx context.Context, arg GetMediaSourceByIdentityParams) (MediaSource, error)
 	GetMetadataLink(ctx context.Context, arg GetMetadataLinkParams) (MetadataLink, error)
+	GetMetadataStanding(ctx context.Context, arg GetMetadataStandingParams) (GetMetadataStandingRow, error)
 	// The chapter a reader opens after the given one: the next number on the same source.
 	GetNextChapterID(ctx context.Context, id int64) (int64, error)
 	GetNovelChapterContent(ctx context.Context, chapterID int64) (NovelChapterContent, error)

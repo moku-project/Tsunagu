@@ -83,6 +83,22 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 			return err
 		}
 	}
+	// A match picked by hand outweighs an unlink, and an unlink outweighs an automatic match.
+	const unlinkedAuto = `SELECT l.provider FROM metadata_links l
+		JOIN metadata_dismissed d ON d.media_id = l.media_id AND d.provider = l.provider
+		WHERE l.media_id = ?1 AND l.locked = 0`
+	for _, st := range []struct{ what, query string }{
+		{"unlinks", `DELETE FROM metadata_dismissed WHERE media_id = ?1
+			AND provider IN (SELECT provider FROM metadata_links WHERE media_id = ?1 AND locked = 1)`},
+		{"unlinked records", `DELETE FROM metadata_records WHERE media_id = ?1 AND provider IN (` + unlinkedAuto + `)`},
+		{"unlinked tags", `DELETE FROM metadata_tags WHERE media_id = ?1 AND provider IN (` + unlinkedAuto + `)`},
+		{"unlinked names", `DELETE FROM media_titles WHERE media_id = ?1 AND origin = 'metadata' AND provider IN (` + unlinkedAuto + `)`},
+		{"unlinked matches", `DELETE FROM metadata_links WHERE media_id = ?1 AND provider IN (` + unlinkedAuto + `)`},
+	} {
+		if err := exec(st.what, st.query, intoID); err != nil {
+			return err
+		}
+	}
 	// In the library if either was, since the earlier of the two dates; last viewed is the later.
 	if err := exec("library state", `UPDATE media SET
 			added_at = CASE
