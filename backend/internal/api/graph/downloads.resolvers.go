@@ -14,15 +14,8 @@ import (
 )
 
 func (r *downloadResolver) Chapter(ctx context.Context, obj *model.Download) (*model.Chapter, error) {
-	id, err := parseID(obj.ChapterID)
-	if err != nil {
-		return nil, err
-	}
-	ch, err := LoadersFromContext(ctx).ChapterByID.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return toChapter(*ch), nil
+	ch, err := loadFor(ctx, LoadersFromContext(ctx).ChapterByID, obj.ChapterID)
+	return convertOne(ch, err, toChapter)
 }
 
 func (r *mutationResolver) DequeueDownload(ctx context.Context, mediaID string, chapterID string) (bool, error) {

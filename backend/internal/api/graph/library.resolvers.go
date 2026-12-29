@@ -22,11 +22,7 @@ import (
 )
 
 func (r *mediaResolver) Description(ctx context.Context, obj *model.Media) (*string, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	d, err := LoadersFromContext(ctx).DescriptionByMedia.Load(ctx, id)
+	d, err := loadFor(ctx, LoadersFromContext(ctx).DescriptionByMedia, obj.ID)
 	if err != nil || d == "" {
 		return nil, err
 	}
@@ -42,153 +38,63 @@ func (r *mediaResolver) Chapters(ctx context.Context, obj *model.Media) ([]*mode
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Chapter, 0, len(rows))
-	for _, ch := range rows {
-		out = append(out, toChapter(ch))
-	}
-	return out, nil
+	return mapAll(rows, toChapter), nil
 }
 
 func (r *mediaResolver) ChapterCount(ctx context.Context, obj *model.Media) (int32, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return 0, err
-	}
-	return LoadersFromContext(ctx).ChapterCountByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).ChapterCountByMedia, obj.ID)
 }
 
 func (r *mediaResolver) UnreadCount(ctx context.Context, obj *model.Media) (int32, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return 0, err
-	}
-	return LoadersFromContext(ctx).UnreadCountByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).UnreadCountByMedia, obj.ID)
 }
 
 func (r *mediaResolver) DownloadedCount(ctx context.Context, obj *model.Media) (int32, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return 0, err
-	}
-	return LoadersFromContext(ctx).DownloadedCountByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).DownloadedCountByMedia, obj.ID)
 }
 
 func (r *mediaResolver) BookmarkedCount(ctx context.Context, obj *model.Media) (int32, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return 0, err
-	}
-	return LoadersFromContext(ctx).BookmarkedCountByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).BookmarkedCountByMedia, obj.ID)
 }
 
 func (r *mediaResolver) NextUnreadChapter(ctx context.Context, obj *model.Media) (*model.Chapter, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := LoadersFromContext(ctx).NextUnreadByMedia.Load(ctx, id)
-	if err != nil || c == nil {
-		return nil, err
-	}
-	return toChapter(*c), nil
+	c, err := loadFor(ctx, LoadersFromContext(ctx).NextUnreadByMedia, obj.ID)
+	return convertOne(c, err, toChapter)
 }
 
 func (r *mediaResolver) LatestChapter(ctx context.Context, obj *model.Media) (*model.Chapter, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := LoadersFromContext(ctx).LatestChapterByMedia.Load(ctx, id)
-	if err != nil || c == nil {
-		return nil, err
-	}
-	return toChapter(*c), nil
+	c, err := loadFor(ctx, LoadersFromContext(ctx).LatestChapterByMedia, obj.ID)
+	return convertOne(c, err, toChapter)
 }
 
 func (r *mediaResolver) ReadingProgress(ctx context.Context, obj *model.Media) ([]*model.ReadingProgress, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := LoadersFromContext(ctx).ProgressByMedia.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*model.ReadingProgress, 0, len(rows))
-	for _, p := range rows {
-		out = append(out, toReadingProgress(p))
-	}
-	return out, nil
+	rows, err := loadFor(ctx, LoadersFromContext(ctx).ProgressByMedia, obj.ID)
+	return mapAll(rows, toReadingProgress), err
 }
 
 func (r *mediaResolver) LastReadAt(ctx context.Context, obj *model.Media) (*time.Time, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	return LoadersFromContext(ctx).LastReadAtByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).LastReadAtByMedia, obj.ID)
 }
 
 func (r *mediaResolver) LatestChapterSeenAt(ctx context.Context, obj *model.Media) (*time.Time, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	return LoadersFromContext(ctx).LatestSeenAtByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).LatestSeenAtByMedia, obj.ID)
 }
 
 func (r *mediaResolver) Tags(ctx context.Context, obj *model.Media) ([]string, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	tags, err := LoadersFromContext(ctx).TagsByMedia.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if tags == nil {
-		return []string{}, nil
-	}
-	return tags, nil
+	return loadFor(ctx, LoadersFromContext(ctx).TagsByMedia, obj.ID)
 }
 
 func (r *mediaResolver) Genres(ctx context.Context, obj *model.Media) ([]string, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	genres, err := LoadersFromContext(ctx).GenresByMedia.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if genres == nil {
-		return []string{}, nil
-	}
-	return genres, nil
+	return loadFor(ctx, LoadersFromContext(ctx).GenresByMedia, obj.ID)
 }
 
 func (r *mediaResolver) Folders(ctx context.Context, obj *model.Media) ([]*model.Folder, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := LoadersFromContext(ctx).FoldersByMedia.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*model.Folder, 0, len(rows))
-	for _, f := range rows {
-		out = append(out, toFolder(f))
-	}
-	return out, nil
+	rows, err := loadFor(ctx, LoadersFromContext(ctx).FoldersByMedia, obj.ID)
+	return mapAll(rows, toFolder), err
 }
 
 func (r *mediaResolver) TrackLinks(ctx context.Context, obj *model.Media) ([]*model.TrackLink, error) {
-	mid, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	links, err := LoadersFromContext(ctx).TrackLinksByMedia.Load(ctx, mid)
+	links, err := loadFor(ctx, LoadersFromContext(ctx).TrackLinksByMedia, obj.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,15 +102,8 @@ func (r *mediaResolver) TrackLinks(ctx context.Context, obj *model.Media) ([]*mo
 }
 
 func (r *mediaResolver) Metadata(ctx context.Context, obj *model.Media) (*model.MetadataMatch, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	link, err := LoadersFromContext(ctx).MetadataLinkByMedia.Load(ctx, id)
-	if err != nil || link == nil {
-		return nil, err
-	}
-	return toMetadataMatch(*link), nil
+	link, err := loadFor(ctx, LoadersFromContext(ctx).MetadataLinkByMedia, obj.ID)
+	return convertOne(link, err, toMetadataMatch)
 }
 
 func (r *mediaResolver) MetadataProviders(ctx context.Context, obj *model.Media) ([]*model.MetadataProvider, error) {
@@ -231,23 +130,12 @@ func (r *mediaResolver) Source(ctx context.Context, obj *model.Media) (*model.Ex
 	if obj.ExtensionID == nil {
 		return nil, nil
 	}
-	extID, err := parseID(*obj.ExtensionID)
-	if err != nil {
-		return nil, err
-	}
-	ext, err := LoadersFromContext(ctx).ExtensionByID.Load(ctx, extID)
-	if err != nil || ext == nil {
-		return nil, err
-	}
-	return toExtension(*ext), nil
+	ext, err := loadFor(ctx, LoadersFromContext(ctx).ExtensionByID, *obj.ExtensionID)
+	return convertOne(ext, err, toExtension)
 }
 
 func (r *mediaResolver) DownloadFolderPath(ctx context.Context, obj *model.Media) (*string, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	return LoadersFromContext(ctx).DownloadFolderPathByMedia.Load(ctx, id)
+	return loadFor(ctx, LoadersFromContext(ctx).DownloadFolderPathByMedia, obj.ID)
 }
 
 func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inLibrary bool) (*model.Media, error) {
@@ -342,11 +230,7 @@ func (r *mutationResolver) RescanLocalMedia(ctx context.Context) ([]*model.Media
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Media, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toMedia(row))
-	}
-	return out, nil
+	return mapAll(rows, toMedia), nil
 }
 
 func (r *mutationResolver) DeleteLocalSeries(ctx context.Context, mediaID string) (bool, error) {
@@ -582,11 +466,7 @@ func (r *queryResolver) Chapters(ctx context.Context, mediaID string, extensionI
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Chapter, 0, len(rows))
-	for _, ch := range rows {
-		out = append(out, toChapter(ch))
-	}
-	return out, nil
+	return mapAll(rows, toChapter), nil
 }
 
 func (r *Resolver) Media() MediaResolver { return &mediaResolver{r} }

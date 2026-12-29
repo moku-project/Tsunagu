@@ -14,11 +14,7 @@ import (
 )
 
 func (r *queryResolver) ResolveMedia(ctx context.Context, extensionID string, externalID string, syncChapters *bool) (*model.Media, error) {
-	ext, err := r.resolveExtension(ctx, extensionID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := r.Sc.Ensure(ctx)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}
@@ -34,19 +30,11 @@ func (r *queryResolver) ResolveMedia(ctx context.Context, extensionID string, ex
 }
 
 func (r *queryResolver) Search(ctx context.Context, extensionID string, query string, page *int32, filters []*model.FilterInput) (*model.SearchResponse, error) {
-	p := int32(1)
-	if page != nil {
-		p = *page
-	}
-	ext, err := r.resolveExtension(ctx, extensionID)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Sc.Ensure(ctx)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.Search(ctx, ext.PackageName, query, p, toProtoFilterNodes(filters))
+	resp, err := c.Search(ctx, ext.PackageName, query, firstPageOr(page), toProtoFilterNodes(filters))
 	if err != nil {
 		return nil, err
 	}
@@ -54,11 +42,7 @@ func (r *queryResolver) Search(ctx context.Context, extensionID string, query st
 }
 
 func (r *queryResolver) FilterOptions(ctx context.Context, extensionID string) ([]model.FilterNode, error) {
-	ext, err := r.resolveExtension(ctx, extensionID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := r.Sc.Ensure(ctx)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}
@@ -70,19 +54,11 @@ func (r *queryResolver) FilterOptions(ctx context.Context, extensionID string) (
 }
 
 func (r *queryResolver) PopularManga(ctx context.Context, extensionID string, page *int32) (*model.SearchResponse, error) {
-	p := int32(1)
-	if page != nil && *page >= 1 {
-		p = *page
-	}
-	ext, err := r.resolveExtension(ctx, extensionID)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Sc.Ensure(ctx)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.GetPopularManga(ctx, ext.PackageName, p)
+	resp, err := c.GetPopularManga(ctx, ext.PackageName, firstPageOr(page))
 	if err != nil {
 		return nil, err
 	}
@@ -90,19 +66,11 @@ func (r *queryResolver) PopularManga(ctx context.Context, extensionID string, pa
 }
 
 func (r *queryResolver) LatestUpdates(ctx context.Context, extensionID string, page *int32) (*model.SearchResponse, error) {
-	p := int32(1)
-	if page != nil && *page >= 1 {
-		p = *page
-	}
-	ext, err := r.resolveExtension(ctx, extensionID)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}
-	c, err := r.Sc.Ensure(ctx)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.GetLatestUpdates(ctx, ext.PackageName, p)
+	resp, err := c.GetLatestUpdates(ctx, ext.PackageName, firstPageOr(page))
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +79,7 @@ func (r *queryResolver) LatestUpdates(ctx context.Context, extensionID string, p
 
 func (r *queryResolver) LocalSourceSearch(ctx context.Context, query *string, page *int32) (*model.SearchResponse, error) {
 	const pageSize = 50
-	p := int32(1)
-	if page != nil && *page >= 1 {
-		p = *page
-	}
+	p := firstPageOr(page)
 	rows, err := r.Q.ListLocalMedia(ctx)
 	if err != nil {
 		return nil, err
@@ -137,9 +102,6 @@ func (r *queryResolver) LocalSourceSearch(ctx context.Context, query *string, pa
 	if end > len(matched) {
 		end = len(matched)
 	}
-	out := make([]*model.Media, 0, end-start)
-	for _, m := range matched[start:end] {
-		out = append(out, toMedia(m))
-	}
+	out := mapAll(matched[start:end], toMedia)
 	return &model.SearchResponse{Results: out, HasNextPage: end < len(matched)}, nil
 }

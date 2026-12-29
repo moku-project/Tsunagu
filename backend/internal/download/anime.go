@@ -102,17 +102,6 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 	inputArgs = append(inputArgs, "-rw_timeout", strconv.FormatInt(int64(outbound.IdleRead/time.Microsecond), 10))
 	inputArgs = append(inputArgs, "-i", streamURL)
 
-	if debugPath := os.Getenv("TSUNAGU_DEBUG_ANIME_M3U8"); debugPath != "" {
-		if resp, dErr := outbound.Client.Get(streamURL); dErr == nil {
-			body, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
-			_ = os.WriteFile(debugPath, body, 0o644)
-			log.Printf("download: wrote debug m3u8 (%d bytes, status %d) to %s", len(body), resp.StatusCode, debugPath)
-		} else {
-			log.Printf("download: debug m3u8 fetch failed: %v", dErr)
-		}
-	}
-
 	progressPath := outputPath + ".progress"
 
 	passes := [][]string{

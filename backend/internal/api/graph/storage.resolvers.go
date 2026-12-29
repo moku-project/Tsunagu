@@ -124,9 +124,5 @@ func (r *queryResolver) DatabaseBackups(ctx context.Context) ([]*model.DatabaseB
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.DatabaseBackup, 0, len(list))
-	for _, b := range list {
-		out = append(out, toDatabaseBackup(b))
-	}
-	return out, nil
+	return mapAll(list, toDatabaseBackup), nil
 }

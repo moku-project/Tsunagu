@@ -168,11 +168,7 @@ func (r *queryResolver) Trackers(ctx context.Context) ([]*model.Tracker, error) 
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Tracker, 0, len(infos))
-	for _, i := range infos {
-		out = append(out, toTracker(i))
-	}
-	return out, nil
+	return mapAll(infos, toTracker), nil
 }
 
 func (r *queryResolver) TrackSearch(ctx context.Context, trackerKey string, query string, contentType *model.ContentType) ([]*model.TrackSearchResult, error) {
@@ -180,11 +176,7 @@ func (r *queryResolver) TrackSearch(ctx context.Context, trackerKey string, quer
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.TrackSearchResult, 0, len(res))
-	for _, s := range res {
-		out = append(out, toTrackSearchResult(s))
-	}
-	return out, nil
+	return mapAll(res, toTrackSearchResult), nil
 }
 
 func (r *queryResolver) TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) ([]*model.TrackerLibraryEntry, error) {
@@ -197,9 +189,5 @@ func (r *queryResolver) TrackerLibrary(ctx context.Context, trackerKey string, c
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.TrackerLibraryEntry, 0, len(res))
-	for _, e := range res {
-		out = append(out, toTrackerLibraryEntry(e))
-	}
-	return out, nil
+	return mapAll(res, toTrackerLibraryEntry), nil
 }

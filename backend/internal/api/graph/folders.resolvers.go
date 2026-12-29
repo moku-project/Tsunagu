@@ -172,11 +172,7 @@ func (r *queryResolver) Folders(ctx context.Context) ([]*model.Folder, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Folder, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toFolder(row))
-	}
-	return out, nil
+	return mapAll(rows, toFolder), nil
 }
 
 func (r *queryResolver) Folder(ctx context.Context, id string) (*model.Folder, error) {
@@ -200,9 +196,5 @@ func (r *queryResolver) MediaInFolder(ctx context.Context, folderID string) ([]*
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Media, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, toMedia(row))
-	}
-	return out, nil
+	return mapAll(rows, toMedia), nil
 }

@@ -138,11 +138,7 @@ func (r *queryResolver) SearchMetadata(ctx context.Context, query string, conten
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.MetadataCandidate, 0, len(cands))
-	for _, c := range cands {
-		out = append(out, toMetadataCandidate(c))
-	}
-	return out, nil
+	return mapAll(cands, toMetadataCandidate), nil
 }
 
 func (r *Resolver) MetadataMatch() MetadataMatchResolver { return &metadataMatchResolver{r} }

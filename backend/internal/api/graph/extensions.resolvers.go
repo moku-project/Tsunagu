@@ -62,19 +62,11 @@ func (r *mutationResolver) SyncRepositories(ctx context.Context) ([]*model.Repos
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Repository, 0, len(repos))
-	for _, repo := range repos {
-		out = append(out, toRepository(repo))
-	}
-	return out, nil
+	return mapAll(repos, toRepository), nil
 }
 
 func (r *mutationResolver) SetSourcePreference(ctx context.Context, extensionID string, key string, value string) ([]*model.SourcePreference, error) {
-	ext, err := r.resolveExtension(ctx, extensionID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := r.Sc.Ensure(ctx)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}
@@ -171,11 +163,7 @@ func (r *queryResolver) Repositories(ctx context.Context) ([]*model.Repository, 
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Repository, 0, len(repos))
-	for _, repo := range repos {
-		out = append(out, toRepository(repo))
-	}
-	return out, nil
+	return mapAll(repos, toRepository), nil
 }
 
 func (r *queryResolver) AvailableExtensions(ctx context.Context, repositoryID string) ([]*model.Extension, error) {
@@ -187,11 +175,7 @@ func (r *queryResolver) AvailableExtensions(ctx context.Context, repositoryID st
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Extension, 0, len(exts))
-	for _, ext := range exts {
-		out = append(out, toExtension(ext))
-	}
-	return out, nil
+	return mapAll(exts, toExtension), nil
 }
 
 func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Extension, error) {
@@ -199,11 +183,7 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Extension, 0, len(exts))
-	for _, ext := range exts {
-		out = append(out, toExtension(ext))
-	}
-	return out, nil
+	return mapAll(exts, toExtension), nil
 }
 
 func (r *queryResolver) Extensions(ctx context.Context, repositoryID *string, query *string, contentType *model.ContentType, lang *string, installed *bool, limit *int32, offset *int32) (*model.ExtensionPage, error) {
@@ -235,10 +215,7 @@ func (r *queryResolver) Extensions(ctx context.Context, repositoryID *string, qu
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Extension, 0, len(items))
-	for _, e := range items {
-		out = append(out, toExtension(e))
-	}
+	out := mapAll(items, toExtension)
 	langs, err := r.Sy.ExtensionLanguages(ctx, q)
 	if err != nil {
 		return nil, err
@@ -247,11 +224,7 @@ func (r *queryResolver) Extensions(ctx context.Context, repositoryID *string, qu
 }
 
 func (r *queryResolver) SourcePreferences(ctx context.Context, extensionID string) ([]*model.SourcePreference, error) {
-	ext, err := r.resolveExtension(ctx, extensionID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := r.Sc.Ensure(ctx)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}

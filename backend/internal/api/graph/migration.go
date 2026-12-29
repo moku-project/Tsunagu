@@ -12,11 +12,7 @@ import (
 )
 
 func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, toExternalID string) (sqlcgen.Medium, error) {
-	ext, err := r.resolveExtension(ctx, toExtensionID)
-	if err != nil {
-		return sqlcgen.Medium{}, err
-	}
-	c, err := r.Sc.Ensure(ctx)
+	ext, c, err := r.extensionClient(ctx, toExtensionID)
 	if err != nil {
 		return sqlcgen.Medium{}, err
 	}

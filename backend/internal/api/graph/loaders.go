@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,31 +51,65 @@ type loadersCtxKey struct{}
 
 func NewLoaders(q *sqlcgen.Queries) *Loaders {
 	return &Loaders{
-		ChapterCountByMedia:      dataloadgen.NewLoader(chapterCountByMediaFn(q)),
-		UnreadCountByMedia:       dataloadgen.NewLoader(unreadCountByMediaFn(q)),
-		DownloadedCountByMedia:   dataloadgen.NewLoader(downloadedCountByMediaFn(q)),
-		BookmarkedCountByMedia:   dataloadgen.NewLoader(bookmarkedCountByMediaFn(q)),
-		TagsByMedia:              dataloadgen.NewLoader(tagsByMediaFn(q)),
-		GenresByMedia:            dataloadgen.NewLoader(genresByMediaFn(q)),
-		DescriptionByMedia:       dataloadgen.NewLoader(descriptionByMediaFn(q)),
-		ProgressByMedia:          dataloadgen.NewLoader(progressByMediaFn(q)),
-		SourcesByMedia:           dataloadgen.NewLoader(sourcesByMediaFn(q)),
-		NamesByMedia:             dataloadgen.NewLoader(namesByMediaFn(q)),
-		FoldersByMedia:           dataloadgen.NewLoader(foldersByMediaFn(q)),
-		NextUnreadByMedia:        dataloadgen.NewLoader(nextUnreadByMediaFn(q)),
-		LatestChapterByMedia:     dataloadgen.NewLoader(latestChapterByMediaFn(q)),
-		LastReadAtByMedia:        dataloadgen.NewLoader(lastReadAtByMediaFn(q)),
-		LatestSeenAtByMedia:      dataloadgen.NewLoader(latestSeenAtByMediaFn(q)),
-		ExtensionByID:            dataloadgen.NewLoader(extensionByIDBatchFn(q)),
-		MediaByID:                dataloadgen.NewLoader(mediaByIDFn(q)),
-		TrackLinksByMedia:        dataloadgen.NewLoader(trackLinksByMediaFn(q)),
-		MetadataLinkByMedia:      dataloadgen.NewLoader(metadataLinkByMediaFn(q)),
-		ProgressByChapter:        dataloadgen.NewLoader(progressByChapterFn(q)),
-		LatestDownloadByChapter:  dataloadgen.NewLoader(latestDownloadByChapterFn(q)),
-		DownloadedPagesByChapter: dataloadgen.NewLoader(downloadedPagesByChapterFn(q)),
-		DownloadedByChapter:      dataloadgen.NewLoader(downloadedByChapterFn(q)),
-		ChapterByID:              dataloadgen.NewLoader(chapterByIDFn(q)),
-		PdfByChapter:             dataloadgen.NewLoader(pdfByChapterFn(q)),
+		ChapterCountByMedia: dataloadgen.NewLoader(one(q.CountChaptersByMediaIDs,
+			func(r sqlcgen.CountChaptersByMediaIDsRow) (int64, int32) { return r.MediaID, int32(r.ChapterCount) })),
+		UnreadCountByMedia: dataloadgen.NewLoader(one(q.CountUnreadChaptersByMediaIDs,
+			func(r sqlcgen.CountUnreadChaptersByMediaIDsRow) (int64, int32) {
+				return r.MediaID, int32(r.UnreadCount)
+			})),
+		DownloadedCountByMedia: dataloadgen.NewLoader(one(q.CountDownloadedChaptersByMediaIDs,
+			func(r sqlcgen.CountDownloadedChaptersByMediaIDsRow) (int64, int32) {
+				return r.MediaID, int32(r.DownloadCount)
+			})),
+		BookmarkedCountByMedia: dataloadgen.NewLoader(one(q.CountBookmarkedChaptersByMediaIDs,
+			func(r sqlcgen.CountBookmarkedChaptersByMediaIDsRow) (int64, int32) {
+				return r.MediaID, int32(r.BookmarkCount)
+			})),
+		TagsByMedia: dataloadgen.NewLoader(many(q.ListTagsByMediaIDs,
+			func(r sqlcgen.ListTagsByMediaIDsRow) (int64, string) { return r.MediaID, r.Name })),
+		GenresByMedia: dataloadgen.NewLoader(many(q.ListGenresByMediaIDs,
+			func(r sqlcgen.ListGenresByMediaIDsRow) (int64, string) { return r.MediaID, r.Name })),
+		DescriptionByMedia: dataloadgen.NewLoader(one(q.ListDescriptionsByMediaIDs,
+			func(r sqlcgen.ListDescriptionsByMediaIDsRow) (int64, string) { return r.ID, r.Description })),
+		ProgressByMedia: dataloadgen.NewLoader(many(q.ListReadingProgressByMediaIDs,
+			func(r sqlcgen.ReadingProgress) (int64, sqlcgen.ReadingProgress) { return r.MediaID, r })),
+		SourcesByMedia: dataloadgen.NewLoader(many(q.ListSourcesOfTitles,
+			func(r sqlcgen.ListSourcesOfTitlesRow) (int64, sqlcgen.ListSourcesOfTitlesRow) {
+				return r.MediaSource.MediaID, r
+			})),
+		NamesByMedia: dataloadgen.NewLoader(many(q.ListTitleNamesByMediaIDs,
+			func(r sqlcgen.MediaTitle) (int64, sqlcgen.MediaTitle) { return r.MediaID, r })),
+		FoldersByMedia: dataloadgen.NewLoader(many(q.ListFoldersByMediaIDs, folderOfRow)),
+		NextUnreadByMedia: dataloadgen.NewLoader(one(q.NextUnreadChapterByMediaIDs,
+			func(r sqlcgen.Chapter) (int64, *sqlcgen.Chapter) { return r.MediaID, &r })),
+		LatestChapterByMedia: dataloadgen.NewLoader(one(q.LatestChapterByMediaIDs,
+			func(r sqlcgen.Chapter) (int64, *sqlcgen.Chapter) { return r.MediaID, &r })),
+		LastReadAtByMedia: dataloadgen.NewLoader(one(q.LatestReadingProgressByMediaIDs,
+			func(r sqlcgen.ReadingProgress) (int64, *time.Time) { return r.MediaID, &r.UpdatedAt })),
+		LatestSeenAtByMedia: dataloadgen.NewLoader(one(q.LatestSeenChapterByMediaIDs,
+			func(r sqlcgen.Chapter) (int64, *time.Time) { return r.MediaID, nullTimePtr(r.FirstSeenAt) })),
+		ExtensionByID: dataloadgen.NewLoader(one(q.GetExtensionsByIDs,
+			func(r sqlcgen.Extension) (int64, *sqlcgen.Extension) { return r.ID, &r })),
+		MediaByID: dataloadgen.NewLoader(one(q.ListMediaByIDs,
+			func(r sqlcgen.Medium) (int64, *sqlcgen.Medium) { return r.ID, &r })),
+		TrackLinksByMedia: dataloadgen.NewLoader(many(q.ListTrackerLinksByMediaIDs,
+			func(r sqlcgen.TrackerLink) (int64, sqlcgen.TrackerLink) { return r.MediaID, r })),
+		MetadataLinkByMedia: dataloadgen.NewLoader(one(anilistLinks(q),
+			func(r sqlcgen.MetadataLink) (int64, *sqlcgen.MetadataLink) { return r.MediaID, &r })),
+		ProgressByChapter: dataloadgen.NewLoader(one(q.ListReadingProgressByChapterIDs,
+			func(r sqlcgen.ReadingProgress) (int64, *sqlcgen.ReadingProgress) { return r.ChapterID, &r })),
+		LatestDownloadByChapter: dataloadgen.NewLoader(one(q.GetLatestDownloadsByChapterIDs,
+			func(r sqlcgen.Download) (int64, *sqlcgen.Download) { return r.ChapterID, &r })),
+		DownloadedPagesByChapter: dataloadgen.NewLoader(one(q.CountDownloadedPagesByChapterIDs,
+			func(r sqlcgen.CountDownloadedPagesByChapterIDsRow) (int64, int32) {
+				return r.ChapterID, int32(r.PageCount)
+			})),
+		DownloadedByChapter: dataloadgen.NewLoader(downloadedByChapterFn(q)),
+		ChapterByID:         dataloadgen.NewLoader(chapterByIDFn(q)),
+		PdfByChapter: dataloadgen.NewLoader(one(q.ListFirstMangaPagePathsByChapterIDs,
+			func(r sqlcgen.ListFirstMangaPagePathsByChapterIDsRow) (int64, bool) {
+				return r.ChapterID, isPdfPage(r.LocalPath)
+			})),
 
 		DownloadFolderPathByMedia: dataloadgen.NewLoader(downloadFolderPathByMediaFn(q)),
 	}
@@ -97,30 +132,21 @@ func repeatErr(err error, n int) []error {
 	return errs
 }
 
-func groupByKey[T any](keys []int64, rows []T, keyOf func(T) int64) [][]T {
-	buckets := make(map[int64][]T, len(keys))
-	for _, r := range rows {
-		k := keyOf(r)
-		buckets[k] = append(buckets[k], r)
-	}
-	out := make([][]T, len(keys))
-	for i, k := range keys {
-		out[i] = buckets[k]
-	}
-	return out
-}
+type batchQuery[R any] func(context.Context, []int64) ([]R, error)
 
-func chapterCountByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]int32, []error) {
-	return func(ctx context.Context, keys []int64) ([]int32, []error) {
-		rows, err := q.CountChaptersByMediaIDs(ctx, keys)
+// one serves each key the value of its row, or the zero value when the key has none.
+func one[R, V any](query batchQuery[R], pick func(R) (int64, V)) func(context.Context, []int64) ([]V, []error) {
+	return func(ctx context.Context, keys []int64) ([]V, []error) {
+		rows, err := query(ctx, keys)
 		if err != nil {
-			return make([]int32, len(keys)), repeatErr(err, len(keys))
+			return make([]V, len(keys)), repeatErr(err, len(keys))
 		}
-		m := make(map[int64]int32, len(rows))
+		m := make(map[int64]V, len(rows))
 		for _, r := range rows {
-			m[r.MediaID] = int32(r.ChapterCount)
+			k, v := pick(r)
+			m[k] = v
 		}
-		out := make([]int32, len(keys))
+		out := make([]V, len(keys))
 		for i, k := range keys {
 			out[i] = m[k]
 		}
@@ -128,336 +154,40 @@ func chapterCountByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([
 	}
 }
 
-func unreadCountByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]int32, []error) {
-	return func(ctx context.Context, keys []int64) ([]int32, []error) {
-		rows, err := q.CountUnreadChaptersByMediaIDs(ctx, keys)
+// many serves each key the values of all its rows, in query order; never nil.
+func many[R, V any](query batchQuery[R], pick func(R) (int64, V)) func(context.Context, []int64) ([][]V, []error) {
+	return func(ctx context.Context, keys []int64) ([][]V, []error) {
+		rows, err := query(ctx, keys)
 		if err != nil {
-			return make([]int32, len(keys)), repeatErr(err, len(keys))
+			return make([][]V, len(keys)), repeatErr(err, len(keys))
 		}
-		m := make(map[int64]int32, len(rows))
+		m := make(map[int64][]V, len(keys))
 		for _, r := range rows {
-			m[r.MediaID] = int32(r.UnreadCount)
+			k, v := pick(r)
+			m[k] = append(m[k], v)
 		}
-		out := make([]int32, len(keys))
+		out := make([][]V, len(keys))
 		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func downloadedCountByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]int32, []error) {
-	return func(ctx context.Context, keys []int64) ([]int32, []error) {
-		rows, err := q.CountDownloadedChaptersByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]int32, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]int32, len(rows))
-		for _, r := range rows {
-			m[r.MediaID] = int32(r.DownloadCount)
-		}
-		out := make([]int32, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func bookmarkedCountByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]int32, []error) {
-	return func(ctx context.Context, keys []int64) ([]int32, []error) {
-		rows, err := q.CountBookmarkedChaptersByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]int32, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]int32, len(rows))
-		for _, r := range rows {
-			m[r.MediaID] = int32(r.BookmarkCount)
-		}
-		out := make([]int32, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func tagsByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]string, []error) {
-	return func(ctx context.Context, keys []int64) ([][]string, []error) {
-		rows, err := q.ListTagsByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([][]string, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64][]string, len(keys))
-		for _, r := range rows {
-			m[r.MediaID] = append(m[r.MediaID], r.Name)
-		}
-		out := make([][]string, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func descriptionByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]string, []error) {
-	return func(ctx context.Context, keys []int64) ([]string, []error) {
-		rows, err := q.ListDescriptionsByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]string, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]string, len(rows))
-		for _, r := range rows {
-			m[r.ID] = r.Description
-		}
-		out := make([]string, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func genresByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]string, []error) {
-	return func(ctx context.Context, keys []int64) ([][]string, []error) {
-		rows, err := q.ListGenresByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([][]string, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64][]string, len(keys))
-		for _, r := range rows {
-			m[r.MediaID] = append(m[r.MediaID], r.Name)
-		}
-		out := make([][]string, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func progressByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.ReadingProgress, []error) {
-	return func(ctx context.Context, keys []int64) ([][]sqlcgen.ReadingProgress, []error) {
-		rows, err := q.ListReadingProgressByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([][]sqlcgen.ReadingProgress, len(keys)), repeatErr(err, len(keys))
-		}
-		return groupByKey(keys, rows, func(p sqlcgen.ReadingProgress) int64 { return p.MediaID }), nil
-	}
-}
-
-func foldersByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.Folder, []error) {
-	return func(ctx context.Context, keys []int64) ([][]sqlcgen.Folder, []error) {
-		rows, err := q.ListFoldersByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([][]sqlcgen.Folder, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64][]sqlcgen.Folder, len(keys))
-		for _, r := range rows {
-			m[r.MediaID] = append(m[r.MediaID], sqlcgen.Folder{
-				ID:                r.ID,
-				Name:              r.Name,
-				Kind:              r.Kind,
-				SystemKey:         r.SystemKey,
-				ParentFolderID:    r.ParentFolderID,
-				SortOrder:         r.SortOrder,
-				CreatedAt:         r.CreatedAt,
-				IncludeInUpdate:   r.IncludeInUpdate,
-				IncludeInDownload: r.IncludeInDownload,
-				ContentTypes:      r.ContentTypes,
-			})
-		}
-		out := make([][]sqlcgen.Folder, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
-	}
-}
-
-func nextUnreadByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcgen.Chapter, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.Chapter, []error) {
-		rows, err := q.NextUnreadChapterByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.Chapter, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]sqlcgen.Chapter, len(rows))
-		for _, r := range rows {
-			m[r.MediaID] = r
-		}
-		out := make([]*sqlcgen.Chapter, len(keys))
-		for i, k := range keys {
-			if c, ok := m[k]; ok {
-				cc := c
-				out[i] = &cc
+			if out[i] = m[k]; out[i] == nil {
+				out[i] = []V{}
 			}
 		}
 		return out, nil
 	}
 }
 
-func latestChapterByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcgen.Chapter, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.Chapter, []error) {
-		rows, err := q.LatestChapterByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.Chapter, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]sqlcgen.Chapter, len(rows))
-		for _, r := range rows {
-			m[r.MediaID] = r
-		}
-		out := make([]*sqlcgen.Chapter, len(keys))
-		for i, k := range keys {
-			if c, ok := m[k]; ok {
-				cc := c
-				out[i] = &cc
-			}
-		}
-		return out, nil
-	}
-}
-
-func lastReadAtByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*time.Time, []error) {
-	return func(ctx context.Context, keys []int64) ([]*time.Time, []error) {
-		rows, err := q.LatestReadingProgressByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]*time.Time, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]time.Time, len(rows))
-		for _, r := range rows {
-			m[r.MediaID] = r.UpdatedAt
-		}
-		out := make([]*time.Time, len(keys))
-		for i, k := range keys {
-			if t, ok := m[k]; ok {
-				out[i] = &t
-			}
-		}
-		return out, nil
-	}
-}
-
-func latestSeenAtByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*time.Time, []error) {
-	return func(ctx context.Context, keys []int64) ([]*time.Time, []error) {
-		rows, err := q.LatestSeenChapterByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]*time.Time, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]time.Time, len(rows))
-		for _, r := range rows {
-			if r.FirstSeenAt.Valid {
-				m[r.MediaID] = r.FirstSeenAt.Time
-			}
-		}
-		out := make([]*time.Time, len(keys))
-		for i, k := range keys {
-			if t, ok := m[k]; ok {
-				out[i] = &t
-			}
-		}
-		return out, nil
-	}
-}
-
-func extensionByIDBatchFn(q *sqlcgen.Queries) func(ctx context.Context, keys []int64) ([]*sqlcgen.Extension, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.Extension, []error) {
-		rows, err := q.GetExtensionsByIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.Extension, len(keys)), repeatErr(err, len(keys))
-		}
-		byID := make(map[int64]sqlcgen.Extension, len(rows))
-		for _, row := range rows {
-			byID[row.ID] = row
-		}
-		out := make([]*sqlcgen.Extension, len(keys))
-		for i, k := range keys {
-			if e, ok := byID[k]; ok {
-				ext := e
-				out[i] = &ext
-			}
-		}
-		return out, nil
-	}
-}
-
-func mediaByIDFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcgen.Medium, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.Medium, []error) {
-		rows, err := q.ListMediaByIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.Medium, len(keys)), repeatErr(err, len(keys))
-		}
-		byID := make(map[int64]sqlcgen.Medium, len(rows))
-		for _, r := range rows {
-			byID[r.ID] = r
-		}
-		out := make([]*sqlcgen.Medium, len(keys))
-		for i, k := range keys {
-			if m, ok := byID[k]; ok {
-				mm := m
-				out[i] = &mm
-			}
-		}
-		return out, nil
-	}
-}
-
-func progressByChapterFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcgen.ReadingProgress, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.ReadingProgress, []error) {
-		rows, err := q.ListReadingProgressByChapterIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.ReadingProgress, len(keys)), repeatErr(err, len(keys))
-		}
-		byChapter := make(map[int64]sqlcgen.ReadingProgress, len(rows))
-		for _, r := range rows {
-			byChapter[r.ChapterID] = r
-		}
-		out := make([]*sqlcgen.ReadingProgress, len(keys))
-		for i, k := range keys {
-			if p, ok := byChapter[k]; ok {
-				pp := p
-				out[i] = &pp
-			}
-		}
-		return out, nil
-	}
-}
-
-func latestDownloadByChapterFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcgen.Download, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.Download, []error) {
-		rows, err := q.GetLatestDownloadsByChapterIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.Download, len(keys)), repeatErr(err, len(keys))
-		}
-		byChapter := make(map[int64]sqlcgen.Download, len(rows))
-		for _, r := range rows {
-			byChapter[r.ChapterID] = r
-		}
-		out := make([]*sqlcgen.Download, len(keys))
-		for i, k := range keys {
-			if d, ok := byChapter[k]; ok {
-				dd := d
-				out[i] = &dd
-			}
-		}
-		return out, nil
-	}
-}
-
-func downloadedPagesByChapterFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]int32, []error) {
-	return func(ctx context.Context, keys []int64) ([]int32, []error) {
-		rows, err := q.CountDownloadedPagesByChapterIDs(ctx, keys)
-		if err != nil {
-			return make([]int32, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]int32, len(rows))
-		for _, r := range rows {
-			m[r.ChapterID] = int32(r.PageCount)
-		}
-		out := make([]int32, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
+func folderOfRow(r sqlcgen.ListFoldersByMediaIDsRow) (int64, sqlcgen.Folder) {
+	return r.MediaID, sqlcgen.Folder{
+		ID:                r.ID,
+		Name:              r.Name,
+		Kind:              r.Kind,
+		SystemKey:         r.SystemKey,
+		ParentFolderID:    r.ParentFolderID,
+		SortOrder:         r.SortOrder,
+		CreatedAt:         r.CreatedAt,
+		IncludeInUpdate:   r.IncludeInUpdate,
+		IncludeInDownload: r.IncludeInDownload,
+		ContentTypes:      r.ContentTypes,
 	}
 }
 
@@ -494,24 +224,6 @@ func downloadedByChapterFn(q *sqlcgen.Queries) func(context.Context, []int64) ([
 		out := make([]bool, len(keys))
 		for i, k := range keys {
 			out[i] = has[k]
-		}
-		return out, nil
-	}
-}
-
-func trackLinksByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.TrackerLink, []error) {
-	return func(ctx context.Context, keys []int64) ([][]sqlcgen.TrackerLink, []error) {
-		rows, err := q.ListTrackerLinksByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([][]sqlcgen.TrackerLink, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64][]sqlcgen.TrackerLink, len(keys))
-		for _, r := range rows {
-			m[r.MediaID] = append(m[r.MediaID], r)
-		}
-		out := make([][]sqlcgen.TrackerLink, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
 		}
 		return out, nil
 	}
@@ -576,24 +288,10 @@ func downloadFolderPathByMediaFn(q *sqlcgen.Queries) func(context.Context, []int
 	}
 }
 
-func metadataLinkByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcgen.MetadataLink, []error) {
-	return func(ctx context.Context, keys []int64) ([]*sqlcgen.MetadataLink, []error) {
-		rows, err := q.ListMetadataLinksByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([]*sqlcgen.MetadataLink, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]*sqlcgen.MetadataLink, len(keys))
-		for i := range rows {
-			if rows[i].Provider == metadata.AniList {
-				r := rows[i]
-				m[r.MediaID] = &r
-			}
-		}
-		out := make([]*sqlcgen.MetadataLink, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
+func anilistLinks(q *sqlcgen.Queries) batchQuery[sqlcgen.MetadataLink] {
+	return func(ctx context.Context, ids []int64) ([]sqlcgen.MetadataLink, error) {
+		rows, err := q.ListMetadataLinksByMediaIDs(ctx, ids)
+		return slices.DeleteFunc(rows, func(r sqlcgen.MetadataLink) bool { return r.Provider != metadata.AniList }), err
 	}
 }
 
@@ -618,45 +316,36 @@ func chapterByIDFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcge
 	}
 }
 
-// pdfByChapterFn reports which chapters are PDFs, by their first page's path.
-func pdfByChapterFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]bool, []error) {
-	return func(ctx context.Context, keys []int64) ([]bool, []error) {
-		rows, err := q.ListFirstMangaPagePathsByChapterIDs(ctx, keys)
-		if err != nil {
-			return make([]bool, len(keys)), repeatErr(err, len(keys))
-		}
-		m := make(map[int64]bool, len(rows))
-		for _, r := range rows {
-			if !r.LocalPath.Valid {
-				continue
-			}
-			archivePath, _, ok := localsource.ParseZipPagePath(r.LocalPath.String)
-			m[r.ChapterID] = ok && strings.ToLower(filepath.Ext(archivePath)) == ".pdf"
-		}
-		out := make([]bool, len(keys))
-		for i, k := range keys {
-			out[i] = m[k]
-		}
-		return out, nil
+// isPdfPage reports whether a chapter is a PDF, by its first page's path.
+func isPdfPage(path sql.NullString) bool {
+	if !path.Valid {
+		return false
 	}
+	archivePath, _, ok := localsource.ParseZipPagePath(path.String)
+	return ok && strings.ToLower(filepath.Ext(archivePath)) == ".pdf"
 }
 
-func sourcesByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.ListSourcesOfTitlesRow, []error) {
-	return func(ctx context.Context, keys []int64) ([][]sqlcgen.ListSourcesOfTitlesRow, []error) {
-		rows, err := q.ListSourcesOfTitles(ctx, keys)
-		if err != nil {
-			return make([][]sqlcgen.ListSourcesOfTitlesRow, len(keys)), repeatErr(err, len(keys))
-		}
-		return groupByKey(keys, rows, func(r sqlcgen.ListSourcesOfTitlesRow) int64 { return r.MediaSource.MediaID }), nil
+// loadFor loads the value for an object's id.
+func loadFor[V any](ctx context.Context, l *dataloadgen.Loader[int64, V], id string) (V, error) {
+	n, err := parseID(id)
+	if err != nil {
+		var zero V
+		return zero, err
 	}
+	return l.Load(ctx, n)
 }
 
-func namesByMediaFn(q *sqlcgen.Queries) func(context.Context, []int64) ([][]sqlcgen.MediaTitle, []error) {
-	return func(ctx context.Context, keys []int64) ([][]sqlcgen.MediaTitle, []error) {
-		rows, err := q.ListTitleNamesByMediaIDs(ctx, keys)
-		if err != nil {
-			return make([][]sqlcgen.MediaTitle, len(keys)), repeatErr(err, len(keys))
-		}
-		return groupByKey(keys, rows, func(r sqlcgen.MediaTitle) int64 { return r.MediaID }), nil
+func convertOne[T, U any](v *T, err error, f func(T) *U) (*U, error) {
+	if err != nil || v == nil {
+		return nil, err
 	}
+	return f(*v), nil
+}
+
+func mapAll[T, U any](in []T, f func(T) U) []U {
+	out := make([]U, len(in))
+	for i, v := range in {
+		out[i] = f(v)
+	}
+	return out
 }

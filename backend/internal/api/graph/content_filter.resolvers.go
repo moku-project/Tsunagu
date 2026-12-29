@@ -45,9 +45,5 @@ func (r *mutationResolver) RecomputeContentFilter(ctx context.Context) (bool, er
 
 func (r *queryResolver) ContentFilterRules(ctx context.Context) ([]*model.ContentFilterRule, error) {
 	rules := r.Cf.Rules()
-	out := make([]*model.ContentFilterRule, 0, len(rules))
-	for _, x := range rules {
-		out = append(out, toContentFilterRule(x))
-	}
-	return out, nil
+	return mapAll(rules, toContentFilterRule), nil
 }

@@ -4,13 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"log"
-	"net/url"
-	"os"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -21,9 +15,9 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/metadata"
+	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/titles"
-	"tsunagu/backend/internal/tracker"
 	"tsunagu/backend/internal/webui"
 )
 
@@ -123,161 +117,6 @@ func proxyImageURL(absURL string) string {
 		return ""
 	}
 	return "/proxy/img/" + base64.URLEncoding.EncodeToString([]byte(absURL))
-}
-
-func toTracker(i tracker.Info) *model.Tracker {
-	m := &model.Tracker{
-		Key:           i.Key,
-		Name:          i.Name,
-		Configured:    i.Configured,
-		IsLoggedIn:    i.IsLoggedIn,
-		ScoreOptions:  i.ScoreOptions,
-		StatusOptions: trackStatusOptions(),
-
-		SupportsLibraryImport: i.SupportsLibraryImport,
-		ContentTypes:          contentTypes(i.ContentTypes),
-	}
-	if m.ScoreOptions == nil {
-		m.ScoreOptions = []string{}
-	}
-	if i.AuthURL != "" {
-		v := i.AuthURL
-		m.AuthURL = &v
-	}
-	if u := proxyImageURL(i.IconURL); u != "" {
-		m.IconURL = &u
-	}
-	if i.Username != "" {
-		v := i.Username
-		m.Username = &v
-	}
-	return m
-}
-
-func trackStatusOptions() []*model.TrackStatus {
-	out := make([]*model.TrackStatus, 0, len(tracker.AllStatuses))
-	for _, s := range tracker.AllStatuses {
-		out = append(out, &model.TrackStatus{Value: int32(s), Name: s.String(), AnimeName: s.AnimeString()})
-	}
-	return out
-}
-
-// Prefers canonical status values, falling back to the AniList words older clients send.
-func trackerLibraryStatuses(legacy []string, values []int32) ([]tracker.Status, error) {
-	if values != nil {
-		out := make([]tracker.Status, 0, len(values))
-		for _, v := range values {
-			s := tracker.Status(v)
-			if !s.Valid() {
-				return nil, fmt.Errorf("unknown tracker status %d", v)
-			}
-			out = append(out, s)
-		}
-		return out, nil
-	}
-	out := make([]tracker.Status, 0, len(legacy))
-	for _, k := range legacy {
-		s, ok := tracker.LegacyStatus(k)
-		if !ok {
-			return nil, fmt.Errorf("unknown tracker status %q", k)
-		}
-		out = append(out, s)
-	}
-	return out, nil
-}
-
-func toTrackSearchResult(r tracker.SearchResult) *model.TrackSearchResult {
-	m := &model.TrackSearchResult{
-		RemoteID: r.RemoteID,
-		Title:    r.Title,
-		URL:      r.URL,
-	}
-	if u := proxyImageURL(r.CoverURL); u != "" {
-		m.CoverURL = &u
-	}
-	if r.Summary != "" {
-		v := r.Summary
-		m.Summary = &v
-	}
-	if r.TotalChapters > 0 {
-		v := int32(r.TotalChapters)
-		m.TotalChapters = &v
-	}
-	if r.PublishingStatus != "" {
-		v := r.PublishingStatus
-		m.PublishingStatus = &v
-	}
-	if r.MediaType != "" {
-		v := r.MediaType
-		m.MediaType = &v
-	}
-	return m
-}
-
-func toTrackerLibraryEntry(e tracker.LibraryEntry) *model.TrackerLibraryEntry {
-	m := &model.TrackerLibraryEntry{
-		RemoteID:    e.RemoteID,
-		Title:       e.Title,
-		Status:      e.RemoteStatus,
-		StatusValue: int32(e.Status),
-		Progress:    e.Progress,
-		Score:       e.Score,
-	}
-	if e.TitleRomaji != "" {
-		v := e.TitleRomaji
-		m.TitleRomaji = &v
-	}
-	if e.TitleEnglish != "" {
-		v := e.TitleEnglish
-		m.TitleEnglish = &v
-	}
-	if u := proxyImageURL(e.CoverURL); u != "" {
-		m.CoverURL = &u
-	}
-	if e.MediaType != "" {
-		v := e.MediaType
-		m.MediaType = &v
-	}
-	if e.URL != "" {
-		v := e.URL
-		m.URL = &v
-	}
-	if e.TotalChapters > 0 {
-		v := int32(e.TotalChapters)
-		m.TotalChapters = &v
-	}
-	return m
-}
-
-// Links to a tracker that is no longer offered are left out.
-func (r *Resolver) toTrackLinks(ctx context.Context, links []sqlcgen.TrackerLink) []*model.TrackLink {
-	out := make([]*model.TrackLink, 0, len(links))
-	for _, l := range links {
-		if key := r.Tk.KeyForAccountID(ctx, l.TrackerAccountID); key != "" {
-			out = append(out, toTrackLink(l, key))
-		}
-	}
-	return out
-}
-
-func toTrackLink(l sqlcgen.TrackerLink, trackerKey string) *model.TrackLink {
-	return &model.TrackLink{
-		ID:              strconv.FormatInt(l.ID, 10),
-		MediaID:         strconv.FormatInt(l.MediaID, 10),
-		TrackerKey:      trackerKey,
-		RemoteID:        l.ExternalTrackerID,
-		Title:           l.TrackerTitle,
-		URL:             l.RemoteUrl,
-		Status:          int32(l.Status),
-		StatusName:      tracker.Status(l.Status).String(),
-		LastChapterRead: l.LastChapterRead,
-		TotalChapters:   int32(l.TotalChapters),
-		Score:           l.Score,
-		StartedAt:       nullTimePtr(l.StartedAt),
-		FinishedAt:      nullTimePtr(l.FinishedAt),
-		Private:         l.Private != 0,
-		LastSyncedAt:    nullTimePtr(l.LastSyncedAt),
-	}
 }
 
 func nullStringPtr(v sql.NullString) *string {
@@ -437,167 +276,6 @@ func toMedia(l sqlcgen.Medium) *model.Media {
 	}
 }
 
-func proxyResourceURL(route, mediaID, chapterID, absURL string, headers map[string]string) string {
-	q := url.Values{}
-	q.Set("u", base64.RawURLEncoding.EncodeToString([]byte(absURL)))
-	if len(headers) > 0 {
-		if j, err := json.Marshal(headers); err == nil {
-			q.Set("h", base64.RawURLEncoding.EncodeToString(j))
-		}
-	}
-	return fmt.Sprintf("/content/%s/%s/%s?%s", mediaID, chapterID, route, q.Encode())
-}
-
-var (
-	preferredSubLangs   = parseLangCSV(os.Getenv("TSUNAGU_PREFERRED_SUB_LANGS"))
-	preferredAudioLangs = parseLangCSV(os.Getenv("TSUNAGU_PREFERRED_AUDIO_LANGS"))
-)
-
-func parseLangCSV(s string) []string {
-	var out []string
-	for _, p := range strings.Split(s, ",") {
-		if p = strings.ToLower(strings.TrimSpace(p)); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-func sortByPreferredLang[T any](tracks []T, prefs []string, lang func(T) string) {
-	if len(prefs) == 0 || len(tracks) < 2 {
-		return
-	}
-	rank := func(t T) int {
-		l := strings.ToLower(lang(t))
-		for i, p := range prefs {
-			if strings.Contains(l, p) {
-				return i
-			}
-		}
-		return len(prefs)
-	}
-	sort.SliceStable(tracks, func(i, j int) bool { return rank(tracks[i]) < rank(tracks[j]) })
-}
-
-func parseSourceLabel(label string) (kind, server string) {
-	l := strings.ToLower(label)
-	switch {
-	case strings.Contains(l, "hard sub"), strings.Contains(l, "hardsub"):
-		kind = "hardsub"
-	case strings.Contains(l, "soft sub"), strings.Contains(l, "softsub"):
-		kind = "softsub"
-	case wordRe("dub").MatchString(l):
-		kind = "dub"
-	case wordRe("sub").MatchString(l):
-		kind = "sub"
-	}
-	if i := strings.Index(label, " - "); i > 0 && i <= 24 {
-		server = strings.TrimSpace(label[:i])
-	}
-	return kind, server
-}
-
-var wordReCache = map[string]*regexp.Regexp{}
-
-func wordRe(w string) *regexp.Regexp {
-	if re, ok := wordReCache[w]; ok {
-		return re
-	}
-	re := regexp.MustCompile(`\b` + w + `\b`)
-	wordReCache[w] = re
-	return re
-}
-
-func toVideoStream(info *sandboxv1.StreamInfo, mediaID, chapterID string) *model.VideoStream {
-	videoBase := fmt.Sprintf("/content/%s/%s/video", mediaID, chapterID)
-	headers := info.GetHeaders()
-
-	vs := &model.VideoStream{
-		URL:         videoBase,
-		Sources:     []*model.VideoSource{},
-		Subtitles:   []*model.SubtitleTrack{},
-		AudioTracks: []*model.AudioTrack{},
-		SkipMarkers: []*model.SkipMarker{},
-	}
-
-	for _, s := range info.GetSources() {
-		kind, server := parseSourceLabel(s.GetLabel())
-		src := &model.VideoSource{
-			Label:     s.GetLabel(),
-			Preferred: s.GetPreferred(),
-			Kind:      kind,
-			Server:    server,
-			URL:       videoBase + "?quality=" + url.QueryEscape(s.GetLabel()),
-		}
-		if res := s.GetResolution(); res > 0 {
-			r := res
-			src.Resolution = &r
-		}
-		vs.Sources = append(vs.Sources, src)
-	}
-
-	var subs []*sandboxv1.SubtitleTrack
-	// Subtitle hosts often check the same Referer as the video they belong to.
-	subHeaders := map[string]map[string]string{}
-	addSub := func(t *sandboxv1.SubtitleTrack, h map[string]string) {
-		if t.GetUrl() == "" {
-			return
-		}
-		if _, dup := subHeaders[t.GetUrl()]; dup {
-			return
-		}
-		subHeaders[t.GetUrl()] = h
-		subs = append(subs, t)
-	}
-	for _, t := range info.GetSubtitles() {
-		addSub(t, headers)
-	}
-	for _, s := range info.GetSources() {
-		h := s.GetHeaders()
-		if len(h) == 0 {
-			h = headers
-		}
-		for _, t := range s.GetSubtitles() {
-			addSub(t, h)
-		}
-	}
-	sortByPreferredLang(subs, preferredSubLangs, func(t *sandboxv1.SubtitleTrack) string { return t.GetLang() })
-	for _, t := range subs {
-		vs.Subtitles = append(vs.Subtitles, &model.SubtitleTrack{
-			Lang: t.GetLang(),
-			URL:  proxyResourceURL("subtitle", mediaID, chapterID, t.GetUrl(), subHeaders[t.GetUrl()]),
-		})
-	}
-	audio := info.GetAudioTracks()
-	sortByPreferredLang(audio, preferredAudioLangs, func(t *sandboxv1.AudioTrack) string { return t.GetLang() })
-	for _, t := range audio {
-		vs.AudioTracks = append(vs.AudioTracks, &model.AudioTrack{
-			Lang: t.GetLang(),
-			URL:  proxyResourceURL("hls", mediaID, chapterID, t.GetUrl(), headers),
-		})
-	}
-	for _, ts := range info.GetTimestamps() {
-		vs.SkipMarkers = append(vs.SkipMarkers, &model.SkipMarker{
-			Type:    ts.GetType(),
-			Name:    ts.GetName(),
-			StartMs: int32(ts.GetStartMs()),
-			EndMs:   int32(ts.GetEndMs()),
-		})
-	}
-	log.Printf("videoStream chapter=%s: emitted %d subtitle(s), %d audio, %d skip; first sub lang=%q url=%q",
-		chapterID, len(vs.Subtitles), len(vs.AudioTracks), len(vs.SkipMarkers),
-		firstSubField(vs.Subtitles, func(s *model.SubtitleTrack) string { return s.Lang }),
-		firstSubField(vs.Subtitles, func(s *model.SubtitleTrack) string { return s.URL }))
-	return vs
-}
-
-func firstSubField(subs []*model.SubtitleTrack, f func(*model.SubtitleTrack) string) string {
-	if len(subs) == 0 {
-		return ""
-	}
-	return f(subs[0])
-}
-
 func toChapter(c sqlcgen.Chapter) *model.Chapter {
 	var scanlator *string
 	if c.Scanlator != "" {
@@ -676,25 +354,20 @@ func boolToInt64(b bool) int64 {
 	return 0
 }
 
-func contentPageURLs(mediaID, chapterID string, count int) []string {
-	out := make([]string, 0, count)
-	for i := 1; i <= count; i++ {
-		out = append(out, fmt.Sprintf("/content/%s/%s/pages/%d", mediaID, chapterID, i))
+func (r *Resolver) extensionClient(ctx context.Context, extensionID string) (sqlcgen.Extension, *sandbox.Client, error) {
+	ext, err := r.resolveExtension(ctx, extensionID)
+	if err != nil {
+		return ext, nil, err
 	}
-	return out
+	c, err := r.Sc.Ensure(ctx)
+	return ext, c, err
 }
 
-// pdfPageURLs builds /pdfpage/ sentinel URLs; the client renders them with PDF.js from the raw file at /pdf.
-func pdfPageURLs(mediaID, chapterID string, count int) []string {
-	out := make([]string, 0, count)
-	for i := 1; i <= count; i++ {
-		out = append(out, fmt.Sprintf("/content/%s/%s/pdfpage/%d", mediaID, chapterID, i))
+func firstPageOr(page *int32) int32 {
+	if page != nil && *page >= 1 {
+		return *page
 	}
-	return out
-}
-
-func (r *Resolver) chapterIsPdf(ctx context.Context, chapterID int64) (bool, error) {
-	return LoadersFromContext(ctx).PdfByChapter.Load(ctx, chapterID)
+	return 1
 }
 
 func (r *Resolver) resolveExtension(ctx context.Context, extensionID string) (sqlcgen.Extension, error) {
@@ -729,127 +402,6 @@ func toFolder(f sqlcgen.Folder) *model.Folder {
 		IncludeInDownload: f.IncludeInDownload != 0,
 		ContentTypes:      folderContentTypes(f.ContentTypes),
 	}
-}
-
-func toFilterNode(n *sandboxv1.FilterNode) model.FilterNode {
-	switch k := n.GetKind().(type) {
-	case *sandboxv1.FilterNode_Header:
-		return &model.HeaderFilter{Name: n.GetName()}
-	case *sandboxv1.FilterNode_Separator:
-		return &model.SeparatorFilter{Name: n.GetName()}
-	case *sandboxv1.FilterNode_Select:
-		return &model.SelectFilter{
-			Name:   n.GetName(),
-			Values: k.Select.GetValues(),
-			State:  k.Select.GetState(),
-		}
-	case *sandboxv1.FilterNode_Text:
-		return &model.TextFilter{Name: n.GetName(), State: k.Text.GetState()}
-	case *sandboxv1.FilterNode_Checkbox:
-		return &model.CheckBoxFilter{Name: n.GetName(), State: k.Checkbox.GetState()}
-	case *sandboxv1.FilterNode_Tristate:
-		return &model.TriStateFilter{Name: n.GetName(), State: k.Tristate.GetState()}
-	case *sandboxv1.FilterNode_Group:
-		children := make([]model.FilterNode, 0, len(k.Group.GetChildren()))
-		for _, c := range k.Group.GetChildren() {
-			children = append(children, toFilterNode(c))
-		}
-		return &model.GroupFilter{Name: n.GetName(), Children: children}
-	case *sandboxv1.FilterNode_Sort:
-		s := k.Sort
-		result := &model.SortFilter{Name: n.GetName(), Values: s.GetValues(), HasState: s.GetHasState()}
-		if s.GetHasState() {
-			idx := s.GetIndex()
-			asc := s.GetAscending()
-			result.Index = &idx
-			result.Ascending = &asc
-		}
-		return result
-	default:
-		return &model.HeaderFilter{Name: n.GetName()}
-	}
-}
-
-func toFilterNodes(ns []*sandboxv1.FilterNode) []model.FilterNode {
-	out := make([]model.FilterNode, 0, len(ns))
-	for _, n := range ns {
-		out = append(out, toFilterNode(n))
-	}
-	return out
-}
-
-func toSourcePreferenceType(s string) model.SourcePreferenceType {
-	switch s {
-	case "multiselect":
-		return model.SourcePreferenceTypeMultiSelect
-	case "switch":
-		return model.SourcePreferenceTypeSwitch
-	case "edittext":
-		return model.SourcePreferenceTypeEditText
-	default:
-		return model.SourcePreferenceTypeList
-	}
-}
-
-func toSourcePreference(p *sandboxv1.SourcePreference) *model.SourcePreference {
-	return &model.SourcePreference{
-		Key:          p.GetKey(),
-		Title:        p.GetTitle(),
-		Summary:      p.GetSummary(),
-		Type:         toSourcePreferenceType(p.GetType()),
-		Entries:      p.GetEntries(),
-		EntryValues:  p.GetEntryValues(),
-		CurrentValue: p.GetCurrentValue(),
-		DefaultValue: p.GetDefaultValue(),
-	}
-}
-
-func toSourcePreferences(ps []*sandboxv1.SourcePreference) []*model.SourcePreference {
-	out := make([]*model.SourcePreference, 0, len(ps))
-	for _, p := range ps {
-		out = append(out, toSourcePreference(p))
-	}
-	return out
-}
-
-func toProtoFilterNode(in *model.FilterInput) *sandboxv1.FilterNode {
-	n := &sandboxv1.FilterNode{Name: in.Name}
-	switch {
-	case in.Select != nil:
-		n.Kind = &sandboxv1.FilterNode_Select{Select: &sandboxv1.SelectFilter{State: in.Select.State}}
-	case in.Text != nil:
-		n.Kind = &sandboxv1.FilterNode_Text{Text: &sandboxv1.TextFilter{State: in.Text.State}}
-	case in.Checkbox != nil:
-		n.Kind = &sandboxv1.FilterNode_Checkbox{Checkbox: &sandboxv1.CheckBoxFilter{State: in.Checkbox.State}}
-	case in.Tristate != nil:
-		n.Kind = &sandboxv1.FilterNode_Tristate{Tristate: &sandboxv1.TriStateFilter{State: in.Tristate.State}}
-	case in.Group != nil:
-		children := make([]*sandboxv1.FilterNode, 0, len(in.Group.Children))
-		for _, c := range in.Group.Children {
-			children = append(children, toProtoFilterNode(c))
-		}
-		n.Kind = &sandboxv1.FilterNode_Group{Group: &sandboxv1.GroupFilter{Children: children}}
-	case in.Sort != nil:
-		sf := &sandboxv1.SortFilter{HasState: in.Sort.HasState}
-		if in.Sort.HasState {
-			if in.Sort.Index != nil {
-				sf.Index = *in.Sort.Index
-			}
-			if in.Sort.Ascending != nil {
-				sf.Ascending = *in.Sort.Ascending
-			}
-		}
-		n.Kind = &sandboxv1.FilterNode_Sort{Sort: sf}
-	}
-	return n
-}
-
-func toProtoFilterNodes(ins []*model.FilterInput) []*sandboxv1.FilterNode {
-	out := make([]*sandboxv1.FilterNode, 0, len(ins))
-	for _, in := range ins {
-		out = append(out, toProtoFilterNode(in))
-	}
-	return out
 }
 
 func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, resp *sandboxv1.SearchResponse) (*model.SearchResponse, error) {

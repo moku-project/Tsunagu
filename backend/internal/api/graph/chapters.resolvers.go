@@ -21,43 +21,21 @@ import (
 )
 
 func (r *chapterResolver) ReadingProgress(ctx context.Context, obj *model.Chapter) (*model.ReadingProgress, error) {
-	chID, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	p, err := LoadersFromContext(ctx).ProgressByChapter.Load(ctx, chID)
-	if err != nil || p == nil {
-		return nil, err
-	}
-	return toReadingProgress(*p), nil
+	p, err := loadFor(ctx, LoadersFromContext(ctx).ProgressByChapter, obj.ID)
+	return convertOne(p, err, toReadingProgress)
 }
 
 func (r *chapterResolver) Completed(ctx context.Context, obj *model.Chapter) (bool, error) {
-	chID, err := parseID(obj.ID)
-	if err != nil {
-		return false, err
-	}
-	p, err := LoadersFromContext(ctx).ProgressByChapter.Load(ctx, chID)
-	if err != nil {
-		return false, err
-	}
-	return p != nil && p.Completed, nil
+	p, err := loadFor(ctx, LoadersFromContext(ctx).ProgressByChapter, obj.ID)
+	return p != nil && p.Completed, err
 }
 
 func (r *chapterResolver) Downloaded(ctx context.Context, obj *model.Chapter) (bool, error) {
-	chID, err := parseID(obj.ID)
-	if err != nil {
-		return false, err
-	}
-	return LoadersFromContext(ctx).DownloadedByChapter.Load(ctx, chID)
+	return loadFor(ctx, LoadersFromContext(ctx).DownloadedByChapter, obj.ID)
 }
 
 func (r *chapterResolver) Download(ctx context.Context, obj *model.Chapter) (*model.Download, error) {
-	chID, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	d, err := LoadersFromContext(ctx).LatestDownloadByChapter.Load(ctx, chID)
+	d, err := loadFor(ctx, LoadersFromContext(ctx).LatestDownloadByChapter, obj.ID)
 	if err != nil || d == nil {
 		return nil, err
 	}
@@ -96,11 +74,7 @@ func (r *chapterResolver) Pages(ctx context.Context, obj *model.Chapter) ([]stri
 }
 
 func (r *chapterResolver) PageCount(ctx context.Context, obj *model.Chapter) (*int32, error) {
-	chID, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	n, err := LoadersFromContext(ctx).DownloadedPagesByChapter.Load(ctx, chID)
+	n, err := loadFor(ctx, LoadersFromContext(ctx).DownloadedPagesByChapter, obj.ID)
 	if err != nil || n == 0 {
 		return nil, err
 	}
@@ -214,11 +188,7 @@ func (r *mutationResolver) SyncChapters(ctx context.Context, mediaID string) ([]
 	if err != nil {
 		return nil, err
 	}
-	out := make([]*model.Chapter, 0, len(chapters))
-	for _, ch := range chapters {
-		out = append(out, toChapter(ch))
-	}
-	return out, nil
+	return mapAll(chapters, toChapter), nil
 }
 
 func (r *mutationResolver) UpdateReadingProgress(ctx context.Context, mediaID string, chapterID string, progress float64, completed *bool, positionSeconds *float64, durationSeconds *float64, page *int32) (*model.ReadingProgress, error) {
@@ -310,11 +280,7 @@ func (r *queryResolver) ReadingProgress(ctx context.Context, mediaID string, ext
 	} else if list, err = r.Q.ListReadingProgressByMedia(ctx, id); err != nil {
 		return nil, err
 	}
-	out := make([]*model.ReadingProgress, 0, len(list))
-	for _, p := range list {
-		out = append(out, toReadingProgress(p))
-	}
-	return out, nil
+	return mapAll(list, toReadingProgress), nil
 }
 
 func (r *queryResolver) RecentChapters(ctx context.Context, since *time.Time, limit *int32) ([]*model.RecentChapter, error) {

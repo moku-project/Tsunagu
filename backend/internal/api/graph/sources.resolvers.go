@@ -12,19 +12,8 @@ import (
 )
 
 func (r *mediaResolver) Sources(ctx context.Context, obj *model.Media) ([]*model.MediaSource, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := LoadersFromContext(ctx).SourcesByMedia.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*model.MediaSource, len(rows))
-	for i, row := range rows {
-		out[i] = toMediaSource(row)
-	}
-	return out, nil
+	rows, err := loadFor(ctx, LoadersFromContext(ctx).SourcesByMedia, obj.ID)
+	return mapAll(rows, toMediaSource), err
 }
 
 func (r *mediaResolver) Seasons(ctx context.Context, obj *model.Media) ([]*model.Media, error) {
@@ -73,11 +62,7 @@ func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, e
 	if err != nil {
 		return nil, err
 	}
-	ext, err := r.resolveExtension(ctx, extensionID)
-	if err != nil {
-		return nil, err
-	}
-	c, err := r.Sc.Ensure(ctx)
+	ext, c, err := r.extensionClient(ctx, extensionID)
 	if err != nil {
 		return nil, err
 	}

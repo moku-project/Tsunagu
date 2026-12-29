@@ -12,19 +12,8 @@ import (
 )
 
 func (r *mediaResolver) Names(ctx context.Context, obj *model.Media) ([]*model.TitleName, error) {
-	id, err := parseID(obj.ID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := LoadersFromContext(ctx).NamesByMedia.Load(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*model.TitleName, len(rows))
-	for i, row := range rows {
-		out[i] = toTitleName(row)
-	}
-	return out, nil
+	rows, err := loadFor(ctx, LoadersFromContext(ctx).NamesByMedia, obj.ID)
+	return mapAll(rows, toTitleName), err
 }
 
 func (r *mutationResolver) DismissDuplicate(ctx context.Context, mediaID string, otherMediaID string) (bool, error) {

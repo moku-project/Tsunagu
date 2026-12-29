@@ -63,11 +63,7 @@ func (r *queryResolver) CloudflareSolver(ctx context.Context) (*model.Cloudflare
 
 func (r *queryResolver) ServerSettings(ctx context.Context) ([]*model.ServerSetting, error) {
 	rows := r.Cfg.List(ctx)
-	out := make([]*model.ServerSetting, 0, len(rows))
-	for _, s := range rows {
-		out = append(out, toServerSetting(s))
-	}
-	return out, nil
+	return mapAll(rows, toServerSetting), nil
 }
 
 func (r *queryResolver) AuthStatus(ctx context.Context) (*model.AuthStatus, error) {
