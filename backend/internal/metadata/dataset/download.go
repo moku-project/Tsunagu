@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"tsunagu/backend/internal/hostinfo"
@@ -39,10 +40,12 @@ type watch struct {
 
 // guard stops a download once the connection turns metered, or when it's too slow to finish within maxDownload.
 type guard struct {
-	r         io.Reader
-	w         watch
-	size      int64
-	read      int64
+	r    io.Reader
+	w    watch
+	size int64
+	read int64
+	// got counts the bytes read for the importer's progress.
+	got       *atomic.Int64
 	start     time.Time
 	lastCheck time.Time
 	metered   func() bool
@@ -51,6 +54,7 @@ type guard struct {
 func (g *guard) Read(p []byte) (int, error) {
 	n, err := g.r.Read(p)
 	g.read += int64(n)
+	g.got.Add(int64(n))
 	if now := time.Now(); err == nil && now.Sub(g.lastCheck) >= checkEvery {
 		g.lastCheck = now
 		err = g.check(now)
@@ -77,7 +81,7 @@ func (g *guard) check(now time.Time) error {
 }
 
 // fetch hands the file to unpack as it streams in, and checks its sum once all of it has gone through.
-func fetch(ctx context.Context, client *http.Client, f metadata.File, w watch, unpack func(io.Reader) (metadata.Dump, error)) (metadata.Dump, error) {
+func fetch(ctx context.Context, client *http.Client, f metadata.File, w watch, got *atomic.Int64, unpack func(io.Reader) (metadata.Dump, error)) (metadata.Dump, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
 	if err != nil {
 		return nil, err
@@ -92,7 +96,7 @@ func fetch(ctx context.Context, client *http.Client, f metadata.File, w watch, u
 	}
 	now := time.Now()
 	hash := sha256.New()
-	body := io.TeeReader(&guard{r: resp.Body, w: w, size: f.Size, start: now, lastCheck: now, metered: meteredNow}, hash)
+	body := io.TeeReader(&guard{r: resp.Body, w: w, size: f.Size, got: got, start: now, lastCheck: now, metered: meteredNow}, hash)
 	d, err := unpack(body)
 	if err != nil {
 		return nil, err

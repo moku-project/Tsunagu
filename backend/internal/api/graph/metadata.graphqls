@@ -21,6 +21,10 @@ type MetadataSource {
 type MetadataDownload {
   "Downloading or matching right now."
   running: Boolean!
+  "What the running download is doing; null when it isn't running."
+  step: MetadataDownloadStep
+  "How much of the database has arrived, from 0 to 1, while the step is DOWNLOAD."
+  progress: Float
   "How often it's downloaded, in days."
   everyDays: Int!
   "When the last download finished."
@@ -39,6 +43,14 @@ type MetadataDownload {
   kept: Boolean!
   "Bytes it takes on disk: the kept copy, or what the last download took; null before the first."
   size: Float
+}
+
+enum MetadataDownloadStep {
+  DOWNLOAD
+  "Matching titles against it."
+  MATCH
+  "Saving it on disk to keep."
+  KEEP
 }
 
 extend type Query {

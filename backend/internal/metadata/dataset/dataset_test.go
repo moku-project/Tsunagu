@@ -2,10 +2,13 @@ package dataset
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -327,5 +330,60 @@ func TestKeptDatabasesOfRetiredSourcesAreRemoved(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "retired.kept")); !os.IsNotExist(err) {
 		t.Fatal("a retired source's kept database was left behind")
+	}
+}
+
+// halfwayDownload serves size bytes and stops unpacking halfway until let in.
+type halfwayDownload struct {
+	url        string
+	size       int64
+	sum        string
+	half, gone chan struct{}
+}
+
+func (halfwayDownload) Every() time.Duration { return time.Hour }
+
+func (h halfwayDownload) Latest(context.Context, *http.Client) (metadata.File, error) {
+	return metadata.File{URL: h.url, SHA256: h.sum, Size: h.size}, nil
+}
+
+func (h halfwayDownload) Unpack(_ context.Context, r io.Reader, _ string) (metadata.Dump, error) {
+	if _, err := io.CopyN(io.Discard, r, h.size/2); err != nil {
+		return nil, err
+	}
+	close(h.half)
+	<-h.gone
+	return fakeDump{}, nil
+}
+
+func (halfwayDownload) Open(context.Context, string) (metadata.Dump, error) {
+	return nil, errors.New("never reached")
+}
+
+func TestStatusShowsHowMuchOfTheDownloadHasArrived(t *testing.T) {
+	body := make([]byte, 1<<20)
+	sum := sha256.Sum256(body)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(body) }))
+	t.Cleanup(srv.Close)
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	dl := halfwayDownload{url: srv.URL, size: int64(len(body)), sum: hex.EncodeToString(sum[:]), half: make(chan struct{}), gone: make(chan struct{})}
+	im := New(conn, t.TempDir(), metadata.Source{Key: "test", Download: dl}, Settings{
+		Enabled: func() (bool, error) { return true, nil }, AllowMetered: func() bool { return true }, Keep: func() (bool, error) { return false, nil },
+	}, nil)
+	ctx := context.Background()
+	done := make(chan struct{})
+	go func() { im.pass(ctx, true); close(done) }()
+	<-dl.half
+	if st := im.Status(ctx); st.Step != StepDownload || st.Progress < 0.5 || st.Progress >= 1 {
+		t.Errorf("halfway through: step %q, progress %.2f", st.Step, st.Progress)
+	}
+	close(dl.gone)
+	<-done
+	if st := im.Status(ctx); st.Running || st.Step != "" {
+		t.Errorf("after the import: running %v, step %q", st.Running, st.Step)
 	}
 }

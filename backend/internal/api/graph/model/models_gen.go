@@ -429,6 +429,10 @@ type MetadataCandidate struct {
 type MetadataDownload struct {
 	// Downloading or matching right now.
 	Running bool `json:"running"`
+	// What the running download is doing; null when it isn't running.
+	Step *MetadataDownloadStep `json:"step,omitempty"`
+	// How much of the database has arrived, from 0 to 1, while the step is DOWNLOAD.
+	Progress *float64 `json:"progress,omitempty"`
 	// How often it's downloaded, in days.
 	EveryDays int32 `json:"everyDays"`
 	// When the last download finished.
@@ -1401,6 +1405,65 @@ func (e *LibraryUpdateTrigger) UnmarshalJSON(b []byte) error {
 }
 
 func (e LibraryUpdateTrigger) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type MetadataDownloadStep string
+
+const (
+	MetadataDownloadStepDownload MetadataDownloadStep = "DOWNLOAD"
+	// Matching titles against it.
+	MetadataDownloadStepMatch MetadataDownloadStep = "MATCH"
+	// Saving it on disk to keep.
+	MetadataDownloadStepKeep MetadataDownloadStep = "KEEP"
+)
+
+var AllMetadataDownloadStep = []MetadataDownloadStep{
+	MetadataDownloadStepDownload,
+	MetadataDownloadStepMatch,
+	MetadataDownloadStepKeep,
+}
+
+func (e MetadataDownloadStep) IsValid() bool {
+	switch e {
+	case MetadataDownloadStepDownload, MetadataDownloadStepMatch, MetadataDownloadStepKeep:
+		return true
+	}
+	return false
+}
+
+func (e MetadataDownloadStep) String() string {
+	return string(e)
+}
+
+func (e *MetadataDownloadStep) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MetadataDownloadStep(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MetadataDownloadStep", str)
+	}
+	return nil
+}
+
+func (e MetadataDownloadStep) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MetadataDownloadStep) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MetadataDownloadStep) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

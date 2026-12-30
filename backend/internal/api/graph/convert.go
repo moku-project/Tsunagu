@@ -15,6 +15,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/flaresolverr"
 	"tsunagu/backend/internal/metadata"
+	"tsunagu/backend/internal/metadata/dataset"
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/titles"
@@ -556,6 +557,13 @@ func (r *Resolver) toMetadataSource(ctx context.Context, src metadata.Source) *m
 		}
 		if st.Error != "" {
 			d.Error = &st.Error
+		}
+		if st.Step != "" {
+			step := model.MetadataDownloadStep(strings.ToUpper(string(st.Step)))
+			d.Step = &step
+		}
+		if st.Step == dataset.StepDownload {
+			d.Progress = &st.Progress
 		}
 		if !st.ImportedAt.IsZero() {
 			d.LastImportedAt = &st.ImportedAt

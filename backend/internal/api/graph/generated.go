@@ -360,9 +360,11 @@ type ComplexityRoot struct {
 		LastImportedAt func(childComplexity int) int
 		Matched        func(childComplexity int) int
 		NextRunAt      func(childComplexity int) int
+		Progress       func(childComplexity int) int
 		Running        func(childComplexity int) int
 		Size           func(childComplexity int) int
 		Skipped        func(childComplexity int) int
+		Step           func(childComplexity int) int
 	}
 
 	MetadataMatch struct {
@@ -2606,6 +2608,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataDownload.NextRunAt(childComplexity), true
+	case "MetadataDownload.progress":
+		if e.ComplexityRoot.MetadataDownload.Progress == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Progress(childComplexity), true
 	case "MetadataDownload.running":
 		if e.ComplexityRoot.MetadataDownload.Running == nil {
 			break
@@ -2624,6 +2632,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MetadataDownload.Skipped(childComplexity), true
+	case "MetadataDownload.step":
+		if e.ComplexityRoot.MetadataDownload.Step == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MetadataDownload.Step(childComplexity), true
 
 	case "MetadataMatch.confidence":
 		if e.ComplexityRoot.MetadataMatch.Confidence == nil {
@@ -6548,6 +6562,10 @@ func (ec *executionContext) childFields_MetadataDownload(ctx context.Context, fi
 	switch field.Name {
 	case "running":
 		return ec.fieldContext_MetadataDownload_running(ctx, field)
+	case "step":
+		return ec.fieldContext_MetadataDownload_step(ctx, field)
+	case "progress":
+		return ec.fieldContext_MetadataDownload_progress(ctx, field)
 	case "everyDays":
 		return ec.fieldContext_MetadataDownload_everyDays(ctx, field)
 	case "lastImportedAt":
@@ -15569,6 +15587,52 @@ func (ec *executionContext) _MetadataDownload_running(ctx context.Context, field
 }
 func (ec *executionContext) fieldContext_MetadataDownload_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_step(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_step(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Step, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.MetadataDownloadStep) graphql.Marshaler {
+			return ec.marshalOMetadataDownloadStep2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataDownloadStep(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_step(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type MetadataDownloadStep does not have child fields"))
+}
+
+func (ec *executionContext) _MetadataDownload_progress(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MetadataDownload_progress(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Progress, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *float64) graphql.Marshaler {
+			return ec.marshalOFloat2ᚖfloat64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MetadataDownload_progress(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MetadataDownload", field, false, false, errors.New("field of type Float does not have child fields"))
 }
 
 func (ec *executionContext) _MetadataDownload_everyDays(ctx context.Context, field graphql.CollectedField, obj *model.MetadataDownload) (ret graphql.Marshaler) {
@@ -33599,6 +33663,16 @@ func (ec *executionContext) _MetadataDownload(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "step":
+			out.Values[i] = ec._MetadataDownload_step(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "progress":
+			out.Values[i] = ec._MetadataDownload_progress(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "everyDays":
 			out.Values[i] = ec._MetadataDownload_everyDays(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -41100,6 +41174,22 @@ func (ec *executionContext) marshalOMetadataDownload2ᚖtsunaguᚋbackendᚋinte
 		return graphql.Null
 	}
 	return ec._MetadataDownload(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMetadataDownloadStep2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataDownloadStep(ctx context.Context, v any) (*model.MetadataDownloadStep, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(model.MetadataDownloadStep)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMetadataDownloadStep2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataDownloadStep(ctx context.Context, sel ast.SelectionSet, v *model.MetadataDownloadStep) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOMetadataMatch2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMetadataMatch(ctx context.Context, sel ast.SelectionSet, v *model.MetadataMatch) graphql.Marshaler {

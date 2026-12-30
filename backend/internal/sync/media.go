@@ -234,7 +234,6 @@ func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 	s.rerank(ctx, id)
 }
 
-// rerank ranks titles for the content filter again after what decides it changed.
 // RecordListings stores a page a source listed, in one transaction.
 func (s *Syncer) RecordListings(ctx context.Context, listings []titles.Listing) ([]titles.Found, error) {
 	found, err := s.titles.ForSources(ctx, listings)
@@ -252,6 +251,7 @@ func (s *Syncer) RecordListings(ctx context.Context, listings []titles.Listing) 
 	return found, nil
 }
 
+// rerank ranks titles for the content filter again after what decides it changed.
 func (s *Syncer) rerank(ctx context.Context, ids ...int64) {
 	if s.recompute == nil {
 		return

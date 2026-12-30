@@ -60,6 +60,10 @@ type Importer struct {
 
 	mu      sync.Mutex
 	running bool
+	// step, got and size say how far the running import is, for Status.
+	step Step
+	got  atomic.Int64
+	size int64
 	// stop ends the import under way.
 	stop context.CancelFunc
 
@@ -77,8 +81,20 @@ func New(conn *sql.DB, dir string, src metadata.Source, s Settings, r Recomputer
 	}
 }
 
+// Step is what a running import is doing.
+type Step string
+
+const (
+	StepDownload Step = "download"
+	StepMatch    Step = "match"
+	StepKeep     Step = "keep"
+)
+
 type Status struct {
-	Running     bool
+	Running bool
+	Step    Step
+	// Progress is how much of the download has arrived, from 0 to 1, while Step is StepDownload.
+	Progress    float64
 	ImportedAt  time.Time
 	AttemptedAt time.Time
 	NextRunAt   time.Time
@@ -116,6 +132,12 @@ func (im *Importer) key(name string) string { return metadata.SettingKey(im.src.
 func (im *Importer) Status(ctx context.Context) Status {
 	im.mu.Lock()
 	s := Status{Running: im.running, Every: im.src.Download.Every()}
+	if im.running {
+		s.Step = im.step
+		if im.step == StepDownload && im.size > 0 {
+			s.Progress = min(1, float64(im.got.Load())/float64(im.size))
+		}
+	}
 	im.mu.Unlock()
 	if v, err := im.q.GetSetting(ctx, im.key("imported_at")); err == nil {
 		s.ImportedAt, _ = time.Parse(time.RFC3339, v)
@@ -227,7 +249,7 @@ func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	im.save(ctx, "attempted_at", time.Now().UTC().Format(time.RFC3339))
 	res, err := im.importOnce(run, force)
 	im.mu.Lock()
-	im.running, im.stop = false, nil
+	im.running, im.stop, im.step = false, nil, ""
 	im.mu.Unlock()
 	if ctx.Err() != nil {
 		return 0
@@ -259,10 +281,12 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 	if w.metered && meteredNow() {
 		return Result{}, errMetered
 	}
+	im.setStep(StepDownload, 0)
 	f, err := im.src.Download.Latest(ctx, im.client)
 	if err != nil {
 		return Result{}, err
 	}
+	im.setStep(StepDownload, f.Size)
 	if _, free, err := hostinfo.DiskStats(im.dir); err == nil && free < f.Unpacked*5/4 {
 		return Result{}, errNoSpace
 	}
@@ -271,16 +295,18 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 		return Result{}, err
 	}
 	defer os.RemoveAll(tmp)
-	d, err := fetch(ctx, im.client, f, w, func(r io.Reader) (metadata.Dump, error) { return im.src.Download.Unpack(ctx, r, tmp) })
+	d, err := fetch(ctx, im.client, f, w, &im.got, func(r io.Reader) (metadata.Dump, error) { return im.src.Download.Unpack(ctx, r, tmp) })
 	if err != nil {
 		if errors.Is(err, errMetered) || errors.Is(err, errSlow) {
 			return Result{}, err
 		}
 		return Result{}, fmt.Errorf("download the %s database: %w", im.src.Label, err)
 	}
+	im.setStep(StepMatch, 0)
 	res, err := Match(ctx, im.db, im.src, d)
 	keep := err == nil && im.keeps()
 	if keep {
+		im.setStep(StepKeep, 0)
 		if err := buildIndex(ctx, d, tmp); err != nil {
 			log.Printf("%s: index the database to keep: %v", im.src.Key, err)
 			keep = false
@@ -301,6 +327,13 @@ func (im *Importer) importOnce(ctx context.Context, force bool) (Result, error) 
 		im.adopt(ctx, tmp)
 	}
 	return res, nil
+}
+
+func (im *Importer) setStep(s Step, size int64) {
+	im.mu.Lock()
+	defer im.mu.Unlock()
+	im.step, im.size = s, size
+	im.got.Store(0)
 }
 
 func (im *Importer) tempPattern() string { return im.src.Key + "-*" }
