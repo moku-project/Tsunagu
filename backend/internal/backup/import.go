@@ -70,14 +70,10 @@ func ImportDB(ctx context.Context, db *sql.DB, b *mihonpb.Backup) (ImportResult,
 
 func importWith(ctx context.Context, b *mihonpb.Backup, inTx func(func(*sqlcgen.Queries) error) error) (ImportResult, error) {
 	var res ImportResult
-	var (
-		extBySourceID map[int64]sqlcgen.Extension
-		accountByType map[string]sqlcgen.TrackerAccount
-		catFolderID   map[int64]int64
-	)
+	var lk *lookups
 	err := inTx(func(q *sqlcgen.Queries) error {
 		var err error
-		extBySourceID, accountByType, catFolderID, err = importSetup(ctx, q, b, &res)
+		lk, err = importSetup(ctx, q, b, &res)
 		return err
 	})
 	if err != nil {
@@ -89,7 +85,7 @@ func importWith(ctx context.Context, b *mihonpb.Backup, inTx func(func(*sqlcgen.
 		err := inTx(func(q *sqlcgen.Queries) error {
 			batch = ImportResult{}
 			for _, bm := range b.Manga[start:end] {
-				if err := importManga(ctx, q, bm, extBySourceID, accountByType, catFolderID, &batch); err != nil {
+				if err := importManga(ctx, q, bm, lk, &batch); err != nil {
 					return err
 				}
 			}
@@ -106,11 +102,18 @@ func importWith(ctx context.Context, b *mihonpb.Backup, inTx func(func(*sqlcgen.
 	return res, nil
 }
 
-func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res *ImportResult) (map[int64]sqlcgen.Extension, map[string]sqlcgen.TrackerAccount, map[int64]int64, error) {
+type lookups struct {
+	extBySourceID map[int64]sqlcgen.Extension
+	accountByType map[string]sqlcgen.TrackerAccount
+	catFolderID   map[int64]int64
+	sourceName    map[int64]string
+}
+
+func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res *ImportResult) (*lookups, error) {
 
 	extensions, err := q.ListInstalledExtensionsWithSourceID(ctx)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	extBySourceID := make(map[int64]sqlcgen.Extension, len(extensions))
 	for _, e := range extensions {
@@ -119,7 +122,7 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 
 	accounts, err := q.ListTrackerAccounts(ctx)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	accountByType := make(map[string]sqlcgen.TrackerAccount, len(accounts))
 	for _, a := range accounts {
@@ -135,23 +138,27 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 			continue
 		}
 		if err != sql.ErrNoRows {
-			return nil, nil, nil, err
+			return nil, err
 		}
 		created, err := q.CreateFolder(ctx, sqlcgen.CreateFolderParams{Name: c.Name})
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
 		if _, err := q.SetFolderSortOrder(ctx, sqlcgen.SetFolderSortOrderParams{SortOrder: c.Order, ID: created.ID}); err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
 		catFolderID[c.Order] = created.ID
 		res.CategoriesImported++
 	}
 
-	return extBySourceID, accountByType, catFolderID, nil
+	sourceName := make(map[int64]string, len(b.Sources))
+	for _, s := range b.Sources {
+		sourceName[s.SourceId] = s.Name
+	}
+	return &lookups{extBySourceID, accountByType, catFolderID, sourceName}, nil
 }
 
-func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupManga, extBySourceID map[int64]sqlcgen.Extension, accountByType map[string]sqlcgen.TrackerAccount, catFolderID map[int64]int64, res *ImportResult) error {
+func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupManga, lk *lookups, res *ImportResult) error {
 	var media sqlcgen.Medium
 	var source sqlcgen.MediaSource
 
@@ -171,10 +178,14 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		}
 		media = m
 	} else {
-		ext, ok := extBySourceID[bm.Source]
+		ext, ok := lk.extBySourceID[bm.Source]
 		if !ok {
+			source := lk.sourceName[bm.Source]
+			if source == "" {
+				source = strconv.FormatInt(bm.Source, 10)
+			}
 			res.MangaSkipped++
-			res.Warnings = append(res.Warnings, fmt.Sprintf("skipped %q: matching source not installed", bm.Title))
+			res.Warnings = append(res.Warnings, fmt.Sprintf("skipped %q: source %s isn't installed", bm.Title, source))
 			return nil
 		}
 		// A language the backup reads from is one to browse too.
@@ -183,7 +194,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 				return err
 			}
 			ext.Enabled = true
-			extBySourceID[bm.Source] = ext
+			lk.extBySourceID[bm.Source] = ext
 		}
 
 		// An entry that is already a source of a title (even a fallback one) lands on that title.
@@ -209,7 +220,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 	}
 
 	for _, catIdx := range bm.Categories {
-		folderID, ok := catFolderID[catIdx]
+		folderID, ok := lk.catFolderID[catIdx]
 		if !ok {
 			continue
 		}
@@ -286,7 +297,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		if !ok {
 			continue
 		}
-		acct, ok := accountByType[trackerType]
+		acct, ok := lk.accountByType[trackerType]
 		if !ok {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("%q: not logged into %s, tracking skipped", bm.Title, trackerType))
 			continue

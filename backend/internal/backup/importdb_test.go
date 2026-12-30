@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"tsunagu/backend/internal/backup"
@@ -39,6 +40,7 @@ func TestImportDBInBatches(t *testing.T) {
 		})
 	}
 	b.Manga = append(b.Manga, &mihonpb.BackupManga{Source: 999, Url: "/x", Title: "Elsewhere"})
+	b.Sources = []*mihonpb.BackupSource{{Name: "Elsewhere Scans (EN)", SourceId: 999}}
 
 	res, err := backup.ImportDB(ctx, conn, b)
 	if err != nil {
@@ -46,6 +48,9 @@ func TestImportDBInBatches(t *testing.T) {
 	}
 	if res.MangaImported != titles || res.MangaSkipped != 1 || res.CategoriesImported != 1 || len(res.Warnings) != 1 {
 		t.Fatalf("result = %+v", res)
+	}
+	if !strings.Contains(res.Warnings[0], "Elsewhere Scans (EN)") {
+		t.Fatalf("warning %q doesn't name the missing source", res.Warnings[0])
 	}
 	var chapters, read int
 	if err := conn.QueryRow(`SELECT COUNT(*) FROM chapters`).Scan(&chapters); err != nil {
