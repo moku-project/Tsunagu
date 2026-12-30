@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -89,6 +90,19 @@ type Recomputer interface {
 
 // SetRecomputer re-ranks titles another device merged or split once they land here.
 func (e *Engine) SetRecomputer(r Recomputer) { e.recompute = r }
+
+// FallbackPort is the port the peer listener took last time its own was in use; 0 when it never had to.
+func (e *Engine) FallbackPort(ctx context.Context) int {
+	v, _ := e.meta(ctx, e.db, "fallback_port")
+	n, _ := strconv.Atoi(v)
+	return n
+}
+
+func (e *Engine) SetFallbackPort(ctx context.Context, port int) error {
+	_, err := e.db.ExecContext(ctx, `INSERT INTO sync_meta (key, value) VALUES ('fallback_port', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, strconv.Itoa(port))
+	return err
+}
 
 // SetSyncPort records the port the peer listener took and starts the firewall check, so the first status has it.
 func (e *Engine) SetSyncPort(port int) {
