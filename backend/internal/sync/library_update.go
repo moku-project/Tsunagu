@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -94,9 +95,56 @@ func (s *Syncer) runLibraryUpdate(ctx context.Context, sc *sandbox.SupervisedCli
 		return
 	}
 
+	s.updateSources(ctx, sc.Ensure, ids)
+}
+
+const (
+	updateSourcesAtOnce = 4
+	// A source that fails this many titles in a row is taken as down for the rest of the update.
+	sourceDownAfter = 3
+)
+
+// updateSources checks each source's titles in order, several sources at once.
+func (s *Syncer) updateSources(ctx context.Context, ensure func(context.Context) (*sandbox.Client, error), ids []int64) {
+	var order []int64
+	bySource := map[int64][]int64{}
 	for _, id := range ids {
+		var key int64
+		if srcs, err := s.q.ListMediaSources(ctx, id); err == nil && len(srcs) > 0 {
+			key = srcs[0].ExtensionID.Int64
+		}
+		if _, ok := bySource[key]; !ok {
+			order = append(order, key)
+		}
+		bySource[key] = append(bySource[key], id)
+	}
+
+	slots := make(chan struct{}, updateSourcesAtOnce)
+	var wg sync.WaitGroup
+	for _, key := range order {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func(ids []int64) {
+			defer wg.Done()
+			defer func() { <-slots }()
+			s.updateSource(ctx, ensure, ids)
+		}(bySource[key])
+	}
+	wg.Wait()
+}
+
+func (s *Syncer) updateSource(ctx context.Context, ensure func(context.Context) (*sandbox.Client, error), ids []int64) {
+	failures := 0
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return
+		}
 		m, err := s.q.GetMedia(ctx, id)
 		if err != nil {
+			continue
+		}
+		if failures >= sourceDownAfter {
+			s.failUpdate(ctx, id, m.Title)
 			continue
 		}
 
@@ -105,9 +153,8 @@ func (s *Syncer) runLibraryUpdate(ctx context.Context, sc *sandbox.SupervisedCli
 		s.updateMu.Unlock()
 
 		before, _ := s.q.ListChaptersByMedia(ctx, id)
-
 		var after []sqlcgen.Chapter
-		c, err := sc.Ensure(ctx)
+		c, err := ensure(ctx)
 		if err == nil {
 			after, err = s.SyncChapters(ctx, c, id)
 		}
@@ -115,16 +162,11 @@ func (s *Syncer) runLibraryUpdate(ctx context.Context, sc *sandbox.SupervisedCli
 			return
 		}
 		if err != nil {
-			s.updateMu.Lock()
-			s.updateProg.FailedTitles = append(s.updateProg.FailedTitles, m.Title)
-			s.updateProg.Done++
-			s.updateMu.Unlock()
-			// A failing source waits for its interval too.
-			if s.onChecked != nil {
-				s.onChecked(ctx, id, nil)
-			}
+			failures++
+			s.failUpdate(ctx, id, m.Title)
 			continue
 		}
+		failures = 0
 		newIDs := newChapterIDs(before, after)
 		if s.onChecked != nil {
 			s.onChecked(ctx, id, newIDs)
@@ -134,5 +176,16 @@ func (s *Syncer) runLibraryUpdate(ctx context.Context, sc *sandbox.SupervisedCli
 		s.updateProg.NewChapters += len(newIDs)
 		s.updateProg.Done++
 		s.updateMu.Unlock()
+	}
+}
+
+func (s *Syncer) failUpdate(ctx context.Context, id int64, title string) {
+	s.updateMu.Lock()
+	s.updateProg.FailedTitles = append(s.updateProg.FailedTitles, title)
+	s.updateProg.Done++
+	s.updateMu.Unlock()
+	// A failing source waits for its interval too.
+	if s.onChecked != nil {
+		s.onChecked(ctx, id, nil)
 	}
 }
