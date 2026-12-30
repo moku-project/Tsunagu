@@ -20,7 +20,6 @@ import (
 	"tsunagu/backend/internal/metadata/dataset"
 	"tsunagu/backend/internal/mokusync"
 	"tsunagu/backend/internal/sandbox"
-	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/streamresolve"
 	syncpkg "tsunagu/backend/internal/sync"
 	"tsunagu/backend/internal/titles"
@@ -73,13 +72,6 @@ func (r *Resolver) validateChapterMedia(ctx context.Context, mediaID, chapterID 
 		return fmt.Errorf("chapter %d does not belong to media %d", chapterID, mediaID)
 	}
 	return nil
-}
-
-func (r *Resolver) persistSupportsLatest(ctx context.Context, ext sqlcgen.Extension, loaded *sandboxv1.ExtensionList) sqlcgen.Extension {
-	if len(loaded.GetExtensions()) == 0 {
-		return ext
-	}
-	return r.Sy.PersistExtensionMeta(ctx, ext, loaded.GetExtensions()[0])
 }
 
 // bulk is set when a whole folder is refreshed, which leaves slow lookups to the background.

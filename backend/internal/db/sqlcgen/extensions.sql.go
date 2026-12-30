@@ -23,6 +23,7 @@ func (q *Queries) ClearExtensionIconPaths(ctx context.Context) error {
 const countExtensions = `-- name: CountExtensions :one
 SELECT COUNT(*) FROM extensions
 WHERE (CAST(?1 AS INTEGER) IS NULL OR repository_id = ?1)
+  AND instr(package_name, '#') = 0
   AND (CAST(?2 AS TEXT) IS NULL OR content_type = ?2)
   AND (CAST(?3 AS TEXT) IS NULL OR lang = ?3)
   AND (CAST(?4 AS BOOLEAN) IS NULL OR installed = ?4)
@@ -51,6 +52,15 @@ func (q *Queries) CountExtensions(ctx context.Context, arg CountExtensionsParams
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const enableExtension = `-- name: EnableExtension :exec
+UPDATE extensions SET enabled = TRUE WHERE id = ?
+`
+
+func (q *Queries) EnableExtension(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, enableExtension, id)
+	return err
 }
 
 const getExtension = `-- name: GetExtension :one
@@ -184,6 +194,7 @@ func (q *Queries) GetExtensionsByIDs(ctx context.Context, ids []int64) ([]Extens
 const listExtensionLanguages = `-- name: ListExtensionLanguages :many
 SELECT DISTINCT lang FROM extensions
 WHERE (CAST(?1 AS INTEGER) IS NULL OR repository_id = ?1)
+  AND instr(package_name, '#') = 0
   AND (CAST(?2 AS TEXT) IS NULL OR content_type = ?2)
   AND (CAST(?3 AS BOOLEAN) IS NULL OR installed = ?3)
   AND (CAST(?4 AS TEXT) IS NULL
@@ -228,8 +239,61 @@ func (q *Queries) ListExtensionLanguages(ctx context.Context, arg ListExtensionL
 	return items, nil
 }
 
+const listExtensionSources = `-- name: ListExtensionSources :many
+SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions
+WHERE package_name = ?1 OR substr(package_name, 1, length(?1) + 1) = ?1 || '#'
+ORDER BY instr(package_name, '#') > 0, lang, name
+`
+
+// An extension's own row first, then one per further language it offers.
+func (q *Queries) ListExtensionSources(ctx context.Context, packageName string) ([]Extension, error) {
+	rows, err := q.db.QueryContext(ctx, listExtensionSources, packageName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Extension{}
+	for rows.Next() {
+		var i Extension
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepositoryID,
+			&i.PackageName,
+			&i.Name,
+			&i.Version,
+			&i.ContentType,
+			&i.Lang,
+			&i.IconUrl,
+			&i.IconLocalPath,
+			&i.ApkUrl,
+			&i.JarUrl,
+			&i.JarPath,
+			&i.Installed,
+			&i.Enabled,
+			&i.DiscoveredAt,
+			&i.InstalledAt,
+			&i.InstalledVersion,
+			&i.NeedsUpdate,
+			&i.IsNsfw,
+			&i.SupportsLatest,
+			&i.SourceID,
+			&i.BaseUrl,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listExtensionsByRepository = `-- name: ListExtensionsByRepository :many
-SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions WHERE repository_id = ? ORDER BY name
+SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions WHERE repository_id = ? AND instr(package_name, '#') = 0 ORDER BY name
 `
 
 func (q *Queries) ListExtensionsByRepository(ctx context.Context, repositoryID int64) ([]Extension, error) {
@@ -547,6 +611,7 @@ func (q *Queries) MoveInstalledExtensions(ctx context.Context, arg MoveInstalled
 const queryExtensions = `-- name: QueryExtensions :many
 SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions
 WHERE (CAST(?1 AS INTEGER) IS NULL OR repository_id = ?1)
+  AND instr(package_name, '#') = 0
   AND (CAST(?2 AS TEXT) IS NULL OR content_type = ?2)
   AND (CAST(?3 AS TEXT) IS NULL OR lang = ?3)
   AND (CAST(?4 AS BOOLEAN) IS NULL OR installed = ?4)
@@ -620,6 +685,62 @@ func (q *Queries) QueryExtensions(ctx context.Context, arg QueryExtensionsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const setExtensionEnabled = `-- name: SetExtensionEnabled :one
+UPDATE extensions SET enabled = ? WHERE package_name = ? RETURNING id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url
+`
+
+type SetExtensionEnabledParams struct {
+	Enabled     bool   `json:"enabled"`
+	PackageName string `json:"package_name"`
+}
+
+func (q *Queries) SetExtensionEnabled(ctx context.Context, arg SetExtensionEnabledParams) (Extension, error) {
+	row := q.db.QueryRowContext(ctx, setExtensionEnabled, arg.Enabled, arg.PackageName)
+	var i Extension
+	err := row.Scan(
+		&i.ID,
+		&i.RepositoryID,
+		&i.PackageName,
+		&i.Name,
+		&i.Version,
+		&i.ContentType,
+		&i.Lang,
+		&i.IconUrl,
+		&i.IconLocalPath,
+		&i.ApkUrl,
+		&i.JarUrl,
+		&i.JarPath,
+		&i.Installed,
+		&i.Enabled,
+		&i.DiscoveredAt,
+		&i.InstalledAt,
+		&i.InstalledVersion,
+		&i.NeedsUpdate,
+		&i.IsNsfw,
+		&i.SupportsLatest,
+		&i.SourceID,
+		&i.BaseUrl,
+	)
+	return i, err
+}
+
+const uninstallExtensionLanguages = `-- name: UninstallExtensionLanguages :exec
+UPDATE extensions SET installed = FALSE, jar_path = NULL, installed_version = NULL, installed_at = NULL
+WHERE substr(package_name, 1, length(?1) + 1) = ?1 || '#'
+  AND package_name NOT IN (SELECT value FROM json_each(?2))
+`
+
+type UninstallExtensionLanguagesParams struct {
+	PackageName interface{} `json:"package_name"`
+	Keep        interface{} `json:"keep"`
+}
+
+// Languages of an extension it no longer offers, or all of them once it's uninstalled.
+func (q *Queries) UninstallExtensionLanguages(ctx context.Context, arg UninstallExtensionLanguagesParams) error {
+	_, err := q.db.ExecContext(ctx, uninstallExtensionLanguages, arg.PackageName, arg.Keep)
+	return err
 }
 
 const updateExtensionIconLocalPath = `-- name: UpdateExtensionIconLocalPath :exec
@@ -756,6 +877,43 @@ func (q *Queries) UpsertExtension(ctx context.Context, arg UpsertExtensionParams
 		&i.BaseUrl,
 	)
 	return i, err
+}
+
+const upsertExtensionLanguage = `-- name: UpsertExtensionLanguage :exec
+INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, icon_url, apk_url, jar_url, jar_path,
+    installed, enabled, installed_at, installed_version, is_nsfw, supports_latest, source_id, base_url)
+SELECT e.repository_id, ?1, e.name, e.version, ?2, ?3, e.icon_url, e.apk_url, e.jar_url, e.jar_path,
+    TRUE, FALSE, e.installed_at, e.installed_version, e.is_nsfw, ?4, ?5, ?6
+FROM extensions e WHERE e.id = ?7
+ON CONFLICT(package_name) DO UPDATE SET
+    repository_id = excluded.repository_id, name = excluded.name, version = excluded.version, content_type = excluded.content_type,
+    lang = excluded.lang, icon_url = excluded.icon_url, apk_url = excluded.apk_url, jar_url = excluded.jar_url, jar_path = excluded.jar_path,
+    installed = TRUE, installed_at = excluded.installed_at, installed_version = excluded.installed_version, is_nsfw = excluded.is_nsfw,
+    supports_latest = excluded.supports_latest, source_id = excluded.source_id, base_url = excluded.base_url
+`
+
+type UpsertExtensionLanguageParams struct {
+	PackageName    string `json:"package_name"`
+	ContentType    string `json:"content_type"`
+	Lang           string `json:"lang"`
+	SupportsLatest bool   `json:"supports_latest"`
+	SourceID       int64  `json:"source_id"`
+	BaseUrl        string `json:"base_url"`
+	ExtensionID    int64  `json:"extension_id"`
+}
+
+// A further language starts switched off; the extension's own row decides everything else.
+func (q *Queries) UpsertExtensionLanguage(ctx context.Context, arg UpsertExtensionLanguageParams) error {
+	_, err := q.db.ExecContext(ctx, upsertExtensionLanguage,
+		arg.PackageName,
+		arg.ContentType,
+		arg.Lang,
+		arg.SupportsLatest,
+		arg.SourceID,
+		arg.BaseUrl,
+		arg.ExtensionID,
+	)
+	return err
 }
 
 const upsertSideloadedExtension = `-- name: UpsertSideloadedExtension :one

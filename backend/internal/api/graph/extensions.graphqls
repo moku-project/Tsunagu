@@ -65,6 +65,8 @@ extend type Query {
     offset: Int = 0
   ): ExtensionPage!
   sourcePreferences(extensionId: ID!): [SourcePreference!]!
+  "An extension's own source first, then one per further language it offers, named \"package#sourceId\"."
+  extensionSources(packageName: String!): [Extension!]!
 }
 
 extend type Mutation {
@@ -78,4 +80,6 @@ extend type Mutation {
   installExternalExtension(url: String!): Extension!
   uninstallExtension(packageName: String!): Extension!
   updateExtension(packageName: String!): Extension!
+  "Shows or hides a source among those to browse; its titles keep working either way. A further language starts hidden."
+  setExtensionEnabled(packageName: String!, enabled: Boolean!): Extension!
 }

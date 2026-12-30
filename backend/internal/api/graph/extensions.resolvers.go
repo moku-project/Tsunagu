@@ -98,7 +98,7 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 	if err != nil {
 		return nil, err
 	}
-	ext = r.persistSupportsLatest(ctx, ext, loaded)
+	ext = r.Sy.RecordLoaded(ctx, ext, loaded.GetExtensions())
 	if r.Ms != nil {
 		r.Ms.ExtensionsChanged()
 	}
@@ -155,7 +155,18 @@ func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName stri
 	if err != nil {
 		return nil, err
 	}
-	ext = r.persistSupportsLatest(ctx, ext, loaded)
+	ext = r.Sy.RecordLoaded(ctx, ext, loaded.GetExtensions())
+	return toExtension(ext), nil
+}
+
+func (r *mutationResolver) SetExtensionEnabled(ctx context.Context, packageName string, enabled bool) (*model.Extension, error) {
+	ext, err := r.Sy.SetExtensionEnabled(ctx, packageName, enabled)
+	if err != nil {
+		return nil, err
+	}
+	if enabled {
+		r.Sy.WakePrefetch()
+	}
 	return toExtension(ext), nil
 }
 
@@ -234,4 +245,12 @@ func (r *queryResolver) SourcePreferences(ctx context.Context, extensionID strin
 		return nil, err
 	}
 	return toSourcePreferences(resp.GetPreferences()), nil
+}
+
+func (r *queryResolver) ExtensionSources(ctx context.Context, packageName string) ([]*model.Extension, error) {
+	exts, err := r.Sy.ExtensionSources(ctx, packageName)
+	if err != nil {
+		return nil, err
+	}
+	return mapAll(exts, toExtension), nil
 }

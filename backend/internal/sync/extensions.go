@@ -3,6 +3,7 @@ package sync
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -76,11 +77,15 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 		JarPath: sql.NullString{String: "", Valid: false},
 		ID:      saved.ID,
 	})
-	if err == nil {
-		// The sandbox loaded it while peeking, so its pages can be asked for now.
-		s.WakePrefetch()
+	if err != nil {
+		return installed, err
 	}
-	return installed, err
+	// The sandbox loaded it while peeking, so its languages and pages can be asked for now.
+	if loaded, err := c.ListLoadedExtensions(ctx); err == nil {
+		installed = s.RecordLoaded(ctx, installed, loaded.GetExtensions())
+	}
+	s.WakePrefetch()
+	return installed, nil
 }
 
 func (s *Syncer) ListAvailableExtensions(ctx context.Context, repositoryID int64) ([]sqlcgen.Extension, error) {
@@ -238,8 +243,45 @@ func (s *Syncer) UninstallExtension(ctx context.Context, packageName string) (sq
 	if err != nil {
 		return sqlcgen.Extension{}, err
 	}
+	if err := s.q.UninstallExtensionLanguages(ctx, sqlcgen.UninstallExtensionLanguagesParams{PackageName: packageName, Keep: "[]"}); err != nil {
+		return sqlcgen.Extension{}, err
+	}
 	s.removeExtensionFiles(ext)
 	return updated, nil
+}
+
+// RecordLoaded keeps what the sandbox reports about an extension it loaded, with a source of its own for each further language.
+func (s *Syncer) RecordLoaded(ctx context.Context, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) sqlcgen.Extension {
+	keep := []string{}
+	for _, l := range loaded {
+		switch {
+		case l.GetId() == ext.PackageName:
+			ext = s.PersistExtensionMeta(ctx, ext, l)
+		case repository.BasePackage(l.GetId()) == ext.PackageName:
+			keep = append(keep, l.GetId())
+			if err := s.q.UpsertExtensionLanguage(ctx, sqlcgen.UpsertExtensionLanguageParams{
+				PackageName: l.GetId(), ContentType: strings.ToLower(l.GetContentType().String()), Lang: strings.ToLower(l.GetLang()),
+				SupportsLatest: l.GetSupportsLatest(), SourceID: l.GetSourceId(), BaseUrl: l.GetBaseUrl(), ExtensionID: ext.ID,
+			}); err != nil {
+				log.Printf("sync: record the %s language of %s: %v", l.GetLang(), ext.PackageName, err)
+			}
+		}
+	}
+	keepJSON, _ := json.Marshal(keep)
+	if err := s.q.UninstallExtensionLanguages(ctx, sqlcgen.UninstallExtensionLanguagesParams{PackageName: ext.PackageName, Keep: string(keepJSON)}); err != nil {
+		log.Printf("sync: drop languages %s no longer offers: %v", ext.PackageName, err)
+	}
+	return ext
+}
+
+// ExtensionSources is an extension's own source, then one per further language it offers.
+func (s *Syncer) ExtensionSources(ctx context.Context, packageName string) ([]sqlcgen.Extension, error) {
+	return s.q.ListExtensionSources(ctx, packageName)
+}
+
+// SetExtensionEnabled shows or hides a source among those to browse; its titles keep working either way.
+func (s *Syncer) SetExtensionEnabled(ctx context.Context, packageName string, on bool) (sqlcgen.Extension, error) {
+	return s.q.SetExtensionEnabled(ctx, sqlcgen.SetExtensionEnabledParams{Enabled: on, PackageName: packageName})
 }
 
 func (s *Syncer) removeExtensionFiles(ext sqlcgen.Extension) {

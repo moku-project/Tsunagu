@@ -173,6 +173,14 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			res.Warnings = append(res.Warnings, fmt.Sprintf("skipped %q: matching source not installed", bm.Title))
 			return nil
 		}
+		// A language the backup reads from is one to browse too.
+		if !ext.Enabled {
+			if err := q.EnableExtension(ctx, ext.ID); err != nil {
+				return err
+			}
+			ext.Enabled = true
+			extBySourceID[bm.Source] = ext
+		}
 
 		// An entry that is already a source of a title (even a fallback one) lands on that title.
 		m, src, err := titles.ForSource(ctx, q, titles.Listing{

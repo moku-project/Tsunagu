@@ -25,6 +25,7 @@ import (
 	"tsunagu/backend/internal/auth"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/mokusync"
+	"tsunagu/backend/internal/repository"
 	"tsunagu/backend/internal/sandbox"
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 	"tsunagu/backend/internal/sync"
@@ -44,7 +45,10 @@ func reloadInstalledExtensions(ctx context.Context, sy *sync.Syncer, sc *sandbox
 	toLoad := make([]*sandboxv1.ExtensionToLoad, 0, len(installed))
 	sandboxOnly := 0
 	for _, ext := range installed {
-		// Sideloads live only in the sandbox's extensions dir.
+		// A further language loads with its extension; sideloads live only in the sandbox's extensions dir.
+		if repository.BasePackage(ext.PackageName) != ext.PackageName {
+			continue
+		}
 		if !ext.JarPath.Valid || ext.JarPath.String == "" {
 			sandboxOnly++
 			continue
@@ -72,13 +76,14 @@ func reloadInstalledExtensions(ctx context.Context, sy *sync.Syncer, sc *sandbox
 	if err != nil {
 		return err
 	}
-	byPackage := make(map[string]sqlcgen.Extension, len(installed))
-	for _, ext := range installed {
-		byPackage[ext.PackageName] = ext
-	}
+	byPackage := map[string][]*sandboxv1.Extension{}
 	for _, loaded := range resp.GetExtensions() {
-		if ext, ok := byPackage[loaded.GetId()]; ok {
-			sy.PersistExtensionMeta(ctx, ext, loaded)
+		pkg := repository.BasePackage(loaded.GetId())
+		byPackage[pkg] = append(byPackage[pkg], loaded)
+	}
+	for _, ext := range installed {
+		if loaded, ok := byPackage[ext.PackageName]; ok {
+			sy.RecordLoaded(ctx, ext, loaded)
 		}
 	}
 	return nil

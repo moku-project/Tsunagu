@@ -85,6 +85,7 @@ type Querier interface {
 	DeleteUserContentFilterRules(ctx context.Context) error
 	DismissDuplicate(ctx context.Context, arg DismissDuplicateParams) error
 	DismissMetadata(ctx context.Context, arg DismissMetadataParams) error
+	EnableExtension(ctx context.Context, id int64) error
 	// No row when the chapter is already queued, downloading, or downloaded.
 	// Files on record block it whatever the history says, since a new download would replace them.
 	EnqueueDownload(ctx context.Context, chapterID int64) (Download, error)
@@ -165,6 +166,8 @@ type Querier interface {
 	ListDownloadsWithRecentDone(ctx context.Context, doneLimit int64) ([]ListDownloadsWithRecentDoneRow, error)
 	ListDueChapterDeletions(ctx context.Context, deleteAt time.Time) ([]ListDueChapterDeletionsRow, error)
 	ListExtensionLanguages(ctx context.Context, arg ListExtensionLanguagesParams) ([]string, error)
+	// An extension's own row first, then one per further language it offers.
+	ListExtensionSources(ctx context.Context, packageName string) ([]Extension, error)
 	ListExtensionsByRepository(ctx context.Context, repositoryID int64) ([]Extension, error)
 	ListExtensionsWithoutTitles(ctx context.Context) ([]int64, error)
 	ListFirstMangaPagePathsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListFirstMangaPagePathsByChapterIDsRow, error)
@@ -287,6 +290,7 @@ type Querier interface {
 	SetChapterNumber(ctx context.Context, arg SetChapterNumberParams) error
 	SetDetailsAttempted(ctx context.Context, id int64) error
 	SetDownloadPosition(ctx context.Context, arg SetDownloadPositionParams) error
+	SetExtensionEnabled(ctx context.Context, arg SetExtensionEnabledParams) (Extension, error)
 	SetFolderContentTypes(ctx context.Context, arg SetFolderContentTypesParams) (Folder, error)
 	SetFolderSortOrder(ctx context.Context, arg SetFolderSortOrderParams) (Folder, error)
 	SetLastLibraryUpdateAt(ctx context.Context, lastLibraryUpdateAt sql.NullTime) error
@@ -311,6 +315,8 @@ type Querier interface {
 	TouchMediaViewed(ctx context.Context, id int64) error
 	TouchRepositorySync(ctx context.Context, id int64) error
 	UndismissMetadata(ctx context.Context, arg UndismissMetadataParams) error
+	// Languages of an extension it no longer offers, or all of them once it's uninstalled.
+	UninstallExtensionLanguages(ctx context.Context, arg UninstallExtensionLanguagesParams) error
 	UpdateAutomationSettings(ctx context.Context, arg UpdateAutomationSettingsParams) (AutomationSetting, error)
 	UpdateChapterExternalID(ctx context.Context, arg UpdateChapterExternalIDParams) error
 	UpdateDownloadProgress(ctx context.Context, arg UpdateDownloadProgressParams) error
@@ -329,6 +335,8 @@ type Querier interface {
 	UpsertAnimeEpisodeStream(ctx context.Context, arg UpsertAnimeEpisodeStreamParams) error
 	// Another repo's sync doesn't take over a row; a sideloaded row is handed back.
 	UpsertExtension(ctx context.Context, arg UpsertExtensionParams) (Extension, error)
+	// A further language starts switched off; the extension's own row decides everything else.
+	UpsertExtensionLanguage(ctx context.Context, arg UpsertExtensionLanguageParams) error
 	UpsertMangaPage(ctx context.Context, arg UpsertMangaPageParams) error
 	UpsertMediaAutomation(ctx context.Context, arg UpsertMediaAutomationParams) (MediaAutomation, error)
 	UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLinkParams) (MetadataLink, error)
