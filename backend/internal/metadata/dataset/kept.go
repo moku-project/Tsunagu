@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,8 +17,8 @@ import (
 
 const indexFile = "tsunagu-index.sqlite"
 
-// indexVersion changes with nameKeys or the index's tables; an index of another version is downloaded again.
-const indexVersion = 1
+// indexVersion changes with nameKeys or the index's tables; an index of another version is rebuilt from the dump.
+const indexVersion = 2
 
 // kept is a dump left on disk after its import, with an index of its names and AniList entries so one title matches without reading it whole.
 type kept struct {
@@ -27,30 +26,48 @@ type kept struct {
 	index *sql.DB
 }
 
-func openKept(ctx context.Context, dl metadata.Download, dir string) (*kept, error) {
+// openKept opens the dump kept in dir; rebuilt says its index was of another version and made again.
+func openKept(ctx context.Context, dl metadata.Download, dir string) (k *kept, rebuilt bool, err error) {
 	path := filepath.Join(dir, indexFile)
 	if _, err := os.Stat(path); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	d, err := dl.Open(ctx, dir)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	ix, err := db.OpenRaw(path)
+	ix, err := openIndex(ctx, path)
+	if errors.Is(err, errStaleIndex) {
+		rebuilt = true
+		if err = os.Remove(path); err == nil {
+			if err = buildIndex(ctx, d, dir); err == nil {
+				ix, err = openIndex(ctx, path)
+			}
+		}
+	}
 	if err != nil {
 		d.Close()
+		return nil, false, err
+	}
+	return &kept{dump: d, index: ix}, rebuilt, nil
+}
+
+var errStaleIndex = errors.New("index of another version")
+
+func openIndex(ctx context.Context, path string) (*sql.DB, error) {
+	ix, err := db.OpenRaw(path)
+	if err != nil {
 		return nil, err
 	}
 	var v int
 	if err := ix.QueryRowContext(ctx, `PRAGMA user_version`).Scan(&v); err != nil || v != indexVersion {
-		d.Close()
 		ix.Close()
 		if err == nil {
-			err = fmt.Errorf("index version %d, want %d: %w", v, indexVersion, fs.ErrNotExist)
+			err = errStaleIndex
 		}
 		return nil, err
 	}
-	return &kept{dump: d, index: ix}, nil
+	return ix, nil
 }
 
 func (k *kept) Close() {

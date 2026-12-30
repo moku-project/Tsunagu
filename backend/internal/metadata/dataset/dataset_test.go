@@ -282,6 +282,64 @@ func TestAKeptDatabaseMatchesUnmatchedTitlesByAnyOfTheirNames(t *testing.T) {
 	}
 }
 
+// keptDownload opens a dump already on disk and never downloads.
+type keptDownload struct {
+	hangingDownload
+	dump fakeDump
+}
+
+func (k keptDownload) Open(context.Context, string) (metadata.Dump, error) { return k.dump, nil }
+
+type countRecomputes struct{ n *int }
+
+func (c countRecomputes) RecomputeAll(context.Context) error {
+	*c.n++
+	return nil
+}
+
+func TestAStaleIndexIsRebuiltAndMatchesTitlesSpacedDifferently(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := conn.Exec(`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES
+		(1, 'a', 'manga', 'Kumo Desu ga, Nani ka?', CURRENT_TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	d := fakeDump{names: map[int64][]string{10: {"Kumo desuga, Nanika?"}}}
+	on := func() (bool, error) { return true, nil }
+	var recomputes int
+	src := metadata.Source{Key: "test", Covers: []metadata.ContentType{metadata.Manga}, Download: keptDownload{dump: d}}
+	im := New(conn, t.TempDir(), src, Settings{Enabled: on, Keep: on, AllowMetered: func() bool { return true }}, countRecomputes{&recomputes})
+	if err := os.MkdirAll(im.keptDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := buildIndex(context.Background(), d, im.keptDir()); err != nil {
+		t.Fatal(err)
+	}
+	ix, err := db.OpenRaw(filepath.Join(im.keptDir(), indexFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ix.Exec(`PRAGMA user_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	ix.Close()
+
+	im.settleKept(context.Background())
+	t.Cleanup(im.closeKept)
+	if !im.holding() {
+		t.Fatal("a stale index was dropped instead of rebuilt")
+	}
+	if got := linkOf(t, conn, 1); got != "10" {
+		t.Errorf("title matched %q, want 10", got)
+	}
+	if recomputes != 1 {
+		t.Errorf("recomputed %d times, want 1", recomputes)
+	}
+}
+
 func TestSwitchingKeepOffDeletesTheKeptDatabaseButAFailedReadDoesNot(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {

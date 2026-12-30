@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -401,11 +402,11 @@ type nameKey struct {
 	stripped bool
 }
 
-// nameKeys is how a name is compared: its normalized form, and without a trailing "(Author)" or "[Year]".
+// nameKeys is how a name is compared: normalized with spaces dropped, as romaji spacing varies, and without a trailing "(Author)" or "[Year]".
 func nameKeys(name string) []nameKey {
 	var keys []nameKey
 	for i, n := range []string{name, bracketed.ReplaceAllString(name, "")} {
-		norm := titlematch.Normalize(n)
+		norm := strings.ReplaceAll(titlematch.Normalize(n), " ", "")
 		if norm == "" {
 			continue
 		}

@@ -410,10 +410,13 @@ func (im *Importer) settleKept(ctx context.Context) {
 	if im.kept != nil {
 		return
 	}
-	k, err := openKept(ctx, im.src.Download, im.keptDir())
+	k, rebuilt, err := openKept(ctx, im.src.Download, im.keptDir())
 	switch {
 	case err == nil:
 		im.kept, im.keptBytes = k, dirSize(im.keptDir())
+		if rebuilt {
+			im.matchUnmatched(ctx)
+		}
 	case !errors.Is(err, fs.ErrNotExist):
 		log.Printf("%s: open the kept database: %v", im.src.Key, err)
 		im.dropLocked()
@@ -430,13 +433,27 @@ func (im *Importer) adopt(ctx context.Context, tmp string) {
 		log.Printf("%s: keep the database: %v", im.src.Key, err)
 		return
 	}
-	k, err := openKept(ctx, im.src.Download, dir)
+	k, _, err := openKept(ctx, im.src.Download, dir)
 	if err != nil {
 		log.Printf("%s: open the kept database: %v", im.src.Key, err)
 		im.dropLocked()
 		return
 	}
 	im.kept, im.keptBytes = k, dirSize(dir)
+}
+
+// matchUnmatched matches every title with no match yet, once an index rebuilt with new name keys may find more of them.
+func (im *Importer) matchUnmatched(ctx context.Context) {
+	res, err := im.kept.match(ctx, im.db, im.src, nil)
+	if err != nil {
+		log.Printf("%s: match titles against the rebuilt index: %v", im.src.Key, err)
+	}
+	if res.Matched > 0 {
+		log.Printf("%s: matched %d more titles against the rebuilt index", im.src.Key, res.Matched)
+		if err := im.recompute.RecomputeAll(ctx); err != nil {
+			log.Printf("%s: recompute: %v", im.src.Key, err)
+		}
+	}
 }
 
 func (im *Importer) dropLocked() {
