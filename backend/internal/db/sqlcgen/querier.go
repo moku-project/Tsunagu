@@ -128,6 +128,8 @@ type Querier interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	GetTrackerAccount(ctx context.Context, trackerType string) (TrackerAccount, error)
 	GetTrackerLink(ctx context.Context, id int64) (TrackerLink, error)
+	// Skipped when this chapter's history already reaches that far, so restoring a backup twice doesn't count it twice.
+	ImportChapterHistory(ctx context.Context, arg ImportChapterHistoryParams) error
 	// A new title from its first source; sync_key is set here because the library trigger reads it on insert.
 	InsertSourceMedia(ctx context.Context, arg InsertSourceMediaParams) (Medium, error)
 	LatestChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error)
@@ -147,6 +149,7 @@ type Querier interface {
 	ListChapterAlternates(ctx context.Context, id int64) ([]Chapter, error)
 	// Chapters in reading order with what automation needs to know about each.
 	ListChapterAutomationState(ctx context.Context, mediaID int64) ([]ListChapterAutomationStateRow, error)
+	ListChapterHistoryByMedia(ctx context.Context, mediaID int64) ([]ListChapterHistoryByMediaRow, error)
 	ListChapterUpdates(ctx context.Context, arg ListChapterUpdatesParams) ([]ListChapterUpdatesRow, error)
 	ListChaptersByIDs(ctx context.Context, ids []int64) ([]Chapter, error)
 	// The title's chapter list: its active source's chapters.
@@ -211,6 +214,7 @@ type Querier interface {
 	ListMetadataTags(ctx context.Context, mediaID int64) ([]MetadataTag, error)
 	ListNamesToMatch(ctx context.Context, ids interface{}) ([]ListNamesToMatchRow, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
+	ListReadingPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingPage, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
 	// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
 	ListReadingProgressByMedia(ctx context.Context, mediaID int64) ([]ReadingProgress, error)
@@ -305,6 +309,8 @@ type Querier interface {
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
 	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error
+	// Written the way CURRENT_TIMESTAMP writes it, so it sorts among the rest.
+	SetReadingProgressTime(ctx context.Context, arg SetReadingProgressTimeParams) error
 	// description is a provider's, null when the active source's applies.
 	SetResolvedDetails(ctx context.Context, arg SetResolvedDetailsParams) error
 	SetSetting(ctx context.Context, arg SetSettingParams) error

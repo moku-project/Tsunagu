@@ -126,11 +126,12 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 		accountByType[a.TrackerType] = a
 	}
 
+	// A title names its categories by their order, as Mihon restores them.
 	catFolderID := make(map[int64]int64, len(b.Categories))
-	for i, c := range b.Categories {
+	for _, c := range b.Categories {
 		existing, err := q.GetCustomFolderByName(ctx, c.Name)
 		if err == nil {
-			catFolderID[int64(i)] = existing.ID
+			catFolderID[c.Order] = existing.ID
 			continue
 		}
 		if err != sql.ErrNoRows {
@@ -140,7 +141,10 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		catFolderID[int64(i)] = created.ID
+		if _, err := q.SetFolderSortOrder(ctx, sqlcgen.SetFolderSortOrderParams{SortOrder: c.Order, ID: created.ID}); err != nil {
+			return nil, nil, nil, err
+		}
+		catFolderID[c.Order] = created.ID
 		res.CategoriesImported++
 	}
 
@@ -214,6 +218,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		}
 	}
 
+	chapterByURL := make(map[string]int64, len(bm.Chapters))
 	for _, bc := range bm.Chapters {
 		ch, err := q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
 			MediaID:     media.ID,
@@ -228,6 +233,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		if err != nil {
 			return err
 		}
+		chapterByURL[bc.Url] = ch.ID
 		if bc.Bookmark {
 			if _, err := q.SetChapterBookmarked(ctx, sqlcgen.SetChapterBookmarkedParams{
 				Bookmarked: true, ID: ch.ID, MediaID: media.ID,
@@ -244,6 +250,34 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			}); err != nil {
 				return err
 			}
+		} else if bc.LastPageRead > 0 {
+			if _, err := q.RecordReadingProgress(ctx, sqlcgen.RecordReadingProgressParams{MediaID: media.ID, ChapterID: ch.ID}); err != nil {
+				return err
+			}
+			// Mihon counts pages from 0, Moku from 1.
+			if err := q.SetReadingPage(ctx, sqlcgen.SetReadingPageParams{ChapterID: ch.ID, Page: bc.LastPageRead + 1}); err != nil {
+				return err
+			}
+		}
+	}
+
+	for _, bh := range bm.History {
+		chID, ok := chapterByURL[bh.Url]
+		if !ok || bh.LastRead <= 0 {
+			continue
+		}
+		if err := q.ImportChapterHistory(ctx, sqlcgen.ImportChapterHistoryParams{
+			ID:         fmt.Sprintf("mihon-%d-%d", chID, bh.LastRead),
+			MediaID:    media.ID,
+			ChapterID:  sql.NullInt64{Int64: chID, Valid: true},
+			StartedAt:  bh.LastRead - max(0, bh.ReadDuration),
+			EndedAt:    bh.LastRead,
+			DurationMs: max(0, bh.ReadDuration),
+		}); err != nil {
+			return err
+		}
+		if err := q.SetReadingProgressTime(ctx, sqlcgen.SetReadingProgressTimeParams{ReadAtMs: bh.LastRead, ChapterID: chID}); err != nil {
+			return err
 		}
 	}
 

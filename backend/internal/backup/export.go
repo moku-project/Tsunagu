@@ -88,28 +88,29 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 		}
 	}
 
-	folderRows, err := q.ListFoldersByMediaIDs(ctx, mediaIDs)
+	folders, err := q.ListFolders(ctx)
 	if err != nil {
 		return nil, err
 	}
 	categoryIndexByFolderID := make(map[int64]int64)
 	var categories []*mihonpb.BackupCategory
-	foldersByMedia := make(map[int64][]int64)
-	for _, row := range folderRows {
-		if row.Kind != "custom" {
+	for _, f := range folders {
+		if f.Kind != "custom" {
 			continue
 		}
-		idx, ok := categoryIndexByFolderID[row.ID]
-		if !ok {
-			idx = int64(len(categories))
-			categoryIndexByFolderID[row.ID] = idx
-			categories = append(categories, &mihonpb.BackupCategory{
-				Name:  row.Name,
-				Order: idx,
-				Id:    idx,
-			})
+		idx := int64(len(categories))
+		categoryIndexByFolderID[f.ID] = idx
+		categories = append(categories, &mihonpb.BackupCategory{Name: f.Name, Order: idx, Id: idx})
+	}
+	folderRows, err := q.ListFoldersByMediaIDs(ctx, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	foldersByMedia := make(map[int64][]int64)
+	for _, row := range folderRows {
+		if idx, ok := categoryIndexByFolderID[row.ID]; ok {
+			foldersByMedia[row.MediaID] = append(foldersByMedia[row.MediaID], idx)
 		}
-		foldersByMedia[row.MediaID] = append(foldersByMedia[row.MediaID], idx)
 	}
 
 	genreRows, err := q.ListGenresByMediaIDs(ctx, mediaIDs)
@@ -165,6 +166,17 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 		for _, p := range progress {
 			progressByChapter[p.ChapterID] = p
 		}
+		var pages []sqlcgen.ReadingPage
+		if len(chapterIDs) > 0 {
+			if pages, err = q.ListReadingPagesByChapterIDs(ctx, chapterIDs); err != nil {
+				return nil, err
+			}
+		}
+		pageByChapter := make(map[int64]int64, len(pages))
+		for _, p := range pages {
+			pageByChapter[p.ChapterID] = p.Page
+		}
+		urlByChapter := make(map[int64]string, len(chapters))
 
 		bkChapters := make([]*mihonpb.BackupChapter, 0, len(chapters))
 		for _, c := range chapters {
@@ -181,8 +193,23 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 			if p, ok := progressByChapter[c.ID]; ok {
 				bc.Read = p.Completed
 			}
+			if page := pageByChapter[c.ID]; page > 0 && !bc.Read {
+				bc.LastPageRead = page - 1
+			}
+			urlByChapter[c.ID] = c.ExternalID
 			bc.Bookmark = c.Bookmarked
 			bkChapters = append(bkChapters, bc)
+		}
+
+		historyRows, err := q.ListChapterHistoryByMedia(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		var history []*mihonpb.BackupHistory
+		for _, h := range historyRows {
+			if url, ok := urlByChapter[h.ChapterID.Int64]; ok {
+				history = append(history, &mihonpb.BackupHistory{Url: url, LastRead: h.LastRead, ReadDuration: h.ReadDuration})
+			}
 		}
 
 		var tracking []*mihonpb.BackupTracking
@@ -217,6 +244,7 @@ func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {
 			Chapters:    bkChapters,
 			Categories:  foldersByMedia[m.ID],
 			Tracking:    tracking,
+			History:     history,
 			Favorite:    true,
 			Initialized: m.DetailsFetchedAt.Valid,
 		}

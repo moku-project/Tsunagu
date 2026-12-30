@@ -82,3 +82,24 @@ WHERE c.source_id = ? ORDER BY rp.updated_at DESC;
 -- name: SetReadingPage :exec
 INSERT INTO reading_pages (chapter_id, page) VALUES (?, ?)
 ON CONFLICT(chapter_id) DO UPDATE SET page = excluded.page;
+
+-- name: ListReadingPagesByChapterIDs :many
+SELECT * FROM reading_pages WHERE chapter_id IN (sqlc.slice('chapter_ids'));
+
+-- name: SetReadingProgressTime :exec
+-- Written the way CURRENT_TIMESTAMP writes it, so it sorts among the rest.
+UPDATE reading_progress SET updated_at = datetime(CAST(sqlc.arg(read_at_ms) AS INTEGER) / 1000, 'unixepoch') WHERE chapter_id = sqlc.arg(chapter_id);
+
+-- name: ImportChapterHistory :exec
+-- Skipped when this chapter's history already reaches that far, so restoring a backup twice doesn't count it twice.
+INSERT OR IGNORE INTO reading_sessions (id, media_id, start_chapter_id, end_chapter_id, started_at, ended_at, duration_ms)
+SELECT sqlc.arg(id), sqlc.arg(media_id), sqlc.arg(chapter_id), sqlc.arg(chapter_id), sqlc.arg(started_at), sqlc.arg(ended_at), sqlc.arg(duration_ms)
+WHERE NOT EXISTS (
+    SELECT 1 FROM reading_sessions WHERE end_chapter_id = sqlc.arg(chapter_id) AND ended_at >= sqlc.arg(ended_at)
+);
+
+-- name: ListChapterHistoryByMedia :many
+SELECT end_chapter_id AS chapter_id, CAST(MAX(ended_at) AS INTEGER) AS last_read, CAST(SUM(duration_ms) AS INTEGER) AS read_duration
+FROM reading_sessions
+WHERE media_id = ? AND end_chapter_id IS NOT NULL AND hidden = 0
+GROUP BY end_chapter_id;

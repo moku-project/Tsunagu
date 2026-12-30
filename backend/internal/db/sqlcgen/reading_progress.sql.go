@@ -11,6 +11,36 @@ import (
 	"strings"
 )
 
+const importChapterHistory = `-- name: ImportChapterHistory :exec
+INSERT OR IGNORE INTO reading_sessions (id, media_id, start_chapter_id, end_chapter_id, started_at, ended_at, duration_ms)
+SELECT ?1, ?2, ?3, ?3, ?4, ?5, ?6
+WHERE NOT EXISTS (
+    SELECT 1 FROM reading_sessions WHERE end_chapter_id = ?3 AND ended_at >= ?5
+)
+`
+
+type ImportChapterHistoryParams struct {
+	ID         string        `json:"id"`
+	MediaID    int64         `json:"media_id"`
+	ChapterID  sql.NullInt64 `json:"chapter_id"`
+	StartedAt  int64         `json:"started_at"`
+	EndedAt    int64         `json:"ended_at"`
+	DurationMs int64         `json:"duration_ms"`
+}
+
+// Skipped when this chapter's history already reaches that far, so restoring a backup twice doesn't count it twice.
+func (q *Queries) ImportChapterHistory(ctx context.Context, arg ImportChapterHistoryParams) error {
+	_, err := q.db.ExecContext(ctx, importChapterHistory,
+		arg.ID,
+		arg.MediaID,
+		arg.ChapterID,
+		arg.StartedAt,
+		arg.EndedAt,
+		arg.DurationMs,
+	)
+	return err
+}
+
 const latestReadingProgressByMediaIDs = `-- name: LatestReadingProgressByMediaIDs :many
 SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp
 WHERE rp.id IN (
@@ -66,6 +96,42 @@ func (q *Queries) LatestReadingProgressByMediaIDs(ctx context.Context, mediaIds 
 	return items, nil
 }
 
+const listChapterHistoryByMedia = `-- name: ListChapterHistoryByMedia :many
+SELECT end_chapter_id AS chapter_id, CAST(MAX(ended_at) AS INTEGER) AS last_read, CAST(SUM(duration_ms) AS INTEGER) AS read_duration
+FROM reading_sessions
+WHERE media_id = ? AND end_chapter_id IS NOT NULL AND hidden = 0
+GROUP BY end_chapter_id
+`
+
+type ListChapterHistoryByMediaRow struct {
+	ChapterID    sql.NullInt64 `json:"chapter_id"`
+	LastRead     int64         `json:"last_read"`
+	ReadDuration int64         `json:"read_duration"`
+}
+
+func (q *Queries) ListChapterHistoryByMedia(ctx context.Context, mediaID int64) ([]ListChapterHistoryByMediaRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChapterHistoryByMedia, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChapterHistoryByMediaRow{}
+	for rows.Next() {
+		var i ListChapterHistoryByMediaRow
+		if err := rows.Scan(&i.ChapterID, &i.LastRead, &i.ReadDuration); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCompletedChapterTitles = `-- name: ListCompletedChapterTitles :many
 
 SELECT c.number, c.title
@@ -89,6 +155,43 @@ func (q *Queries) ListCompletedChapterTitles(ctx context.Context, mediaID int64)
 	for rows.Next() {
 		var i ListCompletedChapterTitlesRow
 		if err := rows.Scan(&i.Number, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadingPagesByChapterIDs = `-- name: ListReadingPagesByChapterIDs :many
+SELECT chapter_id, page FROM reading_pages WHERE chapter_id IN (/*SLICE:chapter_ids*/?)
+`
+
+func (q *Queries) ListReadingPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingPage, error) {
+	query := listReadingPagesByChapterIDs
+	var queryParams []interface{}
+	if len(chapterIds) > 0 {
+		for _, v := range chapterIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:chapter_ids*/?", strings.Repeat(",?", len(chapterIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:chapter_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadingPage{}
+	for rows.Next() {
+		var i ReadingPage
+		if err := rows.Scan(&i.ChapterID, &i.Page); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -369,6 +472,21 @@ type SetReadingPageParams struct {
 
 func (q *Queries) SetReadingPage(ctx context.Context, arg SetReadingPageParams) error {
 	_, err := q.db.ExecContext(ctx, setReadingPage, arg.ChapterID, arg.Page)
+	return err
+}
+
+const setReadingProgressTime = `-- name: SetReadingProgressTime :exec
+UPDATE reading_progress SET updated_at = datetime(CAST(?1 AS INTEGER) / 1000, 'unixepoch') WHERE chapter_id = ?2
+`
+
+type SetReadingProgressTimeParams struct {
+	ReadAtMs  int64 `json:"read_at_ms"`
+	ChapterID int64 `json:"chapter_id"`
+}
+
+// Written the way CURRENT_TIMESTAMP writes it, so it sorts among the rest.
+func (q *Queries) SetReadingProgressTime(ctx context.Context, arg SetReadingProgressTimeParams) error {
+	_, err := q.db.ExecContext(ctx, setReadingProgressTime, arg.ReadAtMs, arg.ChapterID)
 	return err
 }
 
