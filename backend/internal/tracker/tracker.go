@@ -92,10 +92,13 @@ type SearchResult struct {
 }
 
 type LibraryEntry struct {
-	RemoteID      string
-	Title         string
-	TitleRomaji   string
-	TitleEnglish  string
+	RemoteID     string
+	Title        string
+	TitleRomaji  string
+	TitleEnglish string
+	TitleNative  string
+	// Synonyms are other names the tracker lists, without repeats of the titles above.
+	Synonyms      []string
 	Status        Status
 	RemoteStatus  string
 	Progress      float64
@@ -135,6 +138,25 @@ type LibraryLister interface {
 
 func (s Status) Valid() bool {
 	return s >= StatusReading && s <= StatusRereading
+}
+
+// Synonyms trims and dedupes names, dropping any that equal a main title.
+func Synonyms(titles []string, names []string) []string {
+	seen := map[string]bool{}
+	for _, t := range titles {
+		seen[strings.ToLower(strings.TrimSpace(t))] = true
+	}
+	out := []string{}
+	for _, n := range names {
+		n = strings.TrimSpace(n)
+		k := strings.ToLower(n)
+		if n == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, n)
+	}
+	return out
 }
 
 // LegacyStatus reads the AniList words trackerLibrary took before canonical statuses.

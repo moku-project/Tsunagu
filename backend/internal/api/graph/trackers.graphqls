@@ -44,6 +44,10 @@ type TrackerLibraryEntry {
   title: String!
   titleRomaji: String
   titleEnglish: String
+  "The title in its original script, such as Japanese."
+  titleNative: String
+  "Other names the tracker lists for the title."
+  synonyms: [String!]!
   status: String! @deprecated(reason: "The tracker's own status word. Use statusValue.")
   statusValue: Int!
   progress: Float!

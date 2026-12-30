@@ -88,7 +88,9 @@ func TestListLibrary(t *testing.T) {
 											"title": map[string]any{
 												"english": "Chainsaw Man",
 												"romaji":  "Chainsaw Man",
+												"native":  "チェンソーマン",
 											},
+											"synonyms": []string{"CSM", "Chainsaw Man", ""},
 											"coverImage": map[string]any{
 												"large": "https://img.anilist.co/1001.jpg",
 											},
@@ -211,6 +213,12 @@ func TestListLibrary(t *testing.T) {
 	}
 	if entries[1].RemoteID != "1003" || entries[1].Title != "Dan Da Dan" || entries[1].TitleRomaji != "Dandadan" || entries[1].TitleEnglish != "Dan Da Dan" || entries[1].TotalChapters != 150 {
 		t.Errorf("unexpected entry 1: %+v", entries[1])
+	}
+	if entries[0].TitleNative != "チェンソーマン" || strings.Join(entries[0].Synonyms, "|") != "CSM" {
+		t.Errorf("native title and synonyms: %q %q", entries[0].TitleNative, entries[0].Synonyms)
+	}
+	if entries[1].Synonyms == nil || len(entries[1].Synonyms) != 0 {
+		t.Errorf("an entry with no synonyms should get an empty list: %#v", entries[1].Synonyms)
 	}
 
 	// Novel: only Monogatari Novel.

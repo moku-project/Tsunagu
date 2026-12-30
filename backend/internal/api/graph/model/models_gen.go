@@ -943,18 +943,22 @@ type Tracker struct {
 }
 
 type TrackerLibraryEntry struct {
-	RemoteID      string  `json:"remoteId"`
-	Title         string  `json:"title"`
-	TitleRomaji   *string `json:"titleRomaji,omitempty"`
-	TitleEnglish  *string `json:"titleEnglish,omitempty"`
-	Status        string  `json:"status"`
-	StatusValue   int32   `json:"statusValue"`
-	Progress      float64 `json:"progress"`
-	Score         float64 `json:"score"`
-	CoverURL      *string `json:"coverUrl,omitempty"`
-	MediaType     *string `json:"mediaType,omitempty"`
-	URL           *string `json:"url,omitempty"`
-	TotalChapters *int32  `json:"totalChapters,omitempty"`
+	RemoteID     string  `json:"remoteId"`
+	Title        string  `json:"title"`
+	TitleRomaji  *string `json:"titleRomaji,omitempty"`
+	TitleEnglish *string `json:"titleEnglish,omitempty"`
+	// The title in its original script, such as Japanese.
+	TitleNative *string `json:"titleNative,omitempty"`
+	// Other names the tracker lists for the title.
+	Synonyms      []string `json:"synonyms"`
+	Status        string   `json:"status"`
+	StatusValue   int32    `json:"statusValue"`
+	Progress      float64  `json:"progress"`
+	Score         float64  `json:"score"`
+	CoverURL      *string  `json:"coverUrl,omitempty"`
+	MediaType     *string  `json:"mediaType,omitempty"`
+	URL           *string  `json:"url,omitempty"`
+	TotalChapters *int32   `json:"totalChapters,omitempty"`
 }
 
 type TriStateFilter struct {

@@ -150,7 +150,8 @@ type alMedia struct {
 		English string `json:"english"`
 		Native  string `json:"native"`
 	} `json:"title"`
-	Description string `json:"description"`
+	Synonyms    []string `json:"synonyms"`
+	Description string   `json:"description"`
 	CoverImage  struct {
 		Large string `json:"large"`
 	} `json:"coverImage"`
@@ -319,6 +320,7 @@ const alListCollectionDoc = `query($userName: String, $type: MediaType, $statusI
           format
           status
           title { romaji english native }
+          synonyms
           coverImage { large }
         }
       }
@@ -403,6 +405,8 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 					Title:         item.Media.title(),
 					TitleRomaji:   item.Media.Title.Romaji,
 					TitleEnglish:  item.Media.Title.English,
+					TitleNative:   item.Media.Title.Native,
+					Synonyms:      Synonyms([]string{item.Media.Title.Romaji, item.Media.Title.English, item.Media.Title.Native}, item.Media.Synonyms),
 					Status:        statusFromAniList(status),
 					RemoteStatus:  status,
 					Progress:      item.Progress,

@@ -105,8 +105,16 @@ func toTrackerLibraryEntry(e tracker.LibraryEntry) *model.TrackerLibraryEntry {
 		Title:       e.Title,
 		Status:      e.RemoteStatus,
 		StatusValue: int32(e.Status),
+		Synonyms:    e.Synonyms,
 		Progress:    e.Progress,
 		Score:       e.Score,
+	}
+	if m.Synonyms == nil {
+		m.Synonyms = []string{}
+	}
+	if e.TitleNative != "" {
+		v := e.TitleNative
+		m.TitleNative = &v
 	}
 	if e.TitleRomaji != "" {
 		v := e.TitleRomaji
