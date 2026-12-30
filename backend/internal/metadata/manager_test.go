@@ -364,3 +364,14 @@ func TestQueuedLookupsSkipTitlesOutsideTheLibrary(t *testing.T) {
 		t.Fatal("a title outside the library was looked up")
 	}
 }
+
+func TestFirstPicksTheEarliestSourceInOrder(t *testing.T) {
+	m := &Manager{sources: []Source{{Key: AniList}, {Key: "mangabaka"}, {Key: "animedb"}}}
+	links := []sqlcgen.MetadataLink{{Provider: "animedb"}, {Provider: "mangabaka"}}
+	if got := m.First(links); got == nil || got.Provider != "mangabaka" {
+		t.Fatalf("got %+v, want the MangaBaka link", got)
+	}
+	if got := m.First(nil); got != nil {
+		t.Fatalf("got %+v for no links", got)
+	}
+}

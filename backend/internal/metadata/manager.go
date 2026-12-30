@@ -49,6 +49,18 @@ func SettingKey(source, name string) string { return "source." + source + "." + 
 
 func (m *Manager) Sources() []Source { return m.sources }
 
+// First picks the link on the earliest source in order, or nil.
+func (m *Manager) First(links []sqlcgen.MetadataLink) *sqlcgen.MetadataLink {
+	for _, src := range m.sources {
+		for i := range links {
+			if links[i].Provider == src.Key {
+				return &links[i]
+			}
+		}
+	}
+	return nil
+}
+
 func (m *Manager) Source(key string) (Source, error) {
 	for _, s := range m.sources {
 		if s.Key == key {

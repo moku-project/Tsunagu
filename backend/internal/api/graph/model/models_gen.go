@@ -332,12 +332,13 @@ type Media struct {
 	// When any chapter of this title was last read: the same value the LAST_READ_AT library sort uses.
 	LastReadAt *time.Time `json:"lastReadAt,omitempty"`
 	// When the newest chapter of this title was first found on one of its active sources.
-	LatestChapterSeenAt *time.Time     `json:"latestChapterSeenAt,omitempty"`
-	Tags                []string       `json:"tags"`
-	Genres              []string       `json:"genres"`
-	Folders             []*Folder      `json:"folders"`
-	TrackLinks          []*TrackLink   `json:"trackLinks"`
-	Metadata            *MetadataMatch `json:"metadata,omitempty"`
+	LatestChapterSeenAt *time.Time   `json:"latestChapterSeenAt,omitempty"`
+	Tags                []string     `json:"tags"`
+	Genres              []string     `json:"genres"`
+	Folders             []*Folder    `json:"folders"`
+	TrackLinks          []*TrackLink `json:"trackLinks"`
+	// The match on the first metadata source in order that has one.
+	Metadata *MetadataMatch `json:"metadata,omitempty"`
 	// Every metadata provider that covers this kind of work, with the title's match there.
 	MetadataProviders  []*MetadataProvider `json:"metadataProviders"`
 	Source             *Extension          `json:"source,omitempty"`

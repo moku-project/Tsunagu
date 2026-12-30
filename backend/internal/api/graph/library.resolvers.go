@@ -102,8 +102,8 @@ func (r *mediaResolver) TrackLinks(ctx context.Context, obj *model.Media) ([]*mo
 }
 
 func (r *mediaResolver) Metadata(ctx context.Context, obj *model.Media) (*model.MetadataMatch, error) {
-	link, err := loadFor(ctx, LoadersFromContext(ctx).MetadataLinkByMedia, obj.ID)
-	return convertOne(link, err, toMetadataMatch)
+	links, err := loadFor(ctx, LoadersFromContext(ctx).MetadataLinksByMedia, obj.ID)
+	return convertOne(r.Md.First(links), err, toMetadataMatch)
 }
 
 func (r *mediaResolver) MetadataProviders(ctx context.Context, obj *model.Media) ([]*model.MetadataProvider, error) {

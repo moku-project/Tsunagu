@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -12,7 +11,6 @@ import (
 
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/localsource"
-	"tsunagu/backend/internal/metadata"
 )
 
 type Loaders struct {
@@ -32,7 +30,7 @@ type Loaders struct {
 	ExtensionByID          *dataloadgen.Loader[int64, *sqlcgen.Extension]
 	MediaByID              *dataloadgen.Loader[int64, *sqlcgen.Medium]
 	TrackLinksByMedia      *dataloadgen.Loader[int64, []sqlcgen.TrackerLink]
-	MetadataLinkByMedia    *dataloadgen.Loader[int64, *sqlcgen.MetadataLink]
+	MetadataLinksByMedia   *dataloadgen.Loader[int64, []sqlcgen.MetadataLink]
 
 	ProgressByChapter        *dataloadgen.Loader[int64, *sqlcgen.ReadingProgress]
 	LatestDownloadByChapter  *dataloadgen.Loader[int64, *sqlcgen.Download]
@@ -94,8 +92,8 @@ func NewLoaders(q *sqlcgen.Queries) *Loaders {
 			func(r sqlcgen.Medium) (int64, *sqlcgen.Medium) { return r.ID, &r })),
 		TrackLinksByMedia: dataloadgen.NewLoader(many(q.ListTrackerLinksByMediaIDs,
 			func(r sqlcgen.TrackerLink) (int64, sqlcgen.TrackerLink) { return r.MediaID, r })),
-		MetadataLinkByMedia: dataloadgen.NewLoader(one(anilistLinks(q),
-			func(r sqlcgen.MetadataLink) (int64, *sqlcgen.MetadataLink) { return r.MediaID, &r })),
+		MetadataLinksByMedia: dataloadgen.NewLoader(many(q.ListMetadataLinksByMediaIDs,
+			func(r sqlcgen.MetadataLink) (int64, sqlcgen.MetadataLink) { return r.MediaID, r })),
 		ProgressByChapter: dataloadgen.NewLoader(one(q.ListReadingProgressByChapterIDs,
 			func(r sqlcgen.ReadingProgress) (int64, *sqlcgen.ReadingProgress) { return r.ChapterID, &r })),
 		LatestDownloadByChapter: dataloadgen.NewLoader(one(q.GetLatestDownloadsByChapterIDs,
@@ -285,13 +283,6 @@ func downloadFolderPathByMediaFn(q *sqlcgen.Queries) func(context.Context, []int
 			}
 		}
 		return out, nil
-	}
-}
-
-func anilistLinks(q *sqlcgen.Queries) batchQuery[sqlcgen.MetadataLink] {
-	return func(ctx context.Context, ids []int64) ([]sqlcgen.MetadataLink, error) {
-		rows, err := q.ListMetadataLinksByMediaIDs(ctx, ids)
-		return slices.DeleteFunc(rows, func(r sqlcgen.MetadataLink) bool { return r.Provider != metadata.AniList }), err
 	}
 }
 

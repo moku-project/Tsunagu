@@ -42,6 +42,7 @@ type Media {
   genres: [String!]! @goField(forceResolver: true)
   folders: [Folder!]! @goField(forceResolver: true)
   trackLinks: [TrackLink!]! @goField(forceResolver: true)
+  "The match on the first metadata source in order that has one."
   metadata: MetadataMatch @goField(forceResolver: true)
   "Every metadata provider that covers this kind of work, with the title's match there."
   metadataProviders: [MetadataProvider!]! @goField(forceResolver: true)
