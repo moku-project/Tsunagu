@@ -11,7 +11,6 @@ import (
 
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/download"
-	"tsunagu/backend/internal/sandbox"
 	"tsunagu/backend/internal/sleep"
 	syncpkg "tsunagu/backend/internal/sync"
 )
@@ -50,7 +49,6 @@ type Manager struct {
 	q  *sqlcgen.Queries
 	dm *download.Manager
 	sy *syncpkg.Syncer
-	sc *sandbox.SupervisedClient
 
 	// startUpdate syncs the given series in the background; swapped out in tests.
 	startUpdate func(ids []int64) bool
@@ -59,9 +57,9 @@ type Manager struct {
 	mu sync.Mutex
 }
 
-func New(q *sqlcgen.Queries, dm *download.Manager, sy *syncpkg.Syncer, sc *sandbox.SupervisedClient) *Manager {
-	m := &Manager{q: q, dm: dm, sy: sy, sc: sc}
-	m.startUpdate = func(ids []int64) bool { return sy.StartLibraryUpdate(sc, ids) }
+func New(q *sqlcgen.Queries, dm *download.Manager, sy *syncpkg.Syncer) *Manager {
+	m := &Manager{q: q, dm: dm, sy: sy}
+	m.startUpdate = sy.StartLibraryUpdate
 	sy.SetLibraryUpdateHooks(m.onSeriesChecked, m.onUpdateFinished)
 	return m
 }

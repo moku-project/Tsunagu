@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 
+	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/tagvocab"
 )
@@ -228,8 +229,8 @@ func (s *Store) ResolveAll(ctx context.Context) (bool, error) {
 	}
 	// In batches, so other writers aren't locked out for the whole pass.
 	for start := 0; start < len(ids); start += resolveBatch {
-		if err := ctx.Err(); err != nil {
-			return false, err
+		if start > 0 && !db.LetWritersIn(ctx) {
+			return false, ctx.Err()
 		}
 		batch := ids[start:min(start+resolveBatch, len(ids))]
 		if err := s.tx(ctx, func(_ *sql.Tx, q *sqlcgen.Queries) error {

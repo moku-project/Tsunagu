@@ -235,7 +235,11 @@ func Start(opts Options) (*Server, error) {
 	} else if n > 0 {
 		log.Printf("title-name backfill: recorded the names of %d sources", n)
 	}
-	trackerMgr := tracker.NewManager(q, cfg)
+	// Retiring a tracker is deleting its file and its line here.
+	trackerMgr := tracker.NewManager(q, []tracker.Service{
+		tracker.NewAniList(cfg.AniListClientID),
+		tracker.NewMAL(tracker.MALConfig{ClientID: cfg.MALClientID, ClientSecret: cfg.MALClientSecret, PublicURL: cfg.PublicURL}),
+	})
 	// The metadata sources, in the order their details win. Removing one here drops what it stored on the next start.
 	metadataMgr := metadata.NewManager(conn, q, []metadata.Source{anilist.Source(), mangabaka.Source(), animedb.Source()}, cfMgr)
 	if err := metadataMgr.RecordOrder(context.Background()); err != nil {
@@ -351,8 +355,9 @@ func Start(opts Options) (*Server, error) {
 		downloadMgr.SetImageFormat(store.Config().MangaDownloadFormat)
 	})
 
-	automationMgr := automation.New(q, downloadMgr, syncer, supervised)
+	automationMgr := automation.New(q, downloadMgr, syncer)
 	s.goBG(func() { automationMgr.Run(life) })
+	s.goBG(func() { syncer.RunLibraryUpdates(life, supervised) })
 
 	resolveLocalSourceDir := func() string {
 		d := strings.TrimSpace(store.Config().LocalSourceDir)

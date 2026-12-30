@@ -42,7 +42,8 @@ func (s *Syncer) LibraryUpdateTargets(ctx context.Context, folderID *int64) ([]i
 	return ids, nil
 }
 
-func (s *Syncer) StartLibraryUpdate(sc *sandbox.SupervisedClient, ids []int64) bool {
+// StartLibraryUpdate queues an update of ids for RunLibraryUpdates, unless one is already running.
+func (s *Syncer) StartLibraryUpdate(ids []int64) bool {
 	s.updateMu.Lock()
 	if s.updateProg.Running {
 		s.updateMu.Unlock()
@@ -55,20 +56,31 @@ func (s *Syncer) StartLibraryUpdate(sc *sandbox.SupervisedClient, ids []int64) b
 		StartedAt: time.Now(),
 	}
 	s.updateMu.Unlock()
-
-	go s.runLibraryUpdate(sc, ids)
+	s.updates <- ids
 	return true
 }
 
-func (s *Syncer) runLibraryUpdate(sc *sandbox.SupervisedClient, ids []int64) {
-	ctx := context.Background()
+// RunLibraryUpdates runs the updates StartLibraryUpdate queues, one at a time, until ctx ends.
+func (s *Syncer) RunLibraryUpdates(ctx context.Context, sc *sandbox.SupervisedClient) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ids := <-s.updates:
+			s.runLibraryUpdate(ctx, sc, ids)
+		}
+	}
+}
+
+func (s *Syncer) runLibraryUpdate(ctx context.Context, sc *sandbox.SupervisedClient, ids []int64) {
 	defer func() {
 		s.updateMu.Lock()
 		s.updateProg.Running = false
 		s.updateProg.CurrentTitle = ""
 		s.updateProg.FinishedAt = time.Now()
 		s.updateMu.Unlock()
-		if s.onFinished != nil {
+		// An update cut short by shutdown didn't finish.
+		if s.onFinished != nil && ctx.Err() == nil {
 			s.onFinished(ctx)
 		}
 	}()
@@ -99,6 +111,9 @@ func (s *Syncer) runLibraryUpdate(sc *sandbox.SupervisedClient, ids []int64) {
 		c, err := sc.Ensure(ctx)
 		if err == nil {
 			after, err = s.SyncChapters(ctx, c, id)
+		}
+		if ctx.Err() != nil {
+			return
 		}
 		if err != nil {
 			s.updateMu.Lock()

@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"tsunagu/backend/internal/config"
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
@@ -26,17 +25,10 @@ type Manager struct {
 	acctKeys map[int64]string
 }
 
-// The trackers on offer; retiring one is deleting its file and its line here.
-func offered(c *config.Config) []Service {
-	return []Service{
-		NewAniList(c.AniListClientID),
-		NewMAL(MALConfig{ClientID: c.MALClientID, ClientSecret: c.MALClientSecret, PublicURL: c.PublicURL}),
-	}
-}
-
-func NewManager(q *sqlcgen.Queries, c *config.Config) *Manager {
+// services are the trackers on offer, in the order they are listed.
+func NewManager(q *sqlcgen.Queries, services []Service) *Manager {
 	m := &Manager{q: q, services: map[string]Service{}}
-	for _, s := range offered(c) {
+	for _, s := range services {
 		m.services[s.Key()] = s
 		m.order = append(m.order, s.Key())
 	}

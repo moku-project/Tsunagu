@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 
+	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/titlematch"
@@ -335,6 +336,9 @@ func write(ctx context.Context, conn *sql.DB, provider string, ours map[int64]*t
 	}
 	var res Result
 	for start := 0; start < len(ops); start += writeBatch {
+		if start > 0 && !db.LetWritersIn(ctx) {
+			return res, ctx.Err()
+		}
 		if err := writeOps(ctx, conn, provider, ours, ops[start:min(start+writeBatch, len(ops))], matches, &res); err != nil {
 			return res, err
 		}

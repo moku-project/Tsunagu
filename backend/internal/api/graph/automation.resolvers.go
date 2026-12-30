@@ -29,7 +29,7 @@ func (r *mutationResolver) StartLibraryUpdate(ctx context.Context, folderID *str
 		if err != nil {
 			return false, err
 		}
-		return r.Sy.StartLibraryUpdate(r.Sc, ids), nil
+		return r.Sy.StartLibraryUpdate(ids), nil
 	}
 	return r.Au.StartLibraryUpdate(ctx, fid, t)
 }

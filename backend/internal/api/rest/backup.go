@@ -62,13 +62,15 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	if _, err := io.Copy(out, file); err != nil {
-		out.Close()
+	_, err = io.Copy(out, file)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		os.Remove(dest)
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	out.Close()
 
 	b, err := backup.ReadMihonFile(dest)
 	if err != nil {

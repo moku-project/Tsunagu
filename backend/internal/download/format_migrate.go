@@ -199,7 +199,9 @@ func (m *Manager) unpackChapterFromCBZ(ctx context.Context, chapterID int64, pag
 		}
 		_, copyErr := io.Copy(dst, rc)
 		rc.Close()
-		dst.Close()
+		if err := dst.Close(); copyErr == nil {
+			copyErr = err
+		}
 		if copyErr != nil {
 			zr.Close()
 			return fmt.Errorf("writing page %d: %w", p.PageNumber, copyErr)

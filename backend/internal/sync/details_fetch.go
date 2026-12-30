@@ -54,7 +54,9 @@ func (s *Syncer) WakeDetailsFetch() {
 func (s *Syncer) fetchDetailsRound(ctx context.Context, sc *sandbox.SupervisedClient) bool {
 	rows, err := s.q.ListMediaNeedingDetails(ctx, detailsBatch)
 	if err != nil {
-		log.Printf("details fetch: %v", err)
+		if ctx.Err() == nil {
+			log.Printf("details fetch: %v", err)
+		}
 		return false
 	}
 	if len(rows) == 0 {
@@ -103,6 +105,9 @@ func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedC
 			return true
 		}
 		if err := s.q.SetDetailsAttempted(ctx, id); err != nil {
+			if ctx.Err() != nil {
+				return true
+			}
 			log.Printf("details fetch: %v", err)
 			return false
 		}
@@ -113,6 +118,10 @@ func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedC
 		if err == nil {
 			failures = 0
 			continue
+		}
+		// Shutdown cut the fetch short; the source didn't fail.
+		if ctx.Err() != nil {
+			return true
 		}
 		failures++
 		log.Printf("details fetch: title %d: %v", id, err)

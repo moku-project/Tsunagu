@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 
+	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/titles"
 )
 
@@ -44,6 +45,9 @@ func (m *Manager) drop(ctx context.Context, provider string) error {
 		return err
 	}
 	for start := 0; start < len(ids); start += pruneBatch {
+		if start > 0 && !db.LetWritersIn(ctx) {
+			return ctx.Err()
+		}
 		if err := m.dropFrom(ctx, provider, ids[start:min(start+pruneBatch, len(ids))]); err != nil {
 			return err
 		}

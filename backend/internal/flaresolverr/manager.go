@@ -490,11 +490,13 @@ func extractTarGz(archivePath, dest string) error {
 			if err != nil {
 				return err
 			}
-			if _, err := io.Copy(out, tr); err != nil {
-				out.Close()
+			_, err = io.Copy(out, tr)
+			if cerr := out.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
 				return err
 			}
-			out.Close()
 		}
 	}
 }
@@ -528,13 +530,14 @@ func extractZip(archivePath, dest string) error {
 			rc.Close()
 			return err
 		}
-		if _, err := io.Copy(out, rc); err != nil {
-			out.Close()
-			rc.Close()
+		_, err = io.Copy(out, rc)
+		rc.Close()
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
 			return err
 		}
-		out.Close()
-		rc.Close()
 	}
 	return nil
 }

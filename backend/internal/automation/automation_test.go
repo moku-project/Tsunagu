@@ -50,7 +50,7 @@ func newFixture(t *testing.T, downloaded ...int64) *fixture {
 	}
 	dm := download.New(q, nil, dir, dir, "loose")
 	sy := syncpkg.New(conn, q, dir, dir)
-	f.m = New(q, dm, sy, nil)
+	f.m = New(q, dm, sy)
 	return f
 }
 

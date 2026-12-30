@@ -27,6 +27,8 @@ type Syncer struct {
 
 	updateMu   sync.Mutex
 	updateProg LibraryUpdateProgress
+	// updates holds the one update StartLibraryUpdate queued; Running keeps a second out.
+	updates chan []int64
 
 	enricher  Enricher
 	recompute Recomputer
@@ -60,7 +62,7 @@ func (s *Syncer) SetLibraryUpdateHooks(
 }
 
 func New(db *sql.DB, q *sqlcgen.Queries, cacheDir, mediaDir string) *Syncer {
-	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex), detailsWake: make(chan struct{}, 1)}
+	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex), detailsWake: make(chan struct{}, 1), updates: make(chan []int64, 1)}
 }
 
 func (s *Syncer) lockFor(packageName string) *sync.Mutex {

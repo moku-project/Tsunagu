@@ -288,6 +288,9 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 	if err != nil {
 		return fmt.Errorf("get extension %d: %w", src.ExtensionID.Int64, err)
 	}
+	if !ext.Installed {
+		return fmt.Errorf("%s isn't installed", ext.Name)
+	}
 	if ext.ContentType == contenttype.Anime && !src.HasSeasons.Valid {
 		// Episodes are still worth fetching when the details aren't; whether it has seasons is learned next time.
 		if details, err := c.GetDetails(ctx, ext.PackageName, src.ExternalID); err != nil {

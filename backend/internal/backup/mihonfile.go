@@ -21,12 +21,15 @@ func WriteMihonFile(path string, b *mihonpb.Backup) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	gw := gzip.NewWriter(f)
-	if _, err := gw.Write(data); err != nil {
-		return err
+	_, err = gw.Write(data)
+	if cerr := gw.Close(); err == nil {
+		err = cerr
 	}
-	return gw.Close()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func ReadMihonFile(path string) (*mihonpb.Backup, error) {
