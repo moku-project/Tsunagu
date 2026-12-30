@@ -42,6 +42,7 @@ type BackupImportResult {
 
 extend type Query {
   storageInfo: StorageInfo!
+  downloadsFreeBytes: Float!
   databaseBackups: [DatabaseBackup!]!
 }
 

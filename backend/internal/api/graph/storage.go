@@ -96,6 +96,28 @@ func (r *Resolver) storageInfoModel() (*model.StorageInfo, error) {
 	return info, nil
 }
 
+// Free space where downloads go; a folder not made yet counts as its nearest parent.
+func (r *Resolver) downloadsFreeBytes() (float64, error) {
+	_, free, err := hostinfo.DiskStats(nearestExisting(r.Dm.DownloadsDir()))
+	if err != nil {
+		return 0, fmt.Errorf("disk stats: %w", err)
+	}
+	return float64(free), nil
+}
+
+func nearestExisting(dir string) string {
+	for {
+		if _, err := os.Stat(dir); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return dir
+		}
+		dir = parent
+	}
+}
+
 func (r *Resolver) invalidateStorageInfoCache() {
 	r.storageInfoMu.Lock()
 	r.storageInfoCache = nil

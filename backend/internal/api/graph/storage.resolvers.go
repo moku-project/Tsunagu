@@ -119,6 +119,10 @@ func (r *queryResolver) StorageInfo(ctx context.Context) (*model.StorageInfo, er
 	return r.storageInfoModel()
 }
 
+func (r *queryResolver) DownloadsFreeBytes(ctx context.Context) (float64, error) {
+	return r.downloadsFreeBytes()
+}
+
 func (r *queryResolver) DatabaseBackups(ctx context.Context) ([]*model.DatabaseBackup, error) {
 	list, err := r.listBackups()
 	if err != nil {

@@ -554,6 +554,7 @@ type ComplexityRoot struct {
 		DownloadQueue            func(childComplexity int, doneLimit *int32) int
 		DownloadStatus           func(childComplexity int, mediaID string, chapterID string) int
 		DownloaderStatus         func(childComplexity int) int
+		DownloadsFreeBytes       func(childComplexity int) int
 		DownloadsMoveJob         func(childComplexity int) int
 		DuplicateSuggestions     func(childComplexity int, limit *int32) int
 		DuplicateTitles          func(childComplexity int, mediaID string, limit *int32) int
@@ -1151,6 +1152,7 @@ type QueryResolver interface {
 	DuplicateSuggestions(ctx context.Context, limit *int32) ([]*model.DuplicatePair, error)
 	DownloadsMoveJob(ctx context.Context) (*model.DownloadsMoveJob, error)
 	StorageInfo(ctx context.Context) (*model.StorageInfo, error)
+	DownloadsFreeBytes(ctx context.Context) (float64, error)
 	DatabaseBackups(ctx context.Context) ([]*model.DatabaseBackup, error)
 	SyncStatus(ctx context.Context) (*model.SyncStatus, error)
 	SyncNearby(ctx context.Context) ([]*model.SyncNearbyDevice, error)
@@ -4099,6 +4101,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.DownloaderStatus(childComplexity), true
+	case "Query.downloadsFreeBytes":
+		if e.ComplexityRoot.Query.DownloadsFreeBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.DownloadsFreeBytes(childComplexity), true
 	case "Query.downloadsMoveJob":
 		if e.ComplexityRoot.Query.DownloadsMoveJob == nil {
 			break
@@ -23290,6 +23298,29 @@ func (ec *executionContext) fieldContext_Query_storageInfo(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_downloadsFreeBytes(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_downloadsFreeBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().DownloadsFreeBytes(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_downloadsFreeBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Query", field, true, true, errors.New("field of type Float does not have child fields"))
+}
+
 func (ec *executionContext) _Query_databaseBackups(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -36447,6 +36478,28 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_storageInfo(ctx, field)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			rrm := func(ctx context.Context) graphql.Marshaler {
+				return ec.OperationContext.RootResolverMiddleware(ctx,
+					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
+		case "downloadsFreeBytes":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Query_downloadsFreeBytes(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
