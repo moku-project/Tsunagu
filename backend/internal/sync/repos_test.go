@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -84,5 +85,28 @@ func TestAddingARepoAgainKeepsOneRow(t *testing.T) {
 	repos, _ := s.ListRepositories(ctx)
 	if len(repos) != 1 || second.ID != first.ID || second.IndexUrl != srv.URL+"/repo/index.json" {
 		t.Fatalf("want one repo under the newest link, got %+v", repos)
+	}
+}
+
+func TestSyncStaleRepositoriesSkipsFreshOnes(t *testing.T) {
+	dir := t.TempDir()
+	conn, err := db.Open(filepath.Join(dir, "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits[r.URL.Path]++
+		w.Write([]byte(`{"name":"Repo","extensionList":{"extensions":[]}}`))
+	}))
+	defer srv.Close()
+	if _, err := conn.Exec(`INSERT INTO repositories (id, index_url, last_synced_at) VALUES (1, ?, CURRENT_TIMESTAMP), (2, ?, datetime('now', '-2 days')), (3, ?, NULL)`,
+		srv.URL+"/fresh/index.json", srv.URL+"/old/index.json", srv.URL+"/never/index.json"); err != nil {
+		t.Fatal(err)
+	}
+	New(conn, sqlcgen.New(conn), dir, dir).SyncStaleRepositories(context.Background(), 12*time.Hour)
+	if hits["/fresh/index.json"] != 0 || hits["/old/index.json"] != 1 || hits["/never/index.json"] != 1 {
+		t.Fatalf("hits %v", hits)
 	}
 }

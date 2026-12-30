@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"tsunagu/backend/internal/contenttype"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -143,6 +144,23 @@ func (s *Syncer) SyncAllRepositories(ctx context.Context) ([]sqlcgen.Repository,
 		out = append(out, updated)
 	}
 	return out, nil
+}
+
+// SyncStaleRepositories refetches repos not synced within maxAge, so extension updates show without a manual refresh.
+func (s *Syncer) SyncStaleRepositories(ctx context.Context, maxAge time.Duration) {
+	repos, err := s.q.ListRepositories(ctx)
+	if err != nil {
+		log.Printf("list repositories: %v", err)
+		return
+	}
+	for _, repo := range repos {
+		if strings.HasPrefix(repo.IndexUrl, "local:") || (repo.LastSyncedAt.Valid && time.Since(repo.LastSyncedAt.Time) < maxAge) {
+			continue
+		}
+		if _, err := s.SyncRepository(ctx, repo.ID); err != nil {
+			log.Printf("sync repository %d (%s): %v", repo.ID, repo.IndexUrl, err)
+		}
+	}
 }
 
 const sideloadRepoURL = "local:sideload"

@@ -20,7 +20,8 @@ const (
 	IntervalWeekly = "weekly"
 	IntervalManual = "manual"
 
-	tickEvery = 10 * time.Minute
+	tickEvery  = 10 * time.Minute
+	repoMaxAge = 12 * time.Hour
 	// Reopening the app repeatedly shouldn't hammer every source each time.
 	appOpenCooldown = 15 * time.Minute
 )
@@ -81,6 +82,7 @@ func (m *Manager) Run(ctx context.Context) {
 
 func (m *Manager) tick(ctx context.Context) {
 	m.runDueDeletions(ctx)
+	m.sy.SyncStaleRepositories(ctx, repoMaxAge)
 	if _, err := m.StartLibraryUpdate(ctx, nil, TriggerScheduled); err != nil {
 		log.Printf("automation: scheduled library update: %v", err)
 	}
