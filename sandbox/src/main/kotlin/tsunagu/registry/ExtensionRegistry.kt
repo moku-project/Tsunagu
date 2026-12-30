@@ -115,8 +115,8 @@ class ExtensionRegistry(
             throw InvalidExtensionIdException("novel extensions are disabled: $extensionId")
         }
         val target = targetFile(extensionId, ext)
-        val upToDate = target.exists() &&
-            (target.canonicalFile == sourceFile.canonicalFile || target.length() == sourceFile.length())
+        val upToDate = target.exists() && (target.canonicalFile == sourceFile.canonicalFile ||
+            (target.length() == sourceFile.length() && Files.mismatch(target.toPath(), sourceFile.toPath()) == -1L))
         // Closing a loader mid-request breaks the call, so keep a current one.
         if (upToDate && get(extensionId) != null) return languagesOf(extensionId)
         evict(extensionId)
@@ -175,7 +175,7 @@ class ExtensionRegistry(
         val bytes = response.body.bytes()
 
         val target = targetFile(extensionId, ext)
-        val upToDate = target.exists() && target.length() == bytes.size.toLong()
+        val upToDate = target.exists() && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)
         if (upToDate && get(extensionId) != null) return languagesOf(extensionId)
         evict(extensionId)
         if (!upToDate) {
