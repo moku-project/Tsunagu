@@ -102,6 +102,7 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 	if r.Ms != nil {
 		r.Ms.ExtensionsChanged()
 	}
+	r.Sy.WakePrefetch()
 	return toExtension(ext), nil
 }
 

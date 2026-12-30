@@ -24,6 +24,9 @@ type Syncer struct {
 	locks       map[string]*sync.Mutex // one per extension package
 	fetches     singleflight.Group
 	detailsWake chan struct{}
+	// prefetchWake and browseAllowed serve RunPrefetch.
+	prefetchWake  chan struct{}
+	browseAllowed func(title string, genres []string) bool
 
 	updateMu   sync.Mutex
 	updateProg LibraryUpdateProgress
@@ -62,7 +65,7 @@ func (s *Syncer) SetLibraryUpdateHooks(
 }
 
 func New(db *sql.DB, q *sqlcgen.Queries, cacheDir, mediaDir string) *Syncer {
-	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex), detailsWake: make(chan struct{}, 1), updates: make(chan []int64, 1)}
+	return &Syncer{db: db, q: q, titles: titles.New(db), cacheDir: cacheDir, mediaDir: mediaDir, locks: make(map[string]*sync.Mutex), detailsWake: make(chan struct{}, 1), prefetchWake: make(chan struct{}, 1), updates: make(chan []int64, 1)}
 }
 
 func (s *Syncer) lockFor(packageName string) *sync.Mutex {

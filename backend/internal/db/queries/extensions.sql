@@ -117,3 +117,9 @@ SELECT * FROM extensions WHERE installed = TRUE AND source_id != 0 ORDER BY name
 
 -- name: GetExtensionsByIDs :many
 SELECT * FROM extensions WHERE id IN (sqlc.slice('ids'));
+
+-- name: ListExtensionsWithoutTitles :many
+SELECT e.id FROM extensions e
+WHERE e.installed = TRUE AND e.enabled = TRUE
+  AND NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.extension_id = e.id)
+ORDER BY e.id;

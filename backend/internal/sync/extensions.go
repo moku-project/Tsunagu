@@ -72,10 +72,15 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 		return sqlcgen.Extension{}, fmt.Errorf("upsert extension: %w", err)
 	}
 
-	return s.q.MarkExtensionInstalled(ctx, sqlcgen.MarkExtensionInstalledParams{
+	installed, err := s.q.MarkExtensionInstalled(ctx, sqlcgen.MarkExtensionInstalledParams{
 		JarPath: sql.NullString{String: "", Valid: false},
 		ID:      saved.ID,
 	})
+	if err == nil {
+		// The sandbox loaded it while peeking, so its pages can be asked for now.
+		s.WakePrefetch()
+	}
+	return installed, err
 }
 
 func (s *Syncer) ListAvailableExtensions(ctx context.Context, repositoryID int64) ([]sqlcgen.Extension, error) {

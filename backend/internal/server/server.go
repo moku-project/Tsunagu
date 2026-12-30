@@ -271,6 +271,7 @@ func Start(opts Options) (*Server, error) {
 	})
 	syncer.SetEnricher(metadataMgr)
 	syncer.SetRecomputer(cfMgr)
+	syncer.SetBrowseFilter(cfMgr.BrowseAllowed)
 	syncer.Titles().OnStored(metadataMgr.Stored)
 	s.goBG(func() { metadataMgr.RunLocalMatching(life) })
 	s.goBG(func() { metadataMgr.RunLookups(life) })
@@ -358,6 +359,7 @@ func Start(opts Options) (*Server, error) {
 	automationMgr := automation.New(q, downloadMgr, syncer)
 	s.goBG(func() { automationMgr.Run(life) })
 	s.goBG(func() { syncer.RunLibraryUpdates(life, supervised) })
+	s.goBG(func() { syncer.RunPrefetch(life, supervised) })
 
 	resolveLocalSourceDir := func() string {
 		d := strings.TrimSpace(store.Config().LocalSourceDir)

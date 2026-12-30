@@ -77,7 +77,7 @@ func forSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medi
 	oldName := src.Title
 	if src, err = q.UpdateMediaSourceListing(ctx, sqlcgen.UpdateMediaSourceListingParams{
 		ExtensionName: l.Extension.Name, Title: l.Title, CoverUrl: nullString(l.CoverURL),
-		Description: nullString(l.Description), Status: nullString(l.Status),
+		Description: nullString(l.Description), Status: nullStatus(l.Status),
 		Author: nullString(l.Author), Artist: nullString(l.Artist), ID: src.ID,
 	}); err != nil {
 		return sqlcgen.Medium{}, src, fmt.Errorf("update source %d: %w", src.ID, err)
@@ -108,7 +108,7 @@ func create(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium,
 		ContentType:   l.Extension.ContentType,
 		Title:         l.Title,
 		CoverPath:     nullString(l.CoverURL),
-		Status:        nullString(l.Status),
+		Status:        nullStatus(l.Status),
 		Author:        nullString(l.Author),
 		Artist:        nullString(l.Artist),
 		WithDetails:   l.WithDetails,
@@ -135,7 +135,7 @@ func sourceParams(mediaID int64, l Listing, priority int64) sqlcgen.CreateMediaS
 		Title:         l.Title,
 		CoverUrl:      nullString(l.CoverURL),
 		Description:   nullString(l.Description),
-		Status:        nullString(l.Status),
+		Status:        nullStatus(l.Status),
 		Author:        nullString(l.Author),
 		Artist:        nullString(l.Artist),
 		Priority:      priority,
@@ -157,7 +157,7 @@ func applyListing(ctx context.Context, q *sqlcgen.Queries, mediaID int64, l List
 	if l.WithDetails {
 		m, err := q.UpdateMediaDetails(ctx, sqlcgen.UpdateMediaDetailsParams{
 			Title: l.Title, CoverPath: nullString(l.CoverURL),
-			Status: nullString(l.Status), Author: nullString(l.Author), Artist: nullString(l.Artist), ID: mediaID,
+			Status: nullStatus(l.Status), Author: nullString(l.Author), Artist: nullString(l.Artist), ID: mediaID,
 		})
 		if err != nil {
 			return m, fmt.Errorf("update title %d: %w", mediaID, err)

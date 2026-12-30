@@ -166,6 +166,7 @@ type Querier interface {
 	ListDueChapterDeletions(ctx context.Context, deleteAt time.Time) ([]ListDueChapterDeletionsRow, error)
 	ListExtensionLanguages(ctx context.Context, arg ListExtensionLanguagesParams) ([]string, error)
 	ListExtensionsByRepository(ctx context.Context, repositoryID int64) ([]Extension, error)
+	ListExtensionsWithoutTitles(ctx context.Context) ([]int64, error)
 	ListFirstMangaPagePathsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListFirstMangaPagePathsByChapterIDsRow, error)
 	ListFolders(ctx context.Context) ([]Folder, error)
 	ListFoldersByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListFoldersByMediaIDsRow, error)

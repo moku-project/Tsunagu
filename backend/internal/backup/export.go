@@ -7,16 +7,17 @@ import (
 
 	"tsunagu/backend/internal/backup/mihonpb"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/titles"
 	"tsunagu/backend/internal/tracker"
 )
 
+// Keyed by the spellings titles.Status stores; Mihon's "publishing finished" is stored as completed.
 var mangaStatusToInt = map[string]int32{
-	"ongoing":             1,
-	"completed":           2,
-	"licensed":            3,
-	"publishing finished": 4,
-	"cancelled":           5,
-	"on hiatus":           6,
+	"ongoing":   1,
+	"completed": 2,
+	"licensed":  3,
+	"cancelled": 5,
+	"hiatus":    6,
 }
 
 var mangaStatusFromInt = map[int32]string{
@@ -44,7 +45,7 @@ func trackerKeyForSyncID(id int32) (string, bool) {
 }
 
 func statusToInt(status string) int32 {
-	return mangaStatusToInt[strings.ToLower(strings.TrimSpace(status))]
+	return mangaStatusToInt[strings.ToLower(titles.Status(status))]
 }
 
 func Export(ctx context.Context, q *sqlcgen.Queries) (*mihonpb.Backup, error) {

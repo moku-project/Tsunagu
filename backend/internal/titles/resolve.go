@@ -98,7 +98,7 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 		return fromSource
 	}
 	// The source is checked on every refresh; a provider's status can be weeks old.
-	status := firstOf(src.Status, pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Status }, sql.NullString{}))
+	status := nullStatus(firstOf(src.Status, pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Status }, sql.NullString{})).String)
 	if err := q.SetResolvedDetails(ctx, sqlcgen.SetResolvedDetailsParams{
 		Description: pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Description }, sql.NullString{}),
 		Status:      status,
@@ -206,7 +206,7 @@ func writeTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, genres []
 
 // Bump resolveVersion when the tag vocabulary or Resolve changes, so every title is resolved again once.
 const (
-	resolveVersion  = 2
+	resolveVersion  = 3
 	keyResolvedWith = "metadata.resolved_with"
 	resolveBatch    = 200
 )

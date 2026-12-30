@@ -278,6 +278,36 @@ func (q *Queries) ListExtensionsByRepository(ctx context.Context, repositoryID i
 	return items, nil
 }
 
+const listExtensionsWithoutTitles = `-- name: ListExtensionsWithoutTitles :many
+SELECT e.id FROM extensions e
+WHERE e.installed = TRUE AND e.enabled = TRUE
+  AND NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.extension_id = e.id)
+ORDER BY e.id
+`
+
+func (q *Queries) ListExtensionsWithoutTitles(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listExtensionsWithoutTitles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstalledExtensions = `-- name: ListInstalledExtensions :many
 SELECT id, repository_id, package_name, name, version, content_type, lang, icon_url, icon_local_path, apk_url, jar_url, jar_path, installed, enabled, discovered_at, installed_at, installed_version, needs_update, is_nsfw, supports_latest, source_id, base_url FROM extensions WHERE installed = TRUE AND enabled = TRUE ORDER BY name
 `
