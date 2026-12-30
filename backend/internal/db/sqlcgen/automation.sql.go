@@ -50,7 +50,7 @@ func (q *Queries) DeleteMediaAutomation(ctx context.Context, mediaID int64) erro
 }
 
 const getAutomationSettings = `-- name: GetAutomationSettings :one
-SELECT id, enabled, enforce_global, auto_download, download_ahead, delete_on_read, delete_delay_hours, max_keep_chapters, refresh_interval, update_on_open, configured, last_library_update_at FROM automation_settings WHERE id = 1
+SELECT id, enabled, auto_download, download_ahead, delete_on_read, delete_delay_hours, max_keep_chapters, refresh_interval, update_on_open, configured, last_library_update_at FROM automation_settings WHERE id = 1
 `
 
 func (q *Queries) GetAutomationSettings(ctx context.Context) (AutomationSetting, error) {
@@ -59,7 +59,6 @@ func (q *Queries) GetAutomationSettings(ctx context.Context) (AutomationSetting,
 	err := row.Scan(
 		&i.ID,
 		&i.Enabled,
-		&i.EnforceGlobal,
 		&i.AutoDownload,
 		&i.DownloadAhead,
 		&i.DeleteOnRead,
@@ -320,7 +319,6 @@ func (q *Queries) SetMediaChaptersCheckedAt(ctx context.Context, arg SetMediaCha
 const updateAutomationSettings = `-- name: UpdateAutomationSettings :one
 UPDATE automation_settings SET
     enabled = ?,
-    enforce_global = ?,
     auto_download = ?,
     download_ahead = ?,
     delete_on_read = ?,
@@ -330,12 +328,11 @@ UPDATE automation_settings SET
     update_on_open = ?,
     configured = 1
 WHERE id = 1
-RETURNING id, enabled, enforce_global, auto_download, download_ahead, delete_on_read, delete_delay_hours, max_keep_chapters, refresh_interval, update_on_open, configured, last_library_update_at
+RETURNING id, enabled, auto_download, download_ahead, delete_on_read, delete_delay_hours, max_keep_chapters, refresh_interval, update_on_open, configured, last_library_update_at
 `
 
 type UpdateAutomationSettingsParams struct {
 	Enabled          int64  `json:"enabled"`
-	EnforceGlobal    int64  `json:"enforce_global"`
 	AutoDownload     int64  `json:"auto_download"`
 	DownloadAhead    int64  `json:"download_ahead"`
 	DeleteOnRead     int64  `json:"delete_on_read"`
@@ -348,7 +345,6 @@ type UpdateAutomationSettingsParams struct {
 func (q *Queries) UpdateAutomationSettings(ctx context.Context, arg UpdateAutomationSettingsParams) (AutomationSetting, error) {
 	row := q.db.QueryRowContext(ctx, updateAutomationSettings,
 		arg.Enabled,
-		arg.EnforceGlobal,
 		arg.AutoDownload,
 		arg.DownloadAhead,
 		arg.DeleteOnRead,
@@ -361,7 +357,6 @@ func (q *Queries) UpdateAutomationSettings(ctx context.Context, arg UpdateAutoma
 	err := row.Scan(
 		&i.ID,
 		&i.Enabled,
-		&i.EnforceGlobal,
 		&i.AutoDownload,
 		&i.DownloadAhead,
 		&i.DeleteOnRead,

@@ -45,8 +45,7 @@ type AutomationRules struct {
 
 type AutomationSettings struct {
 	// When off, no downloads or deletions happen automatically and scheduled updates stop.
-	Enabled bool `json:"enabled"`
-	// Ignore per-series overrides.
+	Enabled          bool            `json:"enabled"`
 	EnforceGlobal    bool            `json:"enforceGlobal"`
 	AutoDownload     bool            `json:"autoDownload"`
 	DownloadAhead    int32           `json:"downloadAhead"`

@@ -4,7 +4,6 @@ SELECT * FROM automation_settings WHERE id = 1;
 -- name: UpdateAutomationSettings :one
 UPDATE automation_settings SET
     enabled = ?,
-    enforce_global = ?,
     auto_download = ?,
     download_ahead = ?,
     delete_on_read = ?,

@@ -122,12 +122,6 @@ func TestRulesForPrecedence(t *testing.T) {
 		t.Fatalf("override should win where set, inherit elsewhere: %+v", r)
 	}
 
-	enforced := global
-	enforced.EnforceGlobal = 1
-	if r := RulesFor(enforced, ov); r.AutoDownload || r.PauseUpdates || r.RefreshInterval != IntervalDaily {
-		t.Fatalf("enforce global should ignore overrides: %+v", r)
-	}
-
 	disabled := global
 	disabled.Enabled = 0
 	if r := RulesFor(disabled, ov); r.AutoDownload || r.DownloadAhead != 0 || r.DeleteOnRead || !r.PauseUpdates {
@@ -401,7 +395,7 @@ func TestManualFolderUpdateIgnoresPause(t *testing.T) {
 	}
 }
 
-func TestSeriesOverrideAndEnforceGlobal(t *testing.T) {
+func TestSeriesOverride(t *testing.T) {
 	ctx := context.Background()
 
 	// The series opts out of the global delete-after-read.
@@ -411,13 +405,6 @@ func TestSeriesOverrideAndEnforceGlobal(t *testing.T) {
 	f.m.ChaptersRead(ctx, 1, []int64{1})
 	if !f.fileExists(1) {
 		t.Fatal("series override should keep the download")
-	}
-
-	// Enforcing global rules ignores that opt-out.
-	f.exec(`UPDATE automation_settings SET enforce_global = 1`)
-	f.m.ChaptersRead(ctx, 1, []int64{1})
-	if f.fileExists(1) {
-		t.Fatal("enforce global should delete despite the series override")
 	}
 
 	// A series can turn on a rule that's off globally.

@@ -23,8 +23,7 @@ enum RefreshInterval {
 type AutomationSettings {
   """When off, no downloads or deletions happen automatically and scheduled updates stop."""
   enabled: Boolean!
-  """Ignore per-series overrides."""
-  enforceGlobal: Boolean!
+  enforceGlobal: Boolean! @deprecated(reason: "Per-series overrides always apply.")
   autoDownload: Boolean!
   downloadAhead: Int!
   deleteOnRead: Boolean!
@@ -39,7 +38,7 @@ type AutomationSettings {
 
 input AutomationSettingsInput {
   enabled: Boolean
-  enforceGlobal: Boolean
+  enforceGlobal: Boolean @deprecated(reason: "Ignored.")
   autoDownload: Boolean
   downloadAhead: Int
   deleteOnRead: Boolean

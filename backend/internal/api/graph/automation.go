@@ -35,7 +35,6 @@ func refreshIntervalToDB(r model.RefreshInterval) string {
 func toAutomationSettings(s sqlcgen.AutomationSetting) *model.AutomationSettings {
 	out := &model.AutomationSettings{
 		Enabled:          s.Enabled != 0,
-		EnforceGlobal:    s.EnforceGlobal != 0,
 		AutoDownload:     s.AutoDownload != 0,
 		DownloadAhead:    int32(s.DownloadAhead),
 		DeleteOnRead:     s.DeleteOnRead != 0,
@@ -133,7 +132,6 @@ func (r *Resolver) updateAutomationSettings(ctx context.Context, in model.Automa
 	}
 	p := sqlcgen.UpdateAutomationSettingsParams{
 		Enabled:          cur.Enabled,
-		EnforceGlobal:    cur.EnforceGlobal,
 		AutoDownload:     cur.AutoDownload,
 		DownloadAhead:    cur.DownloadAhead,
 		DeleteOnRead:     cur.DeleteOnRead,
@@ -144,9 +142,6 @@ func (r *Resolver) updateAutomationSettings(ctx context.Context, in model.Automa
 	}
 	if in.Enabled != nil {
 		p.Enabled = boolInt(*in.Enabled)
-	}
-	if in.EnforceGlobal != nil {
-		p.EnforceGlobal = boolInt(*in.EnforceGlobal)
 	}
 	if in.AutoDownload != nil {
 		p.AutoDownload = boolInt(*in.AutoDownload)

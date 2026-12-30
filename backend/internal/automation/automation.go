@@ -98,7 +98,7 @@ func RulesFor(s sqlcgen.AutomationSetting, ov *sqlcgen.MediaAutomation) Rules {
 		MaxKeepChapters:  int(s.MaxKeepChapters),
 		RefreshInterval:  s.RefreshInterval,
 	}
-	if ov != nil && s.EnforceGlobal == 0 {
+	if ov != nil {
 		if ov.AutoDownload.Valid {
 			r.AutoDownload = ov.AutoDownload.Int64 != 0
 		}

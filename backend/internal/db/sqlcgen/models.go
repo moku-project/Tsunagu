@@ -29,7 +29,6 @@ type AppSetting struct {
 type AutomationSetting struct {
 	ID                  int64        `json:"id"`
 	Enabled             int64        `json:"enabled"`
-	EnforceGlobal       int64        `json:"enforce_global"`
 	AutoDownload        int64        `json:"auto_download"`
 	DownloadAhead       int64        `json:"download_ahead"`
 	DeleteOnRead        int64        `json:"delete_on_read"`
