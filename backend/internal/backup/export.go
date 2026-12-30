@@ -24,9 +24,9 @@ var mangaStatusFromInt = map[int32]string{
 	1: "Ongoing",
 	2: "Completed",
 	3: "Licensed",
-	4: "Publishing Finished",
+	4: "Completed",
 	5: "Cancelled",
-	6: "On Hiatus",
+	6: "Hiatus",
 }
 
 // Mihon's own tracker IDs; a tracker missing here is left out of backups.

@@ -58,7 +58,7 @@ func TestTitlesByGenreNameStatusAndFilter(t *testing.T) {
 	ctx := context.Background()
 	for _, q := range []string{
 		`INSERT INTO media (id, external_id, content_type, title, status, added_at, content_block_rank) VALUES
-			(1, '/1', 'manga', 'Browsed Both', 'On Hiatus', NULL, NULL),
+			(1, '/1', 'manga', 'Browsed Both', 'Hiatus', NULL, NULL),
 			(2, '/2', 'manga', 'Library Action', 'Ongoing', '2026-01-01 00:00:00', NULL),
 			(3, '/3', 'anime', 'Browsed Drama', 'Ongoing', NULL, NULL),
 			(4, '/4', 'manga', 'Hidden Action', 'Ongoing', NULL, 1)`,
@@ -95,7 +95,8 @@ func TestTitlesByGenreNameStatusAndFilter(t *testing.T) {
 		{"every genre", LibraryQuery{GenreNames: []string{"Action", "Drama"}}, []int64{1}},
 		{"any genre", LibraryQuery{GenreNames: []string{"Action", "Drama"}, AnyGenre: true}, []int64{2, 1, 3}},
 		{"content type", LibraryQuery{GenreNames: []string{"Drama"}, ContentType: "anime"}, []int64{3}},
-		{"status spelled as Moku does", LibraryQuery{GenreNames: []string{"Action"}, Statuses: []string{"ON_HIATUS"}}, []int64{1}},
+		{"status spelled as Moku does", LibraryQuery{GenreNames: []string{"Action"}, Statuses: []string{"HIATUS"}}, []int64{1}},
+		{"status spelled as a source does", LibraryQuery{GenreNames: []string{"Action"}, Statuses: []string{"ON_HIATUS"}}, []int64{1}},
 	} {
 		if got := ids(c.q); !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)

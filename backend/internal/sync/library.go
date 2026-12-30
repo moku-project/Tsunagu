@@ -9,6 +9,7 @@ import (
 
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/titlematch"
+	"tsunagu/backend/internal/titles"
 )
 
 // chapterUnread holds for chapter c when no copy of its number, from any scanlator, is read; matches CountUnreadChaptersByMediaIDs.
@@ -35,7 +36,7 @@ type LibraryQuery struct {
 	// GenreNames match ignoring case; all of them unless AnyGenre.
 	GenreNames []string
 	AnyGenre   bool
-	// Statuses match ignoring case and spacing, so ON_HIATUS finds "On Hiatus".
+	// Statuses are matched by their stored spelling, so ON_HIATUS finds Hiatus.
 	Statuses []string
 
 	ContentFilterRank int
@@ -95,9 +96,9 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	}
 	if len(q.Statuses) > 0 {
 		ph := strings.TrimSuffix(strings.Repeat("?,", len(q.Statuses)), ",")
-		where = append(where, "UPPER(REPLACE(TRIM(m.status), ' ', '_')) IN ("+ph+")")
+		where = append(where, "m.status IN ("+ph+")")
 		for _, s := range q.Statuses {
-			args = append(args, strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), " ", "_")))
+			args = append(args, titles.Status(s))
 		}
 	}
 	if q.ContentFilterRank > 0 {
