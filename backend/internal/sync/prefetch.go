@@ -8,7 +8,6 @@ import (
 
 	"tsunagu/backend/internal/sandbox"
 	"tsunagu/backend/internal/sleep"
-	"tsunagu/backend/internal/titles"
 )
 
 const (
@@ -25,11 +24,6 @@ func (s *Syncer) WakePrefetch() {
 	case s.prefetchWake <- struct{}{}:
 	default:
 	}
-}
-
-// SetBrowseFilter keeps titles the content filter hides out of what a prefetch stores, as browsing does.
-func (s *Syncer) SetBrowseFilter(allowed func(title string, genres []string) bool) {
-	s.browseAllowed = allowed
 }
 
 // RunPrefetch stores the first pages of each installed source no title has come from yet, trying each once a run.
@@ -82,16 +76,11 @@ func (s *Syncer) prefetch(ctx context.Context, sc *sandbox.SupervisedClient, id 
 		if err != nil {
 			return fmt.Errorf("%s page %d: %w", ext.Name, page, err)
 		}
-		listings := make([]titles.Listing, 0, len(resp.Results))
-		for _, r := range resp.Results {
-			if s.browseAllowed == nil || s.browseAllowed(r.Title, r.GetGenres()) {
-				listings = append(listings, titles.Listing{Extension: ext, ExternalID: r.SourceEntryId, Title: r.Title, CoverURL: r.CoverUrl, Genres: r.GetGenres()})
-			}
-		}
-		if _, err := s.RecordListings(ctx, listings); err != nil {
+		_, found, err := s.RecordPage(ctx, ext, resp.Results)
+		if err != nil {
 			return fmt.Errorf("%s page %d: %w", ext.Name, page, err)
 		}
-		stored += len(listings)
+		stored += len(found)
 		if !resp.HasNextPage {
 			break
 		}

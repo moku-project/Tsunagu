@@ -8,7 +8,6 @@ package graph
 import (
 	"context"
 	"tsunagu/backend/internal/api/graph/model"
-	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 )
 
 func (r *mediaResolver) Sources(ctx context.Context, obj *model.Media) ([]*model.MediaSource, error) {
@@ -40,13 +39,7 @@ func (r *mediaResolver) Seasons(ctx context.Context, obj *model.Media) ([]*model
 	if err != nil {
 		return nil, err
 	}
-	var seasons []*sandboxv1.EntryDetails
-	for _, d := range resp.Seasons {
-		if r.Cf.BrowseAllowed(d.Title, d.GetGenres()) {
-			seasons = append(seasons, d)
-		}
-	}
-	found, err := r.Sy.RecordSeasons(ctx, ext, seasons)
+	seasons, found, err := r.Sy.RecordSeasons(ctx, ext, resp.Seasons)
 	if err != nil {
 		return nil, err
 	}

@@ -234,11 +234,19 @@ func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 	s.rerank(ctx, id)
 }
 
-// RecordListings stores a page a source listed, in one transaction.
-func (s *Syncer) RecordListings(ctx context.Context, listings []titles.Listing) ([]titles.Found, error) {
+// RecordPage stores the entries of a listed page the content filter allows, in one transaction, and returns them beside what each was stored as.
+func (s *Syncer) RecordPage(ctx context.Context, ext sqlcgen.Extension, entries []*sandboxv1.EntrySummary) ([]*sandboxv1.EntrySummary, []titles.Found, error) {
+	kept := make([]*sandboxv1.EntrySummary, 0, len(entries))
+	listings := make([]titles.Listing, 0, len(entries))
+	for _, e := range entries {
+		if s.allowed(e.Title, e.GetGenres()) {
+			kept = append(kept, e)
+			listings = append(listings, titles.Listing{Extension: ext, ExternalID: e.SourceEntryId, Title: e.Title, CoverURL: e.CoverUrl, Genres: e.GetGenres()})
+		}
+	}
 	found, err := s.titles.ForSources(ctx, listings)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// Most sources list no genres, so their details are fetched in the background.
 	s.WakeDetailsFetch()
@@ -248,7 +256,7 @@ func (s *Syncer) RecordListings(ctx context.Context, listings []titles.Listing) 
 			s.rerank(ctx, f.Title.ID)
 		}
 	}
-	return found, nil
+	return kept, found, nil
 }
 
 // rerank ranks titles for the content filter again after what decides it changed.

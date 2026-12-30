@@ -406,16 +406,7 @@ func toFolder(f sqlcgen.Folder) *model.Folder {
 }
 
 func (r *Resolver) toSearchResponse(ctx context.Context, ext sqlcgen.Extension, resp *sandboxv1.SearchResponse) (*model.SearchResponse, error) {
-	var kept []*sandboxv1.EntrySummary
-	listings := make([]titles.Listing, 0, len(resp.Results))
-	for _, res := range resp.Results {
-		if !r.Cf.BrowseAllowed(res.Title, res.GetGenres()) {
-			continue
-		}
-		kept = append(kept, res)
-		listings = append(listings, titles.Listing{Extension: ext, ExternalID: res.SourceEntryId, Title: res.Title, CoverURL: res.CoverUrl, Genres: res.GetGenres()})
-	}
-	found, err := r.Sy.RecordListings(ctx, listings)
+	kept, found, err := r.Sy.RecordPage(ctx, ext, resp.Results)
 	if err != nil {
 		return nil, fmt.Errorf("record search results: %w", err)
 	}

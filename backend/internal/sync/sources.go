@@ -229,23 +229,28 @@ func (s *Syncer) setHasSeasons(ctx context.Context, src sqlcgen.MediaSource, has
 	return src, nil
 }
 
-func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, seasons []*sandboxv1.EntryDetails) ([]titles.Found, error) {
-	listings := make([]titles.Listing, len(seasons))
-	for i, d := range seasons {
-		listings[i] = listingFromDetails(ext, d)
+// RecordSeasons stores the seasons the content filter allows and returns them beside what each was stored as.
+func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, all []*sandboxv1.EntryDetails) ([]*sandboxv1.EntryDetails, []titles.Found, error) {
+	var seasons []*sandboxv1.EntryDetails
+	listings := make([]titles.Listing, 0, len(all))
+	for _, d := range all {
+		if s.allowed(d.Title, d.GetGenres()) {
+			seasons = append(seasons, d)
+			listings = append(listings, listingFromDetails(ext, d))
+		}
 	}
 	found, err := s.titles.ForSources(ctx, listings)
 	if err != nil {
-		return nil, fmt.Errorf("record seasons: %w", err)
+		return nil, nil, fmt.Errorf("record seasons: %w", err)
 	}
 	for i, f := range found {
 		if found[i].Source, err = s.setHasSeasons(ctx, f.Source, seasons[i].HasSeasons); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !isActiveSource(f.Title, f.Source) {
 			continue
 		}
 		s.detailsChanged(ctx, f.Title.ID)
 	}
-	return found, nil
+	return seasons, found, nil
 }

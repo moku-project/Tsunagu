@@ -20,12 +20,12 @@ type Syncer struct {
 	cacheDir string
 	mediaDir string
 
-	installMu   sync.Mutex
-	locks       map[string]*sync.Mutex // one per extension package
-	fetches     singleflight.Group
-	detailsWake chan struct{}
-	// prefetchWake and browseAllowed serve RunPrefetch.
-	prefetchWake  chan struct{}
+	installMu    sync.Mutex
+	locks        map[string]*sync.Mutex // one per extension package
+	fetches      singleflight.Group
+	detailsWake  chan struct{}
+	prefetchWake chan struct{}
+	// browseAllowed keeps titles the content filter hides out of every listed page stored.
 	browseAllowed func(title string, genres []string) bool
 
 	updateMu   sync.Mutex
@@ -52,6 +52,14 @@ type Recomputer interface {
 
 func (s *Syncer) SetEnricher(e Enricher)     { s.enricher = e }
 func (s *Syncer) SetRecomputer(r Recomputer) { s.recompute = r }
+
+func (s *Syncer) SetBrowseFilter(allowed func(title string, genres []string) bool) {
+	s.browseAllowed = allowed
+}
+
+func (s *Syncer) allowed(title string, genres []string) bool {
+	return s.browseAllowed == nil || s.browseAllowed(title, genres)
+}
 
 func (s *Syncer) SetPreferAPK(v bool) { s.preferAPK = v }
 
