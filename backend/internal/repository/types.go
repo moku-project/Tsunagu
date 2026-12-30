@@ -163,7 +163,8 @@ func (idx *repoIndex) toParsedExtensions() []ParsedExtension {
 			VersionName: ext.VersionName,
 			Lang:        lang,
 
-			IsNsfw: ext.ContentWarning > 0,
+			// 1 safe, 2 mixed, 3 NSFW; mixed sources like MangaDex aren't adult.
+			IsNsfw: ext.ContentWarning == 3,
 		})
 	}
 	return out
