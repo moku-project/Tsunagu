@@ -134,6 +134,7 @@ class ExtensionRegistry(
         gone.forEach { ext ->
             extensions.remove(ext.id)
             (ext.source as? AnimeHttpSource)?.let { runCatching { SourceHttpServers.stop(it.id) } }
+            (ext.source as? AutoCloseable)?.let { runCatching { it.close() } }
         }
         gone.map { it.classLoader }.distinct().forEach { (it as? Closeable)?.let { l -> runCatching { l.close() } } }
         pendingFiles.remove(packageName)

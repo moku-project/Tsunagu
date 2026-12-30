@@ -52,8 +52,7 @@ object ExtensionLoader {
                 return doc.documentElement.getAttribute("package")
             }
         }
-        val apk = ApkFile(file)
-        return apk.apkMeta.packageName
+        return ApkFile(file).use { it.apkMeta.packageName }
     }
 
     // Every language offered, the package-keyed one first.
@@ -80,20 +79,26 @@ object ExtensionLoader {
             }
             jarFile = file
         } else {
-            val apk = ApkFile(file)
-            packageName = apk.apkMeta.packageName
-
-            val dbFactory = DocumentBuilderFactory.newInstance()
-            val dBuilder = dbFactory.newDocumentBuilder()
-            val doc = apk.manifestXml.byteInputStream().use { dBuilder.parse(it) }
-
-            className = sourceClassName(doc, packageName)
+            ApkFile(file).use { apk ->
+                packageName = apk.apkMeta.packageName
+                val dBuilder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                val doc = apk.manifestXml.byteInputStream().use { dBuilder.parse(it) }
+                className = sourceClassName(doc, packageName)
+            }
 
             jarFile = Dex2JarConverter.convert(file)
         }
 
         val classLoader = ChildFirstURLClassLoader(arrayOf(jarFile.toURI().toURL()), javaClass.classLoader)
+        return try {
+            instantiate(classLoader, className, packageName)
+        } catch (e: Throwable) {
+            runCatching { classLoader.close() }
+            throw e
+        }
+    }
 
+    private fun instantiate(classLoader: ClassLoader, className: String, packageName: String): List<LoadedExtension> {
         val clazz = classLoader.loadClass(className)
         val instance = clazz.getDeclaredConstructor().newInstance()
 
@@ -146,12 +151,5 @@ object ExtensionLoader {
             if (name == key) return value
         }
         return null
-    }
-
-    private fun getManifestMetaData(apk: ApkFile, key: String): String? {
-        val dbFactory = DocumentBuilderFactory.newInstance()
-        val dBuilder = dbFactory.newDocumentBuilder()
-        val doc = apk.manifestXml.byteInputStream().use { dBuilder.parse(it) }
-        return getManifestMetaData(doc, key)
     }
 }
