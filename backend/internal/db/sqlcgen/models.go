@@ -234,6 +234,7 @@ type Medium struct {
 	ChaptersCheckedAt  sql.NullTime   `json:"chapters_checked_at"`
 	SyncKey            sql.NullString `json:"sync_key"`
 	DetailsAttemptedAt sql.NullTime   `json:"details_attempted_at"`
+	StartYear          sql.NullInt64  `json:"start_year"`
 }
 
 type MetadataDismissed struct {
@@ -272,6 +273,7 @@ type MetadataRecord struct {
 	FetchedAt   time.Time      `json:"fetched_at"`
 	AnilistID   string         `json:"anilist_id"`
 	Digest      string         `json:"digest"`
+	Artists     sql.NullString `json:"artists"`
 }
 
 type MetadataTag struct {

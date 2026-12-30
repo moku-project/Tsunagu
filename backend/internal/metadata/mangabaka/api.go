@@ -86,6 +86,7 @@ type series struct {
 		URLTemplate string `json:"url_template"`
 	} `json:"cover"`
 	Authors   []string `json:"authors"`
+	Artists   []string `json:"artists"`
 	Published struct {
 		StartDate string `json:"start_date"`
 	} `json:"published"`
@@ -186,6 +187,7 @@ func (s series) candidate() metadata.Candidate {
 		CoverURL:   coverURL(s.Cover.URLTemplate),
 		Status:     statusOf(s.Status),
 		Authors:    s.Authors,
+		Artists:    s.Artists,
 		IsAdult:    adult(s.ContentRating),
 	}
 	if s.Source.AniList.ID != 0 {

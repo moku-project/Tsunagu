@@ -20,6 +20,8 @@ type Media {
   status: String
   author: String
   artist: String
+  "The year it started, from its metadata."
+  year: Int
   detailsFetchedAt: Time
   extensionRemovedAt: Time
   addedAt: Time

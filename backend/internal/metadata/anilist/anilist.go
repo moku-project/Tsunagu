@@ -97,17 +97,19 @@ func (a *api) query(ctx context.Context, doc string, vars map[string]any, out an
 }
 
 const mediaSelection = `
-  id siteUrl format status genres synonyms isAdult
+  id type siteUrl format status genres synonyms isAdult
   title { romaji english native }
   description(asHtml: false)
   coverImage { extraLarge large }
   startDate { year }
   staff(perPage: 10, sort: RELEVANCE) { edges { role node { name { full } } } }
+  studios(isMain: true) { nodes { name } }
   tags { name rank isGeneralSpoiler isMediaSpoiler }
 `
 
 type alMedia struct {
 	ID          int                                      `json:"id"`
+	Type        string                                   `json:"type"`
 	SiteURL     string                                   `json:"siteUrl"`
 	Format      string                                   `json:"format"`
 	Status      string                                   `json:"status"`
@@ -128,6 +130,11 @@ type alMedia struct {
 			} `json:"node"`
 		} `json:"edges"`
 	} `json:"staff"`
+	Studios struct {
+		Nodes []struct {
+			Name string `json:"name"`
+		} `json:"nodes"`
+	} `json:"studios"`
 	Tags []struct {
 		Name             string `json:"name"`
 		Rank             int    `json:"rank"`
@@ -222,15 +229,25 @@ func toCandidate(m alMedia) metadata.Candidate {
 		primary = m.Title.Native
 	}
 
-	var authors []string
-	for _, e := range m.Staff.Edges {
-		r := strings.ToLower(e.Role)
-		if strings.Contains(r, "story") || strings.Contains(r, "art") || strings.Contains(r, "original creator") {
-			if n := e.Node.Name.Full; n != "" && !slices.Contains(authors, n) {
-				authors = append(authors, n)
-				if len(authors) == maxAuthors {
-					break
-				}
+	var authors, artists []string
+	add := func(list *[]string, name string) {
+		if name != "" && len(*list) < maxAuthors && !slices.Contains(*list, name) {
+			*list = append(*list, name)
+		}
+	}
+	if m.Type == "ANIME" {
+		// Anime sources name the studio as the author, so the match does too.
+		for _, s := range m.Studios.Nodes {
+			add(&authors, s.Name)
+		}
+	} else {
+		for _, e := range m.Staff.Edges {
+			r := strings.ToLower(e.Role)
+			if strings.Contains(r, "story") || strings.Contains(r, "original creator") {
+				add(&authors, e.Node.Name.Full)
+			}
+			if strings.Contains(r, "art") {
+				add(&artists, e.Node.Name.Full)
 			}
 		}
 	}
@@ -258,6 +275,7 @@ func toCandidate(m alMedia) metadata.Candidate {
 		CoverURL:     cover,
 		Status:       mapStatus(m.Status),
 		Authors:      authors,
+		Artists:      artists,
 		Genres:       m.Genres,
 		Tags:         tags,
 		StartYear:    m.StartDate.Year,

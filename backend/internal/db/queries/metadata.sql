@@ -64,12 +64,13 @@ SELECT EXISTS (SELECT 1 FROM metadata_misses WHERE media_id = ? AND provider = ?
 SELECT * FROM metadata_links WHERE media_id IN (sqlc.slice('media_ids'));
 
 -- name: UpsertMetadataRecord :exec
-INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id, digest)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_records (media_id, provider, description, status, authors, artists, cover_url, start_year, is_adult, anilist_id, digest)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
     description = excluded.description,
     status      = excluded.status,
     authors     = excluded.authors,
+    artists     = excluded.artists,
     cover_url   = excluded.cover_url,
     start_year  = excluded.start_year,
     is_adult    = excluded.is_adult,

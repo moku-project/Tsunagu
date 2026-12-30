@@ -302,28 +302,30 @@ type LibraryUpdateStatus struct {
 }
 
 type Media struct {
-	ID                 string      `json:"id"`
-	ExtensionID        *string     `json:"extensionId,omitempty"`
-	ExtensionName      string      `json:"extensionName"`
-	SourceName         string      `json:"sourceName"`
-	ExternalID         string      `json:"externalId"`
-	ContentType        ContentType `json:"contentType"`
-	Title              string      `json:"title"`
-	ThumbnailURL       *string     `json:"thumbnailUrl,omitempty"`
-	HasCoverOverride   bool        `json:"hasCoverOverride"`
-	Description        *string     `json:"description,omitempty"`
-	Status             *string     `json:"status,omitempty"`
-	Author             *string     `json:"author,omitempty"`
-	Artist             *string     `json:"artist,omitempty"`
-	DetailsFetchedAt   *time.Time  `json:"detailsFetchedAt,omitempty"`
-	ExtensionRemovedAt *time.Time  `json:"extensionRemovedAt,omitempty"`
-	AddedAt            *time.Time  `json:"addedAt,omitempty"`
-	LastViewedAt       *time.Time  `json:"lastViewedAt,omitempty"`
-	InLibrary          bool        `json:"inLibrary"`
-	Chapters           []*Chapter  `json:"chapters"`
-	ChapterCount       int32       `json:"chapterCount"`
-	UnreadCount        int32       `json:"unreadCount"`
-	DownloadedCount    int32       `json:"downloadedCount"`
+	ID               string      `json:"id"`
+	ExtensionID      *string     `json:"extensionId,omitempty"`
+	ExtensionName    string      `json:"extensionName"`
+	SourceName       string      `json:"sourceName"`
+	ExternalID       string      `json:"externalId"`
+	ContentType      ContentType `json:"contentType"`
+	Title            string      `json:"title"`
+	ThumbnailURL     *string     `json:"thumbnailUrl,omitempty"`
+	HasCoverOverride bool        `json:"hasCoverOverride"`
+	Description      *string     `json:"description,omitempty"`
+	Status           *string     `json:"status,omitempty"`
+	Author           *string     `json:"author,omitempty"`
+	Artist           *string     `json:"artist,omitempty"`
+	// The year it started, from its metadata.
+	Year               *int32     `json:"year,omitempty"`
+	DetailsFetchedAt   *time.Time `json:"detailsFetchedAt,omitempty"`
+	ExtensionRemovedAt *time.Time `json:"extensionRemovedAt,omitempty"`
+	AddedAt            *time.Time `json:"addedAt,omitempty"`
+	LastViewedAt       *time.Time `json:"lastViewedAt,omitempty"`
+	InLibrary          bool       `json:"inLibrary"`
+	Chapters           []*Chapter `json:"chapters"`
+	ChapterCount       int32      `json:"chapterCount"`
+	UnreadCount        int32      `json:"unreadCount"`
+	DownloadedCount    int32      `json:"downloadedCount"`
 	// Chapters of this title the reader bookmarked.
 	BookmarkedCount   int32              `json:"bookmarkedCount"`
 	NextUnreadChapter *Chapter           `json:"nextUnreadChapter,omitempty"`

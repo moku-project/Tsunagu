@@ -298,6 +298,7 @@ type ComplexityRoot struct {
 		Title               func(childComplexity int) int
 		TrackLinks          func(childComplexity int) int
 		UnreadCount         func(childComplexity int) int
+		Year                func(childComplexity int) int
 	}
 
 	MediaAutomation struct {
@@ -2321,6 +2322,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Media.UnreadCount(childComplexity), true
+	case "Media.year":
+		if e.ComplexityRoot.Media.Year == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Media.Year(childComplexity), true
 
 	case "MediaAutomation.autoDownload":
 		if e.ComplexityRoot.MediaAutomation.AutoDownload == nil {
@@ -6396,6 +6403,8 @@ func (ec *executionContext) childFields_Media(ctx context.Context, field graphql
 		return ec.fieldContext_Media_author(ctx, field)
 	case "artist":
 		return ec.fieldContext_Media_artist(ctx, field)
+	case "year":
+		return ec.fieldContext_Media_year(ctx, field)
 	case "detailsFetchedAt":
 		return ec.fieldContext_Media_detailsFetchedAt(ctx, field)
 	case "extensionRemovedAt":
@@ -13888,6 +13897,29 @@ func (ec *executionContext) _Media_artist(ctx context.Context, field graphql.Col
 }
 func (ec *executionContext) fieldContext_Media_artist(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Media", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Media_year(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Media_year(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Year, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int32) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint32(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Media_year(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Media", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
 func (ec *executionContext) _Media_detailsFetchedAt(ctx context.Context, field graphql.CollectedField, obj *model.Media) (ret graphql.Marshaler) {
@@ -32429,6 +32461,11 @@ func (ec *executionContext) _Media(ctx context.Context, sel ast.SelectionSet, ob
 			}
 		case "artist":
 			out.Values[i] = ec._Media_artist(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "year":
+			out.Values[i] = ec._Media_year(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

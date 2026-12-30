@@ -585,7 +585,7 @@ func (q *Queries) ListMetadataProviders(ctx context.Context) ([]string, error) {
 }
 
 const listMetadataRecords = `-- name: ListMetadataRecords :many
-SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at, anilist_id, digest FROM metadata_records WHERE media_id = ?
+SELECT media_id, provider, description, status, authors, cover_url, start_year, is_adult, fetched_at, anilist_id, digest, artists FROM metadata_records WHERE media_id = ?
 `
 
 func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error) {
@@ -609,6 +609,7 @@ func (q *Queries) ListMetadataRecords(ctx context.Context, mediaID int64) ([]Met
 			&i.FetchedAt,
 			&i.AnilistID,
 			&i.Digest,
+			&i.Artists,
 		); err != nil {
 			return nil, err
 		}
@@ -835,12 +836,13 @@ func (q *Queries) UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLink
 }
 
 const upsertMetadataRecord = `-- name: UpsertMetadataRecord :exec
-INSERT INTO metadata_records (media_id, provider, description, status, authors, cover_url, start_year, is_adult, anilist_id, digest)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO metadata_records (media_id, provider, description, status, authors, artists, cover_url, start_year, is_adult, anilist_id, digest)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider) DO UPDATE SET
     description = excluded.description,
     status      = excluded.status,
     authors     = excluded.authors,
+    artists     = excluded.artists,
     cover_url   = excluded.cover_url,
     start_year  = excluded.start_year,
     is_adult    = excluded.is_adult,
@@ -855,6 +857,7 @@ type UpsertMetadataRecordParams struct {
 	Description sql.NullString `json:"description"`
 	Status      sql.NullString `json:"status"`
 	Authors     sql.NullString `json:"authors"`
+	Artists     sql.NullString `json:"artists"`
 	CoverUrl    sql.NullString `json:"cover_url"`
 	StartYear   sql.NullInt64  `json:"start_year"`
 	IsAdult     bool           `json:"is_adult"`
@@ -869,6 +872,7 @@ func (q *Queries) UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRe
 		arg.Description,
 		arg.Status,
 		arg.Authors,
+		arg.Artists,
 		arg.CoverUrl,
 		arg.StartYear,
 		arg.IsAdult,

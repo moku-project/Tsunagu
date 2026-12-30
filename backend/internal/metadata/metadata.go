@@ -49,6 +49,7 @@ type Candidate struct {
 	CoverURL    string
 	Status      string
 	Authors     []string
+	Artists     []string
 	Genres      []string
 	Tags        []Tag
 	StartYear   int

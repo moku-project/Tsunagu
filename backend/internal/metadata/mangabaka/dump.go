@@ -291,7 +291,7 @@ func (d *dump) Candidates(ctx context.Context, ids []int64) (map[int64]metadata.
 
 func (d *dump) readSeries(ctx context.Context, in string, args []any, known map[int64]*series) error {
 	rows, err := d.db.QueryContext(ctx, `SELECT id, type, status, content_rating, COALESCE(published_start_date, ''),
-		COALESCE(authors, '[]'), COALESCE(cover_url_template, '')
+		COALESCE(authors, '[]'), COALESCE(artists, '[]'), COALESCE(cover_url_template, '')
 		FROM series WHERE id IN `+in, args...)
 	if err != nil {
 		return fmt.Errorf("read series: %w", err)
@@ -299,11 +299,12 @@ func (d *dump) readSeries(ctx context.Context, in string, args []any, known map[
 	defer rows.Close()
 	for rows.Next() {
 		s := &series{}
-		var authors string
-		if err := rows.Scan(&s.ID, &s.Type, &s.Status, &s.ContentRating, &s.Published.StartDate, &authors, &s.Cover.URLTemplate); err != nil {
+		var authors, artists string
+		if err := rows.Scan(&s.ID, &s.Type, &s.Status, &s.ContentRating, &s.Published.StartDate, &authors, &artists, &s.Cover.URLTemplate); err != nil {
 			return err
 		}
 		_ = json.Unmarshal([]byte(authors), &s.Authors)
+		_ = json.Unmarshal([]byte(artists), &s.Artists)
 		known[s.ID] = s
 	}
 	return rows.Err()

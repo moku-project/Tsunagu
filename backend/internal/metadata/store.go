@@ -24,6 +24,7 @@ func WriteCandidate(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, c 
 		Description: nullString(c.Description),
 		Status:      nullString(c.Status),
 		Authors:     nullString(strings.Join(c.Authors, ", ")),
+		Artists:     nullString(strings.Join(c.Artists, ", ")),
 		CoverUrl:    nullString(c.CoverURL),
 		StartYear:   sql.NullInt64{Int64: int64(c.StartYear), Valid: c.StartYear > 0},
 		IsAdult:     c.IsAdult,

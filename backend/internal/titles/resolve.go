@@ -103,6 +103,8 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 		Description: pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Description }, sql.NullString{}),
 		Status:      status,
 		Author:      pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Authors }, src.Author),
+		Artist:      pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Artists }, src.Artist),
+		StartYear:   firstYear(order, byProvider),
 		ID:          mediaID,
 	}); err != nil {
 		return fmt.Errorf("resolve details of title %d: %w", mediaID, err)
@@ -120,6 +122,16 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 	}
 	genres, tags := resolveTags(fromSource, listed, use)
 	return writeTags(ctx, q, mediaID, genres, tags)
+}
+
+// firstYear is the start year of the first provider in order that knows it.
+func firstYear(order []string, byProvider map[string]sqlcgen.MetadataRecord) sql.NullInt64 {
+	for _, p := range order {
+		if r, ok := byProvider[p]; ok && r.StartYear.Valid {
+			return r.StartYear
+		}
+	}
+	return sql.NullInt64{}
 }
 
 type weighted struct {
@@ -206,7 +218,7 @@ func writeTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, genres []
 
 // Bump resolveVersion when the tag vocabulary or Resolve changes, so every title is resolved again once.
 const (
-	resolveVersion  = 3
+	resolveVersion  = 4
 	keyResolvedWith = "metadata.resolved_with"
 	resolveBatch    = 200
 )

@@ -161,7 +161,7 @@ RETURNING id;
 
 -- name: SetResolvedDetails :exec
 -- description is a provider's, null when the active source's applies.
-UPDATE media SET description = ?, status = ?, author = ? WHERE id = ?;
+UPDATE media SET description = ?, status = ?, author = ?, artist = ?, start_year = ? WHERE id = ?;
 
 -- name: ListDescriptionsByMediaIDs :many
 -- A title's description: a provider's, else its active source's.

@@ -294,6 +294,7 @@ func (e entry) candidate() metadata.Candidate {
 		CoverURL:     e.Picture,
 		Status:       statusOf(e.Status),
 		StartYear:    e.Season.Year,
+		Authors:      e.Studios,
 		Names:        []titlematch.Name{{Text: e.Title, Kind: "romaji"}},
 	}
 	for _, s := range e.Sources {
