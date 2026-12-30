@@ -6,12 +6,14 @@ import okhttp3.Request
 import tsunagu.loader.ExtensionLoader
 import tsunagu.loader.LoadedExtension
 import tsunagu.source.SourceHttpServers
+import tsunagu.webview.Browser
 import java.io.Closeable
 import java.io.File
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 class ExtensionDownloadException(message: String) : Exception(message)
 class InvalidExtensionIdException(message: String) : Exception(message)
@@ -61,6 +63,7 @@ class ExtensionRegistry(
                 pendingFiles[named.nameWithoutExtension] = named
             }
         }
+        pruneBrowser()
     }
 
     // Rename legacy sideload-<nanos>.js files to <plugin id>.js.
@@ -73,6 +76,14 @@ class ExtensionRegistry(
         }.getOrElse {
             println("FAILED to rename sideloaded plugin $file: ${it.message}")
             file
+        }
+    }
+
+    private fun pruneBrowser() {
+        thread(isDaemon = true, name = "webview-prune") {
+            Browser.pruneUnless {
+                extensionsDir.listFiles { f -> f.extension == "apk" || f.extension == "jar" }.orEmpty().any(Browser::usesWebView)
+            }
         }
     }
 
@@ -192,6 +203,7 @@ class ExtensionRegistry(
             val file = File(extensionsDir, "$extensionId.$ext")
             if (file.exists()) retryWhileLocked(file) { Files.delete(file.toPath()) }
         }
+        pruneBrowser()
     }
 
     fun invalidateAll() {

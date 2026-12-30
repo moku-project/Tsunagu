@@ -3,6 +3,9 @@ package android.webkit
 import android.content.Context
 import android.net.Uri
 import android.view.View
+import android.os.Handler
+import android.os.Looper
+import tsunagu.webview.BrowserPage
 import java.io.InputStream
 import java.util.concurrent.Executors
 
@@ -116,37 +119,77 @@ open class WebView(context: Context? = null) : View() {
     var webViewClient: WebViewClient = WebViewClient()
     var webChromeClient: WebChromeClient? = null
 
-    fun loadUrl(url: String) = settleLoad(url)
-    fun loadUrl(url: String, additionalHttpHeaders: MutableMap<String, String>) = settleLoad(url)
-    fun loadData(data: String, mimeType: String?, encoding: String?) = settleLoad("about:blank")
-    fun loadDataWithBaseURL(baseUrl: String?, data: String, mimeType: String?, encoding: String?, historyUrl: String?) =
-        settleLoad(baseUrl ?: "about:blank")
+    private val ops = Executors.newSingleThreadExecutor { r -> Thread(r, "sandbox-webview").apply { isDaemon = true } }
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var page: BrowserPage? = null
+    @Volatile private var destroyed = false
 
-    private fun settleLoad(url: String) {
-        SETTLE.execute {
-            runCatching { webViewClient.onPageStarted(this, url, null) }
-            runCatching { webChromeClient?.onProgressChanged(this, 100) }
-            runCatching { webViewClient.onPageFinished(this, url) }
+    val url: String? get() = page?.url
+
+    fun loadUrl(url: String) = loadUrl(url, mutableMapOf())
+    fun loadUrl(url: String, additionalHttpHeaders: MutableMap<String, String>) =
+        withPage(url) { it.navigate(url, additionalHttpHeaders, null) }
+    fun loadData(data: String, mimeType: String?, encoding: String?) =
+        loadDataWithBaseURL(null, data, mimeType, encoding, null)
+    fun loadDataWithBaseURL(baseUrl: String?, data: String, mimeType: String?, encoding: String?, historyUrl: String?) {
+        val target = baseUrl ?: "about:blank"
+        withPage(target) { it.navigate(target, emptyMap(), data to (mimeType ?: "text/html")) }
+    }
+
+    fun evaluateJavascript(script: String, resultCallback: ValueCallback<String>?) {
+        withPage(null, { resultCallback?.let { cb -> main.post { cb.onReceiveValue("null") } } }) {
+            it.evaluate(script, resultCallback?.let { cb -> cb::onReceiveValue })
         }
     }
-    fun evaluateJavascript(script: String, resultCallback: ValueCallback<String>?) {
-        resultCallback?.onReceiveValue("null")
-    }
-    fun addJavascriptInterface(obj: Any, name: String) {}
-    fun removeJavascriptInterface(name: String) {}
-    fun stopLoading() {}
+
+    fun addJavascriptInterface(obj: Any, name: String) = withPage(null) { it.addInterface(name, obj) }
+    fun removeJavascriptInterface(name: String) = onPage { it.removeInterface(name) }
+    fun stopLoading() = onPage { it.stop() }
     fun clearCache(includeDiskFiles: Boolean) {}
     fun clearFormData() {}
     fun clearHistory() {}
-    fun destroy() {}
     fun onPause() {}
     fun onResume() {}
 
-    companion object {
-        private val SETTLE = Executors.newSingleThreadExecutor { r ->
-            Thread(r, "sandbox-webview").apply { isDaemon = true }
-        }
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        ops.execute { page?.close(); page = null }
+        ops.shutdown()
+    }
 
+    private fun onPage(block: (BrowserPage) -> Unit) {
+        if (!destroyed) ops.execute { page?.let { runCatching { block(it) } } }
+    }
+
+    private fun withPage(url: String?, onFail: () -> Unit = {}, block: (BrowserPage) -> Unit) {
+        if (destroyed) return
+        ops.execute {
+            try {
+                block(page ?: BrowserPage(this).also { page = it })
+            } catch (e: Throwable) {
+                println("webview: ${e.message}")
+                onFail()
+                if (url != null) main.post { webViewClient.onReceivedError(this, failedRequest(url), failure(e)) }
+            }
+        }
+    }
+
+    private fun failedRequest(url: String) = object : WebResourceRequest {
+        override fun getUrl(): Uri = Uri.parse(url)
+        override fun isForMainFrame() = true
+        override fun isRedirect() = false
+        override fun hasGesture() = false
+        override fun getMethod() = "GET"
+        override fun getRequestHeaders() = mutableMapOf<String, String>()
+    }
+
+    private fun failure(e: Throwable) = object : WebResourceError {
+        override fun getErrorCode() = WebViewClient.ERROR_CONNECT
+        override fun getDescription(): CharSequence = e.message ?: "WebView unavailable"
+    }
+
+    companion object {
         @JvmStatic
         fun setWebContentsDebuggingEnabled(enabled: Boolean) {}
 

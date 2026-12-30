@@ -25,6 +25,7 @@ internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Bool
     MemoStore.baseDir = File(storageDir, "memo")
     android.app.Application.prefsRoot = File(storageDir, "shared-prefs")
     Dex2JarConverter.cacheDir = File(storageDir, "converted-extensions")
+    tsunagu.webview.Browser.dir = File(storageDir, "webview")
     val registry = ExtensionRegistry(extensionsDir, novelEnabled)
     GetSource.bind(registry)
     SourceHttpServers.bind(registry)
