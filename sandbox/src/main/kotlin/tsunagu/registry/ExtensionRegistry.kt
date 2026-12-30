@@ -76,37 +76,40 @@ class ExtensionRegistry(
         }
     }
 
-    fun load(file: File): LoadedExtension {
-        val extension = ExtensionLoader.load(file)
-        extensions[extension.packageName] = extension
-        return extension
+    fun load(file: File): List<LoadedExtension> {
+        val loaded = ExtensionLoader.load(file)
+        loaded.forEach { extensions[it.id] = it }
+        return loaded
     }
 
+    // An id names one language of an extension; the file to load is the extension's, named by its package.
     fun get(extensionId: String): LoadedExtension? {
         extensions[extensionId]?.let { return it }
-        val pendingFile = pendingFiles[extensionId] ?: return null
-        val lock = loadLocks.computeIfAbsent(extensionId) { Any() }
+        val packageName = extensionId.substringBefore('#')
+        val pendingFile = pendingFiles[packageName] ?: return null
+        val lock = loadLocks.computeIfAbsent(packageName) { Any() }
         synchronized(lock) {
             extensions[extensionId]?.let { return it }
-            if (!pendingFiles.containsKey(extensionId)) {
-                return extensions.values.firstOrNull { it.packageName == extensionId }
-            }
+            if (!pendingFiles.containsKey(packageName)) return null
             val loaded = runCatching { load(pendingFile) }.getOrElse { e ->
-                println("FAILED to lazily load extension $extensionId: ${e.stackTraceToString()}")
-                pendingFiles.remove(extensionId)
+                println("FAILED to lazily load extension $packageName: ${e.stackTraceToString()}")
+                pendingFiles.remove(packageName)
                 return null
             }
-            pendingFiles.remove(extensionId)
-            if (loaded.packageName != extensionId) {
-                println("WARNING: extension file '${pendingFile.name}' declares id '${loaded.packageName}' (key mismatch, was cataloged as '$extensionId')")
+            pendingFiles.remove(packageName)
+            if (loaded.first().packageName != packageName) {
+                println("WARNING: extension file '${pendingFile.name}' declares id '${loaded.first().packageName}' (key mismatch, was cataloged as '$packageName')")
             }
-            return loaded
+            return extensions[extensionId]
         }
     }
 
+    private fun languagesOf(packageName: String): List<LoadedExtension> =
+        extensions.values.filter { it.packageName == packageName }.sortedBy { it.id != packageName }
+
     fun list(): List<LoadedExtension> = extensions.values.toList()
 
-    fun install(sourceFile: File, extensionId: String): LoadedExtension {
+    fun install(sourceFile: File, extensionId: String): List<LoadedExtension> {
         val ext = sourceFile.extension.ifBlank { "apk" }
         if (ext == "js" && !novelEnabled) {
             throw InvalidExtensionIdException("novel extensions are disabled: $extensionId")
@@ -115,7 +118,7 @@ class ExtensionRegistry(
         val upToDate = target.exists() &&
             (target.canonicalFile == sourceFile.canonicalFile || target.length() == sourceFile.length())
         // Closing a loader mid-request breaks the call, so keep an up-to-date one.
-        if (upToDate) get(extensionId)?.let { return it }
+        if (upToDate && get(extensionId) != null) return languagesOf(extensionId)
         evict(extensionId)
         if (!upToDate) {
             retryWhileLocked(target) { Files.copy(sourceFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING) }
@@ -125,12 +128,15 @@ class ExtensionRegistry(
 
     fun holds(source: Any): Boolean = extensions.values.any { it.source === source }
 
-    private fun evict(extensionId: String) {
-        extensions.remove(extensionId)?.let { ext ->
+    // Every language shares one class loader, so they go together.
+    private fun evict(packageName: String) {
+        val gone = languagesOf(packageName)
+        gone.forEach { ext ->
+            extensions.remove(ext.id)
             (ext.source as? AnimeHttpSource)?.let { runCatching { SourceHttpServers.stop(it.id) } }
-            (ext.classLoader as? Closeable)?.let { runCatching { it.close() } }
         }
-        pendingFiles.remove(extensionId)
+        gone.map { it.classLoader }.distinct().forEach { (it as? Closeable)?.let { l -> runCatching { l.close() } } }
+        pendingFiles.remove(packageName)
     }
 
     // Windows keeps jars locked briefly after their classloader closes.
@@ -149,7 +155,7 @@ class ExtensionRegistry(
         throw lastErr ?: IllegalStateException("could not write $target")
     }
 
-    fun installFromUrl(apkUrl: String?, jarUrl: String?, jsUrl: String?, extensionId: String): LoadedExtension {
+    fun installFromUrl(apkUrl: String?, jarUrl: String?, jsUrl: String?, extensionId: String): List<LoadedExtension> {
         if (jsUrl != null && !novelEnabled) {
             throw InvalidExtensionIdException("novel extensions are disabled: $extensionId")
         }
@@ -170,7 +176,7 @@ class ExtensionRegistry(
 
         val target = targetFile(extensionId, ext)
         val upToDate = target.exists() && target.length() == bytes.size.toLong()
-        if (upToDate) get(extensionId)?.let { return it }
+        if (upToDate && get(extensionId) != null) return languagesOf(extensionId)
         evict(extensionId)
         if (!upToDate) {
             retryWhileLocked(target) { Files.write(target.toPath(), bytes) }
@@ -188,7 +194,7 @@ class ExtensionRegistry(
     }
 
     fun invalidateAll() {
-        extensions.keys.toList().forEach(::evict)
+        extensions.values.map { it.packageName }.distinct().forEach(::evict)
         loadAll()
     }
 }

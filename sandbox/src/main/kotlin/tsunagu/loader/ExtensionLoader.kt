@@ -17,13 +17,17 @@ data class LoadedExtension(
     val source: Any,
     val classLoader: ClassLoader,
     val contentType: ContentType,
+    // The package for an extension's first language; "package#sourceId" for each other one.
+    val id: String = packageName,
 )
 
 class ExtensionLoadException(message: String) : Exception(message)
 
-// Multi-language extensions register one Source per language; index 0 would be whichever sorts first.
-private fun List<Source>.pickPreferredLang(): Source? = find { it.lang == "en" } ?: firstOrNull()
-private fun List<AnimeSource>.pickPreferredLang(): AnimeSource? = find { it.lang == "en" } ?: firstOrNull()
+// English first when there is one, so the language a title was added under before keeps the package as its id.
+private fun <T> List<T>.preferredFirst(lang: (T) -> String): List<T> {
+    val first = find { lang(it) == "en" } ?: return this
+    return listOf(first) + (this - first)
+}
 
 object ExtensionLoader {
     private val SOURCE_CLASS_KEYS = listOf(
@@ -52,9 +56,10 @@ object ExtensionLoader {
         return apk.apkMeta.packageName
     }
 
-    fun load(file: File): LoadedExtension {
+    // Every language the extension offers, the one keyed by its package first.
+    fun load(file: File): List<LoadedExtension> {
         if (file.extension == "js") {
-            return NovelPluginLoader.load(file)
+            return listOf(NovelPluginLoader.load(file))
         }
 
         val className: String
@@ -92,13 +97,11 @@ object ExtensionLoader {
         val clazz = classLoader.loadClass(className)
         val instance = clazz.getDeclaredConstructor().newInstance()
 
-        val source: Any = when (instance) {
-            is Source -> instance
-            is SourceFactory -> instance.createSources().pickPreferredLang()
-                ?: throw ExtensionLoadException("$className is a SourceFactory but createSources() returned nothing")
-            is AnimeSource -> instance
-            is AnimeSourceFactory -> instance.createSources().pickPreferredLang()
-                ?: throw ExtensionLoadException("$className is an AnimeSourceFactory but createSources() returned nothing")
+        val sources: List<Any> = when (instance) {
+            is Source -> listOf(instance)
+            is SourceFactory -> instance.createSources().preferredFirst { it.lang }
+            is AnimeSource -> listOf(instance)
+            is AnimeSourceFactory -> instance.createSources().preferredFirst { it.lang }
             else -> throw ExtensionLoadException(
                 "$className does not implement eu.kanade.tachiyomi.source.Source, SourceFactory, " +
                     "eu.kanade.tachiyomi.animesource.AnimeSource, or AnimeSourceFactory " +
@@ -107,10 +110,19 @@ object ExtensionLoader {
             )
         }
 
-        val contentType = ContentTypeClassifier.classify(source.javaClass)
-            ?: throw ExtensionLoadException("could not classify content type for $className")
+        if (sources.isEmpty()) throw ExtensionLoadException("$className created no sources")
+        return sources.mapIndexed { i, source ->
+            val contentType = ContentTypeClassifier.classify(source.javaClass)
+                ?: throw ExtensionLoadException("could not classify content type for $className")
+            val id = if (i == 0) packageName else "$packageName#${sourceId(source)}"
+            LoadedExtension(packageName, source, classLoader, contentType, id)
+        }
+    }
 
-        return LoadedExtension(packageName, source, classLoader, contentType)
+    private fun sourceId(source: Any): Long = when (source) {
+        is Source -> source.id
+        is AnimeSource -> source.id
+        else -> 0L
     }
 
     private fun sourceClassName(doc: org.w3c.dom.Document, packageName: String): String {

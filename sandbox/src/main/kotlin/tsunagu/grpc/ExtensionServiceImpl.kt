@@ -104,7 +104,7 @@ class ExtensionServiceImpl(
             }
             val builder = Sandbox.ExtensionList.newBuilder()
             results.forEach { (toLoad, result) ->
-                result.onSuccess { loaded -> builder.addExtensions(toExtensionProto(loaded)) }
+                result.onSuccess { loaded -> loaded.forEach { builder.addExtensions(toExtensionProto(it)) } }
                     .onFailure { e -> logger.error(e) { "failed to load extension ${toLoad.extensionId}" } }
             }
             responseObserver.onNext(builder.build())
@@ -749,7 +749,7 @@ class ExtensionServiceImpl(
 
     private fun toExtensionProto(ext: LoadedExtension): Sandbox.Extension =
         Sandbox.Extension.newBuilder()
-            .setId(ext.packageName)
+            .setId(ext.id)
             .setName(ext.packageName)
             .setContentType(toContentTypeProto(ext.contentType))
             .setLang(extensionLang(ext.source))
@@ -988,8 +988,7 @@ class ExtensionServiceImpl(
             // Store sideloaded .js under its plugin id.
             val packageName = ExtensionLoader.peekPackageName(sourceFile)
 
-            val targetFile = registry.install(sourceFile, packageName)
-            val loaded = targetFile
+            val loaded = registry.install(sourceFile, packageName).first()
 
             val lang = extensionLang(loaded.source)
             val name = extensionName(loaded.source) ?: loaded.packageName
