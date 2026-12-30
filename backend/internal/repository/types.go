@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"encoding/json"
 	"strings"
 
 	"tsunagu/backend/internal/contenttype"
@@ -18,48 +19,72 @@ type ParsedExtension struct {
 	IsNsfw      bool
 }
 
+// The JSON tags read index.json, the same message as index.pb in protobuf's JSON form.
 type repoIndex struct {
-	Name             string
-	BadgeLabel       string
-	SigningKey       string
-	Contact          contact
-	ExtensionList    *extensionList
-	ExtensionListURL string
+	Name             string         `json:"name"`
+	BadgeLabel       string         `json:"badgeLabel"`
+	SigningKey       string         `json:"signingKey"`
+	Contact          contact        `json:"contact"`
+	ExtensionList    *extensionList `json:"extensionList"`
+	ExtensionListURL string         `json:"extensionListUrl"`
 }
 
 type contact struct {
-	Website string
-	Discord string
+	Website string `json:"website"`
+	Discord string `json:"discord"`
 }
 
 type extensionList struct {
-	Extensions []extension
+	Extensions []extension `json:"extensions"`
 }
 
 type extension struct {
-	Name           string
-	PackageName    string
-	Resources      resources
-	ExtensionLib   string
-	VersionCode    int64
-	VersionName    string
-	ContentWarning int32
-	Sources        []source
+	Name           string         `json:"name"`
+	PackageName    string         `json:"packageName"`
+	Resources      resources      `json:"resources"`
+	ExtensionLib   string         `json:"extensionLib"`
+	VersionCode    int64          `json:"versionCode,string"`
+	VersionName    string         `json:"versionName"`
+	ContentWarning contentWarning `json:"contentWarning"`
+	Sources        []source       `json:"sources"`
 }
 
 type resources struct {
-	ApkURL  string
-	IconURL string
-	JarURL  string
+	ApkURL  string `json:"apkUrl"`
+	IconURL string `json:"iconUrl"`
+	JarURL  string `json:"jarUrl"`
 }
 
 type source struct {
-	ID         int64
-	Name       string
-	Language   string
-	HomeURL    string
-	MirrorURLs []string
-	Message    string
+	ID         int64    `json:"id,string"`
+	Name       string   `json:"name"`
+	Language   string   `json:"language"`
+	HomeURL    string   `json:"homeUrl"`
+	MirrorURLs []string `json:"mirrorUrls"`
+	Message    string   `json:"message"`
+}
+
+type contentWarning int32
+
+// Only NSFW marks an extension adult; mixed sources like MangaDex are not.
+const (
+	contentSafe  contentWarning = 1
+	contentMixed contentWarning = 2
+	contentNSFW  contentWarning = 3
+)
+
+func (c *contentWarning) UnmarshalJSON(b []byte) error {
+	var name string
+	if err := json.Unmarshal(b, &name); err != nil {
+		var n int32
+		if err := json.Unmarshal(b, &n); err != nil {
+			return err
+		}
+		*c = contentWarning(n)
+		return nil
+	}
+	*c = map[string]contentWarning{"CONTENT_WARNING_SAFE": contentSafe, "CONTENT_WARNING_MIXED": contentMixed, "CONTENT_WARNING_NSFW": contentNSFW}[name]
+	return nil
 }
 
 type legacyRepoExtension struct {
@@ -163,8 +188,7 @@ func (idx *repoIndex) toParsedExtensions() []ParsedExtension {
 			VersionName: ext.VersionName,
 			Lang:        lang,
 
-			// 1 safe, 2 mixed, 3 NSFW; mixed sources like MangaDex aren't adult.
-			IsNsfw: ext.ContentWarning == 3,
+			IsNsfw: ext.ContentWarning == contentNSFW,
 		})
 	}
 	return out

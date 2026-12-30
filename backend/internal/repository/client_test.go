@@ -116,6 +116,36 @@ func TestFetchIndexFallsBackWhenIndexV2IsDead(t *testing.T) {
 	}
 }
 
+const jsonIndex = `{"name":"Keiyoushi","signingKey":"9add","extensionList":{"extensions":[
+{"name":"MangaDex","packageName":"eu.kanade.tachiyomi.extension.all.mangadex","resources":{"apkUrl":"https://example.com/mangadex.apk","jarUrl":"https://example.com/mangadex.jar"},
+ "versionCode":"106009","versionName":"1.6.9","contentWarning":"CONTENT_WARNING_MIXED","sources":[{"id":"2499283573021220255","name":"MangaDex","language":"en"},{"id":"1","name":"MangaDex","language":"ja"}]},
+{"name":"Adult","packageName":"eu.kanade.tachiyomi.extension.en.adult","resources":{"apkUrl":"https://example.com/adult.apk"},
+ "versionCode":"1","versionName":"1.6.1","contentWarning":"CONTENT_WARNING_NSFW","sources":[{"id":"2","name":"Adult","language":"en"}]}]}}`
+
+func TestFetchIndexJSONObject(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(jsonIndex)) }))
+	defer srv.Close()
+	exts, err := FetchIndex(srv.URL + "/repo/index.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(exts) != 2 || exts[0].PackageName != "eu.kanade.tachiyomi.extension.all.mangadex" || exts[0].JarURL != "https://example.com/mangadex.jar" {
+		t.Fatalf("got %+v", exts)
+	}
+	if exts[0].IsNsfw || !exts[1].IsNsfw {
+		t.Fatalf("mixed must not be adult, NSFW must be: %+v", exts)
+	}
+}
+
+func TestRepoFolder(t *testing.T) {
+	base := "https://raw.githubusercontent.com/keiyoushi/extensions/repo"
+	for _, u := range []string{base, base + "/", base + "/index.json", base + "/index.pb", base + "/index.min.json", base + "/repo.json"} {
+		if got := RepoFolder(u); got != base {
+			t.Errorf("RepoFolder(%q) = %q", u, got)
+		}
+	}
+}
+
 // A repo's version string must not steer the download outside the cache.
 func TestDownloadExtensionFileStaysInCache(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

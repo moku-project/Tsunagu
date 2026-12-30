@@ -167,6 +167,15 @@ func FetchIndex(indexURL string) ([]ParsedExtension, error) {
 	return fetchIndexAt(indexURL)
 }
 
+// RepoFolder is where a repo's index files live, so two links to one repo compare equal.
+func RepoFolder(indexURL string) string {
+	u := strings.TrimRight(strings.TrimSpace(indexURL), "/")
+	if i := strings.LastIndex(u, "/"); i >= 0 && (strings.HasSuffix(u, ".json") || strings.HasSuffix(u, ".pb")) {
+		u = u[:i]
+	}
+	return u
+}
+
 func fetchIndexAt(indexURL string) ([]ParsedExtension, error) {
 	resp, err := repoClient.Get(indexURL)
 	if err != nil {
@@ -234,7 +243,7 @@ func fetchIndexAt(indexURL string) ([]ParsedExtension, error) {
 		}
 	}
 
-	idx, err := decodeRepoIndex(data)
+	idx, err := decodeIndex(data)
 	if err != nil {
 		return nil, fetchErrorf("could not parse %s as JSON or protobuf index: %v", indexURL, err)
 	}

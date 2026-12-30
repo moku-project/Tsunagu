@@ -1,10 +1,24 @@
 package repository
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 
 	"google.golang.org/protobuf/encoding/protowire"
 )
+
+// decodeIndex reads index.json or index.pb.
+func decodeIndex(b []byte) (*repoIndex, error) {
+	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '{' {
+		idx := &repoIndex{}
+		if err := json.Unmarshal(t, idx); err != nil {
+			return nil, err
+		}
+		return idx, nil
+	}
+	return decodeRepoIndex(b)
+}
 
 func decodeRepoIndex(b []byte) (*repoIndex, error) {
 	idx := &repoIndex{}
@@ -175,7 +189,7 @@ func decodeExtension(b []byte) (*extension, error) {
 				return nil, fmt.Errorf("consume content_warning: %w", protowire.ParseError(n))
 			}
 			b = b[n:]
-			ext.ContentWarning = int32(v)
+			ext.ContentWarning = contentWarning(v)
 		// Mihon indexes put sources in 8; Aniyomi uses 8 for a flag and 9 for sources.
 		case 8, 9:
 			if typ != protowire.BytesType {
