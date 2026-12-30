@@ -94,12 +94,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create chapter: %v", err)
 	}
-	if _, err := srcQ.UpsertReadingProgress(ctx, sqlcgen.UpsertReadingProgressParams{
-		MediaID:   media.ID,
-		ChapterID: chapter.ID,
-		Progress:  1,
-		Completed: true,
-	}); err != nil {
+	if _, err := srcQ.MarkChapterCompleted(ctx, sqlcgen.MarkChapterCompletedParams{MediaID: media.ID, ChapterID: chapter.ID}); err != nil {
 		t.Fatalf("mark chapter read: %v", err)
 	}
 	if _, err := srcQ.SetChapterBookmarked(ctx, sqlcgen.SetChapterBookmarkedParams{

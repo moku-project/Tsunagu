@@ -406,6 +406,27 @@ func (s *Syncer) MarkChapterRead(ctx context.Context, libraryEntryID, chapterID 
 	return s.RecordProgress(ctx, libraryEntryID, chapterID, 1.0, true, nil, nil)
 }
 
+// MarkChapter sets the read flag from a chapter list; only reading moves the position.
+func (s *Syncer) MarkChapter(ctx context.Context, libraryEntryID, chapterID int64, read bool) (sqlcgen.ReadingProgress, error) {
+	if read {
+		return s.q.MarkChapterCompleted(ctx, sqlcgen.MarkChapterCompletedParams{MediaID: libraryEntryID, ChapterID: chapterID})
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return sqlcgen.ReadingProgress{}, err
+	}
+	defer tx.Rollback()
+	q := s.q.WithTx(tx)
+	if err := q.ClearReadingPage(ctx, chapterID); err != nil {
+		return sqlcgen.ReadingProgress{}, err
+	}
+	prog, err := q.MarkChapterUnread(ctx, sqlcgen.MarkChapterUnreadParams{MediaID: libraryEntryID, ChapterID: chapterID})
+	if err != nil {
+		return prog, err
+	}
+	return prog, tx.Commit()
+}
+
 // fillWebURL gives a source stored before details carried its page URL one.
 func (s *Syncer) fillWebURL(ctx context.Context, c *sandbox.Client, packageName string, src sqlcgen.MediaSource) {
 	url, err := c.GetEntryURL(ctx, packageName, src.ExternalID)

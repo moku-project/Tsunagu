@@ -661,7 +661,8 @@ type Repository struct {
 	LastSyncedAt *time.Time  `json:"lastSyncedAt,omitempty"`
 }
 
-// Where to pick a title back up: the chapter read most recently, and the page reached in it.
+// Where to pick a title back up: the chapter last left partway, and the page reached in it, even when it
+// was read before. Absent once a chapter was finished or marked read or unread after it.
 type ResumePoint struct {
 	ChapterID string `json:"chapterId"`
 	// Absent when the app that read it didn't send a page.

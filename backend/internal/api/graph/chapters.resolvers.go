@@ -120,10 +120,6 @@ func (r *mutationResolver) MarkChaptersRead(ctx context.Context, mediaID string,
 	if err != nil {
 		return nil, err
 	}
-	progress := 1.0
-	if !read {
-		progress = 0.0
-	}
 	marked := make([]int64, 0, len(chapterIds))
 	results := make([]*model.ReadingProgress, 0, len(chapterIds))
 	for _, chapterID := range chapterIds {
@@ -132,12 +128,7 @@ func (r *mutationResolver) MarkChaptersRead(ctx context.Context, mediaID string,
 			return nil, err
 		}
 		marked = append(marked, chID)
-		row, err := r.Q.UpsertReadingProgress(ctx, sqlcgen.UpsertReadingProgressParams{
-			MediaID:   mID,
-			ChapterID: chID,
-			Completed: read,
-			Progress:  progress,
-		})
+		row, err := r.Sy.MarkChapter(ctx, mID, chID, read)
 		if err != nil {
 			return nil, err
 		}

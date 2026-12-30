@@ -189,9 +189,10 @@ func (s *Syncer) carryReadState(ctx context.Context, mediaID, fromSource, toSour
 			continue
 		}
 		if p, read := byChapter[old.ID]; read && !have[ch.ID] {
-			if _, err := qtx.UpsertReadingProgress(ctx, sqlcgen.UpsertReadingProgressParams{
+			if err := qtx.CarryReadingProgress(ctx, sqlcgen.CarryReadingProgressParams{
 				MediaID: mediaID, ChapterID: ch.ID, Progress: p.Progress, Completed: p.Completed,
 				PositionSeconds: p.PositionSeconds, DurationSeconds: p.DurationSeconds,
+				PositionAt: p.PositionAt, UpdatedAt: p.UpdatedAt,
 			}); err != nil {
 				return fmt.Errorf("carry progress to chapter %d: %w", ch.ID, err)
 			}

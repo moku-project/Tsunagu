@@ -394,14 +394,23 @@ func projectChapter(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 		if err := json.Unmarshal(v, &p); err != nil {
 			return false, err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO reading_progress (media_id, chapter_id, progress, position_seconds, duration_seconds, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(media_id, chapter_id) DO UPDATE SET progress = excluded.progress,
+		// Marking a chapter unread sends it back to the start, which is no reading position.
+		var positionAt any
+		if p.Progress > 0 || p.Page != nil {
+			positionAt = at
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO reading_progress (media_id, chapter_id, progress, position_seconds, duration_seconds, position_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(media_id, chapter_id) DO UPDATE SET progress = excluded.progress,
 			position_seconds = excluded.position_seconds, duration_seconds = excluded.duration_seconds,
-			updated_at = MAX(reading_progress.updated_at, excluded.updated_at)`,
-			mediaID, chapterID, p.Progress, p.Seconds, p.Duration, at)
-		if err == nil && p.Page != nil {
+			position_at = excluded.position_at, updated_at = MAX(reading_progress.updated_at, excluded.updated_at)`,
+			mediaID, chapterID, p.Progress, p.Seconds, p.Duration, positionAt, at)
+		switch {
+		case err != nil:
+		case p.Page != nil:
 			_, err = tx.ExecContext(ctx, `INSERT INTO reading_pages (chapter_id, page) VALUES (?, ?)
 				ON CONFLICT(chapter_id) DO UPDATE SET page = excluded.page`, chapterID, *p.Page)
+		default:
+			_, err = tx.ExecContext(ctx, `DELETE FROM reading_pages WHERE chapter_id = ?`, chapterID)
 		}
 	case "bookmarked":
 		var b bool

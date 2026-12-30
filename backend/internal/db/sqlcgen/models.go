@@ -311,6 +311,7 @@ type ReadingProgress struct {
 	PositionSeconds sql.NullFloat64 `json:"position_seconds"`
 	DurationSeconds sql.NullFloat64 `json:"duration_seconds"`
 	UpdatedAt       time.Time       `json:"updated_at"`
+	PositionAt      sql.NullTime    `json:"position_at"`
 }
 
 type ReadingSession struct {

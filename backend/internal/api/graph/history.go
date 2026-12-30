@@ -135,9 +135,13 @@ func resumePoint(ctx context.Context, db *sql.DB, mediaID int64) (*model.ResumeP
 	var completed bool
 	var updated time.Time
 	var page sql.NullInt64
-	err := db.QueryRowContext(ctx, `SELECT rp.chapter_id, rp.progress, rp.completed, rp.updated_at, pg.page FROM reading_progress rp
+	// The last place reading stopped partway, unless a chapter was finished or marked after it.
+	err := db.QueryRowContext(ctx, `SELECT rp.chapter_id, rp.progress, rp.completed, rp.position_at, pg.page FROM reading_progress rp
 		LEFT JOIN reading_pages pg ON pg.chapter_id = rp.chapter_id
-		WHERE rp.media_id = ? ORDER BY rp.updated_at DESC, rp.id DESC LIMIT 1`, mediaID).
+		WHERE rp.media_id = ? AND rp.position_at IS NOT NULL
+		AND rp.id = (SELECT id FROM reading_progress WHERE media_id = rp.media_id AND position_at IS NOT NULL ORDER BY position_at DESC, id DESC LIMIT 1)
+		AND rp.progress < 1
+		AND NOT EXISTS (SELECT 1 FROM reading_progress later WHERE later.media_id = rp.media_id AND later.updated_at > rp.position_at)`, mediaID).
 		Scan(&chapterID, &progress, &completed, &updated, &page)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

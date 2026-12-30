@@ -22,6 +22,8 @@ type Querier interface {
 	AddTitleName(ctx context.Context, arg AddTitleNameParams) error
 	BackfillMissingCoversFromMetadata(ctx context.Context) (int64, error)
 	CancelChapterDeletions(ctx context.Context, chapterIds []int64) error
+	// Another source's copy of the chapter, kept as it stands, times included.
+	CarryReadingProgress(ctx context.Context, arg CarryReadingProgressParams) error
 	ChapterHasDownload(ctx context.Context, chapterID int64) (bool, error)
 	ClaimNextQueuedDownload(ctx context.Context) (Download, error)
 	// A source's first sync is backlog, not new releases.
@@ -33,6 +35,7 @@ type Querier interface {
 	ClearGenresForMedia(ctx context.Context, mediaID int64) error
 	ClearMediaCoverPaths(ctx context.Context) error
 	ClearMetadataTags(ctx context.Context, arg ClearMetadataTagsParams) error
+	ClearReadingPage(ctx context.Context, chapterID int64) error
 	ClearSourceGenres(ctx context.Context, sourceID int64) error
 	ClearTagsForMedia(ctx context.Context, mediaID int64) error
 	CompleteDownload(ctx context.Context, id int64) error
@@ -243,6 +246,10 @@ type Querier interface {
 	// Local media (no extension) are rescanned from disk, not synced from a source.
 	ListUpdateTargetMediaIDs(ctx context.Context) ([]int64, error)
 	ListUpdateTargetsWithCheckedAt(ctx context.Context, mediaIds []int64) ([]ListUpdateTargetsWithCheckedAtRow, error)
+	// A mark leaves the reading position alone.
+	MarkChapterCompleted(ctx context.Context, arg MarkChapterCompletedParams) (ReadingProgress, error)
+	// Unread starts the chapter over.
+	MarkChapterUnread(ctx context.Context, arg MarkChapterUnreadParams) (ReadingProgress, error)
 	MarkChaptersReadUpToNumber(ctx context.Context, arg MarkChaptersReadUpToNumberParams) error
 	MarkChaptersSynced(ctx context.Context, id int64) error
 	MarkExtensionInstalled(ctx context.Context, arg MarkExtensionInstalledParams) (Extension, error)
@@ -344,7 +351,6 @@ type Querier interface {
 	UpsertMetadataLink(ctx context.Context, arg UpsertMetadataLinkParams) (MetadataLink, error)
 	UpsertMetadataRecord(ctx context.Context, arg UpsertMetadataRecordParams) error
 	UpsertNovelChapterContent(ctx context.Context, arg UpsertNovelChapterContentParams) error
-	UpsertReadingProgress(ctx context.Context, arg UpsertReadingProgressParams) (ReadingProgress, error)
 	// A sideload replaces whatever version a repo provided.
 	UpsertSideloadedExtension(ctx context.Context, arg UpsertSideloadedExtensionParams) (Extension, error)
 	UpsertTrackerAccount(ctx context.Context, arg UpsertTrackerAccountParams) (TrackerAccount, error)

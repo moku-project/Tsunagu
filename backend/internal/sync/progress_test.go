@@ -42,7 +42,7 @@ func TestRecordProgressKeepsCompleted(t *testing.T) {
 	}
 
 	// An explicit mark-unread still clears it.
-	rp, err = q.UpsertReadingProgress(ctx, sqlcgen.UpsertReadingProgressParams{MediaID: 1, ChapterID: 1})
+	rp, err = s.MarkChapter(ctx, 1, 1, false)
 	if err != nil {
 		t.Fatal(err)
 	}

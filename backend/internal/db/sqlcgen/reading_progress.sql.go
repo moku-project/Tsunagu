@@ -9,7 +9,49 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"time"
 )
+
+const carryReadingProgress = `-- name: CarryReadingProgress :exec
+INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds, position_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_id, chapter_id) DO NOTHING
+`
+
+type CarryReadingProgressParams struct {
+	MediaID         int64           `json:"media_id"`
+	ChapterID       int64           `json:"chapter_id"`
+	Progress        float64         `json:"progress"`
+	Completed       bool            `json:"completed"`
+	PositionSeconds sql.NullFloat64 `json:"position_seconds"`
+	DurationSeconds sql.NullFloat64 `json:"duration_seconds"`
+	PositionAt      sql.NullTime    `json:"position_at"`
+	UpdatedAt       time.Time       `json:"updated_at"`
+}
+
+// Another source's copy of the chapter, kept as it stands, times included.
+func (q *Queries) CarryReadingProgress(ctx context.Context, arg CarryReadingProgressParams) error {
+	_, err := q.db.ExecContext(ctx, carryReadingProgress,
+		arg.MediaID,
+		arg.ChapterID,
+		arg.Progress,
+		arg.Completed,
+		arg.PositionSeconds,
+		arg.DurationSeconds,
+		arg.PositionAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const clearReadingPage = `-- name: ClearReadingPage :exec
+DELETE FROM reading_pages WHERE chapter_id = ?
+`
+
+func (q *Queries) ClearReadingPage(ctx context.Context, chapterID int64) error {
+	_, err := q.db.ExecContext(ctx, clearReadingPage, chapterID)
+	return err
+}
 
 const importChapterHistory = `-- name: ImportChapterHistory :exec
 INSERT OR IGNORE INTO reading_sessions (id, media_id, start_chapter_id, end_chapter_id, started_at, ended_at, duration_ms)
@@ -42,7 +84,7 @@ func (q *Queries) ImportChapterHistory(ctx context.Context, arg ImportChapterHis
 }
 
 const latestReadingProgressByMediaIDs = `-- name: LatestReadingProgressByMediaIDs :many
-SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at, rp.position_at FROM reading_progress rp
 WHERE rp.id IN (
   SELECT (
     SELECT rp2.id FROM reading_progress rp2
@@ -82,6 +124,7 @@ func (q *Queries) LatestReadingProgressByMediaIDs(ctx context.Context, mediaIds 
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.PositionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -207,7 +250,7 @@ func (q *Queries) ListReadingPagesByChapterIDs(ctx context.Context, chapterIds [
 
 const listReadingProgressByChapterIDs = `-- name: ListReadingProgressByChapterIDs :many
 
-SELECT id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at FROM reading_progress
+SELECT id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at, position_at FROM reading_progress
 WHERE chapter_id IN (/*SLICE:chapter_ids*/?)
 `
 
@@ -239,6 +282,7 @@ func (q *Queries) ListReadingProgressByChapterIDs(ctx context.Context, chapterId
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.PositionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -254,7 +298,7 @@ func (q *Queries) ListReadingProgressByChapterIDs(ctx context.Context, chapterId
 }
 
 const listReadingProgressByMedia = `-- name: ListReadingProgressByMedia :many
-SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at, rp.position_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE rp.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources) ORDER BY rp.updated_at DESC
 `
 
@@ -277,6 +321,7 @@ func (q *Queries) ListReadingProgressByMedia(ctx context.Context, mediaID int64)
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.PositionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -293,7 +338,7 @@ func (q *Queries) ListReadingProgressByMedia(ctx context.Context, mediaID int64)
 
 const listReadingProgressByMediaIDs = `-- name: ListReadingProgressByMediaIDs :many
 
-SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at, rp.position_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE rp.media_id IN (/*SLICE:media_ids*/?) AND c.source_id IN (SELECT source_id FROM active_sources)
 ORDER BY rp.media_id, rp.updated_at DESC
 `
@@ -326,6 +371,7 @@ func (q *Queries) ListReadingProgressByMediaIDs(ctx context.Context, mediaIds []
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.PositionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -341,7 +387,7 @@ func (q *Queries) ListReadingProgressByMediaIDs(ctx context.Context, mediaIds []
 }
 
 const listReadingProgressBySource = `-- name: ListReadingProgressBySource :many
-SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position_seconds, rp.duration_seconds, rp.updated_at, rp.position_at FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE c.source_id = ? ORDER BY rp.updated_at DESC
 `
 
@@ -364,6 +410,7 @@ func (q *Queries) ListReadingProgressBySource(ctx context.Context, sourceID int6
 			&i.PositionSeconds,
 			&i.DurationSeconds,
 			&i.UpdatedAt,
+			&i.PositionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -378,15 +425,74 @@ func (q *Queries) ListReadingProgressBySource(ctx context.Context, sourceID int6
 	return items, nil
 }
 
+const markChapterCompleted = `-- name: MarkChapterCompleted :one
+INSERT INTO reading_progress (media_id, chapter_id, completed) VALUES (?, ?, TRUE)
+ON CONFLICT(media_id, chapter_id) DO UPDATE SET completed = TRUE, updated_at = CURRENT_TIMESTAMP
+RETURNING id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at, position_at
+`
+
+type MarkChapterCompletedParams struct {
+	MediaID   int64 `json:"media_id"`
+	ChapterID int64 `json:"chapter_id"`
+}
+
+// A mark leaves the reading position alone.
+func (q *Queries) MarkChapterCompleted(ctx context.Context, arg MarkChapterCompletedParams) (ReadingProgress, error) {
+	row := q.db.QueryRowContext(ctx, markChapterCompleted, arg.MediaID, arg.ChapterID)
+	var i ReadingProgress
+	err := row.Scan(
+		&i.ID,
+		&i.MediaID,
+		&i.ChapterID,
+		&i.Progress,
+		&i.Completed,
+		&i.PositionSeconds,
+		&i.DurationSeconds,
+		&i.UpdatedAt,
+		&i.PositionAt,
+	)
+	return i, err
+}
+
+const markChapterUnread = `-- name: MarkChapterUnread :one
+INSERT INTO reading_progress (media_id, chapter_id, completed) VALUES (?, ?, FALSE)
+ON CONFLICT(media_id, chapter_id) DO UPDATE SET completed = FALSE, progress = 0,
+    position_seconds = NULL, position_at = NULL, updated_at = CURRENT_TIMESTAMP
+RETURNING id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at, position_at
+`
+
+type MarkChapterUnreadParams struct {
+	MediaID   int64 `json:"media_id"`
+	ChapterID int64 `json:"chapter_id"`
+}
+
+// Unread starts the chapter over.
+func (q *Queries) MarkChapterUnread(ctx context.Context, arg MarkChapterUnreadParams) (ReadingProgress, error) {
+	row := q.db.QueryRowContext(ctx, markChapterUnread, arg.MediaID, arg.ChapterID)
+	var i ReadingProgress
+	err := row.Scan(
+		&i.ID,
+		&i.MediaID,
+		&i.ChapterID,
+		&i.Progress,
+		&i.Completed,
+		&i.PositionSeconds,
+		&i.DurationSeconds,
+		&i.UpdatedAt,
+		&i.PositionAt,
+	)
+	return i, err
+}
+
 const markChaptersReadUpToNumber = `-- name: MarkChaptersReadUpToNumber :exec
 
-INSERT INTO reading_progress (media_id, chapter_id, progress, completed)
-SELECT ?1, c.id, 1.0, TRUE
+INSERT INTO reading_progress (media_id, chapter_id, completed)
+SELECT ?1, c.id, TRUE
 FROM chapters c
 WHERE c.media_id = ?1
   AND c.number > 0 AND c.number <= ?2
 ON CONFLICT(media_id, chapter_id) DO UPDATE SET
-    completed = TRUE, progress = 1.0, updated_at = CURRENT_TIMESTAMP
+    completed = TRUE, updated_at = CURRENT_TIMESTAMP
 WHERE reading_progress.completed = 0
 `
 
@@ -416,15 +522,16 @@ func (q *Queries) MaxReadChapterNumber(ctx context.Context, mediaID int64) (floa
 }
 
 const recordReadingProgress = `-- name: RecordReadingProgress :one
-INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds, position_at)
+VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 ON CONFLICT(media_id, chapter_id) DO UPDATE SET
     progress = excluded.progress,
     completed = reading_progress.completed OR excluded.completed,
     position_seconds = excluded.position_seconds,
     duration_seconds = excluded.duration_seconds,
+    position_at = CURRENT_TIMESTAMP,
     updated_at = CURRENT_TIMESTAMP
-RETURNING id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at
+RETURNING id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at, position_at
 `
 
 type RecordReadingProgressParams struct {
@@ -456,6 +563,7 @@ func (q *Queries) RecordReadingProgress(ctx context.Context, arg RecordReadingPr
 		&i.PositionSeconds,
 		&i.DurationSeconds,
 		&i.UpdatedAt,
+		&i.PositionAt,
 	)
 	return i, err
 }
@@ -488,48 +596,4 @@ type SetReadingProgressTimeParams struct {
 func (q *Queries) SetReadingProgressTime(ctx context.Context, arg SetReadingProgressTimeParams) error {
 	_, err := q.db.ExecContext(ctx, setReadingProgressTime, arg.ReadAtMs, arg.ChapterID)
 	return err
-}
-
-const upsertReadingProgress = `-- name: UpsertReadingProgress :one
-INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
-VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(media_id, chapter_id) DO UPDATE SET
-    progress = excluded.progress,
-    completed = excluded.completed,
-    position_seconds = excluded.position_seconds,
-    duration_seconds = excluded.duration_seconds,
-    updated_at = CURRENT_TIMESTAMP
-RETURNING id, media_id, chapter_id, progress, completed, position_seconds, duration_seconds, updated_at
-`
-
-type UpsertReadingProgressParams struct {
-	MediaID         int64           `json:"media_id"`
-	ChapterID       int64           `json:"chapter_id"`
-	Progress        float64         `json:"progress"`
-	Completed       bool            `json:"completed"`
-	PositionSeconds sql.NullFloat64 `json:"position_seconds"`
-	DurationSeconds sql.NullFloat64 `json:"duration_seconds"`
-}
-
-func (q *Queries) UpsertReadingProgress(ctx context.Context, arg UpsertReadingProgressParams) (ReadingProgress, error) {
-	row := q.db.QueryRowContext(ctx, upsertReadingProgress,
-		arg.MediaID,
-		arg.ChapterID,
-		arg.Progress,
-		arg.Completed,
-		arg.PositionSeconds,
-		arg.DurationSeconds,
-	)
-	var i ReadingProgress
-	err := row.Scan(
-		&i.ID,
-		&i.MediaID,
-		&i.ChapterID,
-		&i.Progress,
-		&i.Completed,
-		&i.PositionSeconds,
-		&i.DurationSeconds,
-		&i.UpdatedAt,
-	)
-	return i, err
 }

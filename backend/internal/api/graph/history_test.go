@@ -66,8 +66,10 @@ func TestReadingHistoryThroughGraphQL(t *testing.T) {
 	}
 }
 
-func TestResumePointIsTheLatestChapterRead(t *testing.T) {
-	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+// Resume follows reading, re-reads included, and gives way to anything finished or marked after it.
+func TestResumePointFollowsReading(t *testing.T) {
+	dir := t.TempDir()
+	conn, err := db.Open(filepath.Join(dir, "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,20 +79,75 @@ func TestResumePointIsTheLatestChapterRead(t *testing.T) {
 		`INSERT INTO repositories (index_url, name) VALUES ('https://example.com/index.json', 'Example')`,
 		`INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, apk_url, installed) VALUES (1, 'example.source', 'Example', '1', 'manga', 'en', 'x.apk', 1)`,
 		`INSERT INTO media (id, extension_id, external_id, content_type, title) VALUES (1, 1, '/a', 'manga', 'A')`,
-		`INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id, number) VALUES (10, 1, 1, '/a/1', 1), (11, 1, 1, '/a/2', 2)`,
-		`INSERT INTO reading_progress (media_id, chapter_id, progress, completed, updated_at) VALUES (1, 10, 1, 1, '2026-11-10 10:00:00'), (1, 11, 0.5, 0, '2026-11-10 11:00:00')`,
-		`INSERT INTO reading_pages (chapter_id, page) VALUES (11, 9)`,
+		`INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) VALUES (1, 1, 'extension', 1, 'example.source', '/a')`,
+		`INSERT INTO chapters (id, media_id, source_id, external_id, number) VALUES (10, 1, 1, '/a/1', 1), (11, 1, 1, '/a/2', 2), (12, 1, 1, '/a/3', 3), (13, 1, 1, '/a/4', 4), (14, 1, 1, '/a/5', 5)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	rp, err := resumePoint(ctx, conn, 1)
-	if err != nil || rp == nil || rp.ChapterID != "11" || rp.Page == nil || *rp.Page != 9 || rp.Completed {
-		t.Fatalf("resume point %+v %v", rp, err)
+	q := sqlcgen.New(conn)
+	sy := syncpkg.New(conn, q, dir, dir)
+	// Timestamps are to the second, so each step is moved an hour back before the next.
+	age := func() {
+		if _, err := conn.ExecContext(ctx, `UPDATE reading_progress SET updated_at = datetime(updated_at, '-1 hour'), position_at = datetime(position_at, '-1 hour')`); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if rp, err := resumePoint(ctx, conn, 2); err != nil || rp != nil {
-		t.Fatalf("a title never read: %+v %v", rp, err)
+	read := func(chapter int64, progress float64, page int64) {
+		if _, _, err := sy.RecordProgress(ctx, 1, chapter, progress, false, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := q.SetReadingPage(ctx, sqlcgen.SetReadingPageParams{ChapterID: chapter, Page: page}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark := func(read bool, chapters ...int64) {
+		for _, c := range chapters {
+			if _, err := sy.MarkChapter(ctx, 1, c, read); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	expect := func(step string, chapter string, page int32) {
+		t.Helper()
+		rp, err := resumePoint(ctx, conn, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case chapter == "" && rp != nil:
+			t.Fatalf("%s: resume point %+v, want none", step, rp)
+		case chapter != "" && (rp == nil || rp.ChapterID != chapter || rp.Page == nil || *rp.Page != page):
+			t.Fatalf("%s: resume point %+v, want chapter %s page %d", step, rp, chapter, page)
+		}
+		age()
+	}
+
+	expect("never read", "", 0)
+	mark(true, 10, 11, 12, 13)
+	expect("marked read", "", 0)
+	read(11, 0.5, 3)
+	expect("re-reading a read chapter", "11", 3)
+	mark(true, 14)
+	expect("marked after the re-read", "", 0)
+	read(12, 0.2, 2)
+	expect("reading again", "12", 2)
+	if _, _, err := sy.MarkChapterRead(ctx, 1, 12); err != nil {
+		t.Fatal(err)
+	}
+	expect("finished it", "", 0)
+	read(13, 0.4, 5)
+	age()
+	mark(false, 13)
+	expect("marked unread", "", 0)
+	var progress float64
+	var pages int
+	if err := conn.QueryRowContext(ctx, `SELECT progress, (SELECT COUNT(*) FROM reading_pages WHERE chapter_id = 13) FROM reading_progress WHERE chapter_id = 13`).Scan(&progress, &pages); err != nil {
+		t.Fatal(err)
+	}
+	if progress != 0 || pages != 0 {
+		t.Fatalf("unread chapter kept progress %v and %d pages", progress, pages)
 	}
 }
 

@@ -118,6 +118,37 @@ func TestLatestPositionWinsWhicheverWayItTravels(t *testing.T) {
 	}
 }
 
+// Resume on the other device follows reading there, never a mark.
+func TestOnlyReadingSyncsAsAPosition(t *testing.T) {
+	a := newNode(t, "a", nil)
+	b := newNode(t, "b", nil)
+	positionAt := func(c int) string {
+		got := b.strings(`SELECT COALESCE(rp.position_at, '') FROM reading_progress rp JOIN chapters ch ON ch.id = rp.chapter_id WHERE ch.external_id = ?`, chapterExt(c))
+		if len(got) != 1 {
+			t.Fatalf("chapter %d has %d rows on b", c, len(got))
+		}
+		return got[0]
+	}
+	a.setPosition(0, 2, 0.4)
+	a.setRead(0, 3, true)
+	a.capture()
+	a.syncWith(b)
+	if positionAt(2) == "" {
+		t.Fatal("a read on a is no position on b")
+	}
+	if positionAt(3) != "" {
+		t.Fatal("a mark on a became a position on b")
+	}
+
+	a.wall += 100
+	a.setPosition(0, 2, 0)
+	a.capture()
+	a.syncWith(b)
+	if positionAt(2) != "" {
+		t.Fatal("marking unread on a left a position on b")
+	}
+}
+
 func TestRemoteReadsKeepWhenTheyHappened(t *testing.T) {
 	a := newNode(t, "a", nil)
 	b := newNode(t, "b", nil)

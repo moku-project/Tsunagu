@@ -3,26 +3,38 @@
 SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE rp.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources) ORDER BY rp.updated_at DESC;
 
--- name: UpsertReadingProgress :one
-INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
-VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(media_id, chapter_id) DO UPDATE SET
-    progress = excluded.progress,
-    completed = excluded.completed,
-    position_seconds = excluded.position_seconds,
-    duration_seconds = excluded.duration_seconds,
-    updated_at = CURRENT_TIMESTAMP
+-- name: MarkChapterCompleted :one
+-- A mark leaves the reading position alone.
+INSERT INTO reading_progress (media_id, chapter_id, completed) VALUES (?, ?, TRUE)
+ON CONFLICT(media_id, chapter_id) DO UPDATE SET completed = TRUE, updated_at = CURRENT_TIMESTAMP
 RETURNING *;
+
+-- name: MarkChapterUnread :one
+-- Unread starts the chapter over.
+INSERT INTO reading_progress (media_id, chapter_id, completed) VALUES (?, ?, FALSE)
+ON CONFLICT(media_id, chapter_id) DO UPDATE SET completed = FALSE, progress = 0,
+    position_seconds = NULL, position_at = NULL, updated_at = CURRENT_TIMESTAMP
+RETURNING *;
+
+-- name: CarryReadingProgress :exec
+-- Another source's copy of the chapter, kept as it stands, times included.
+INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds, position_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(media_id, chapter_id) DO NOTHING;
+
+-- name: ClearReadingPage :exec
+DELETE FROM reading_pages WHERE chapter_id = ?;
 
 -- name: RecordReadingProgress :one
 -- Never clears completed.
-INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds, position_at)
+VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 ON CONFLICT(media_id, chapter_id) DO UPDATE SET
     progress = excluded.progress,
     completed = reading_progress.completed OR excluded.completed,
     position_seconds = excluded.position_seconds,
     duration_seconds = excluded.duration_seconds,
+    position_at = CURRENT_TIMESTAMP,
     updated_at = CURRENT_TIMESTAMP
 RETURNING *;
 
@@ -65,13 +77,13 @@ WHERE rp.media_id = ? AND rp.completed = 1;
 
 -- name: MarkChaptersReadUpToNumber :exec
 
-INSERT INTO reading_progress (media_id, chapter_id, progress, completed)
-SELECT sqlc.arg(media_id), c.id, 1.0, TRUE
+INSERT INTO reading_progress (media_id, chapter_id, completed)
+SELECT sqlc.arg(media_id), c.id, TRUE
 FROM chapters c
 WHERE c.media_id = sqlc.arg(media_id)
   AND c.number > 0 AND c.number <= sqlc.arg(up_to)
 ON CONFLICT(media_id, chapter_id) DO UPDATE SET
-    completed = TRUE, progress = 1.0, updated_at = CURRENT_TIMESTAMP
+    completed = TRUE, updated_at = CURRENT_TIMESTAMP
 WHERE reading_progress.completed = 0;
 
 -- name: ListReadingProgressBySource :many

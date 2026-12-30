@@ -252,12 +252,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			}
 		}
 		if bc.Read {
-			if _, err := q.UpsertReadingProgress(ctx, sqlcgen.UpsertReadingProgressParams{
-				MediaID:   media.ID,
-				ChapterID: ch.ID,
-				Progress:  1,
-				Completed: true,
-			}); err != nil {
+			if _, err := q.MarkChapterCompleted(ctx, sqlcgen.MarkChapterCompletedParams{MediaID: media.ID, ChapterID: ch.ID}); err != nil {
 				return err
 			}
 		} else if bc.LastPageRead > 0 {
