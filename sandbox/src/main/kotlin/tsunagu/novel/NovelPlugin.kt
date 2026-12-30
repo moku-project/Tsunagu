@@ -135,6 +135,17 @@ class NovelPlugin(
         callMethod("parseChapter", chapterPath).asString()
     }
 
+    // LNReader's rule: the plugin's resolveUrl, else the site joined with the path.
+    fun novelUrl(path: String): String = onJs {
+        if (pluginValue.hasMember("resolveUrl")) {
+            pluginValue.invokeMember("resolveUrl", path, true).asString()
+        } else if (path.startsWith("http")) {
+            path
+        } else {
+            site.trimEnd('/') + "/" + path.trimStart('/')
+        }
+    }
+
     override fun close() {
         try {
             exec.submit { context.close(true) }.get(5, TimeUnit.SECONDS)

@@ -22,6 +22,7 @@ func listingFromDetails(ext sqlcgen.Extension, d *sandboxv1.EntryDetails) titles
 		Status:      d.Status,
 		Author:      strings.Join(d.GetAuthors(), ", "),
 		Artist:      strings.Join(d.GetArtists(), ", "),
+		WebURL:      d.WebUrl,
 		Genres:      nonEmpty(d.GetGenres()),
 		WithDetails: true,
 	}

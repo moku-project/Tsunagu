@@ -298,6 +298,9 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 			return err
 		}
 	}
+	if !src.WebUrl.Valid {
+		s.fillWebURL(ctx, c, ext.PackageName, src)
+	}
 	// A series' episodes belong to its seasons, each its own title.
 	if src.HasSeasons.Bool {
 		return nil
@@ -401,4 +404,15 @@ func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID i
 
 func (s *Syncer) MarkChapterRead(ctx context.Context, libraryEntryID, chapterID int64) (sqlcgen.ReadingProgress, bool, error) {
 	return s.RecordProgress(ctx, libraryEntryID, chapterID, 1.0, true, nil, nil)
+}
+
+// fillWebURL gives a source stored before details carried its page URL one.
+func (s *Syncer) fillWebURL(ctx context.Context, c *sandbox.Client, packageName string, src sqlcgen.MediaSource) {
+	url, err := c.GetEntryURL(ctx, packageName, src.ExternalID)
+	if err != nil || url == "" {
+		return
+	}
+	if err := s.q.SetMediaSourceWebUrl(ctx, sqlcgen.SetMediaSourceWebUrlParams{WebUrl: sql.NullString{String: url, Valid: true}, ID: src.ID}); err != nil {
+		log.Printf("sync: store page URL of source %d: %v", src.ID, err)
+	}
 }

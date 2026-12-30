@@ -21,6 +21,8 @@ type MediaSource {
   status: String
   author: String
   artist: String
+  "The entry's page on the source's site."
+  webUrl: String
   active: Boolean!
   "0 for the active source; fallbacks are tried in ascending order."
   priority: Int!

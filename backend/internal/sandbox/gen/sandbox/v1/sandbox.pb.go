@@ -713,7 +713,9 @@ type EntryDetails struct {
 	Status        string                 `protobuf:"bytes,7,opt,name=status,proto3" json:"status,omitempty"`
 	Artists       []string               `protobuf:"bytes,8,rep,name=artists,proto3" json:"artists,omitempty"`
 	// An anime split into seasons: it has no episodes of its own, only GetSeasons.
-	HasSeasons    bool `protobuf:"varint,9,opt,name=has_seasons,json=hasSeasons,proto3" json:"has_seasons,omitempty"`
+	HasSeasons bool `protobuf:"varint,9,opt,name=has_seasons,json=hasSeasons,proto3" json:"has_seasons,omitempty"`
+	// The entry's page on the site, as the extension builds it. Empty if unknown.
+	WebUrl        string `protobuf:"bytes,10,opt,name=web_url,json=webUrl,proto3" json:"web_url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -811,6 +813,57 @@ func (x *EntryDetails) GetHasSeasons() bool {
 	return false
 }
 
+func (x *EntryDetails) GetWebUrl() string {
+	if x != nil {
+		return x.WebUrl
+	}
+	return ""
+}
+
+type EntryUrl struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EntryUrl) Reset() {
+	*x = EntryUrl{}
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EntryUrl) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EntryUrl) ProtoMessage() {}
+
+func (x *EntryUrl) ProtoReflect() protoreflect.Message {
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EntryUrl.ProtoReflect.Descriptor instead.
+func (*EntryUrl) Descriptor() ([]byte, []int) {
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *EntryUrl) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
 type SeasonList struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Seasons       []*EntryDetails        `protobuf:"bytes,1,rep,name=seasons,proto3" json:"seasons,omitempty"`
@@ -820,7 +873,7 @@ type SeasonList struct {
 
 func (x *SeasonList) Reset() {
 	*x = SeasonList{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[12]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -832,7 +885,7 @@ func (x *SeasonList) String() string {
 func (*SeasonList) ProtoMessage() {}
 
 func (x *SeasonList) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[12]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -845,7 +898,7 @@ func (x *SeasonList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeasonList.ProtoReflect.Descriptor instead.
 func (*SeasonList) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{12}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SeasonList) GetSeasons() []*EntryDetails {
@@ -864,7 +917,7 @@ type ChapterList struct {
 
 func (x *ChapterList) Reset() {
 	*x = ChapterList{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[13]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -876,7 +929,7 @@ func (x *ChapterList) String() string {
 func (*ChapterList) ProtoMessage() {}
 
 func (x *ChapterList) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[13]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -889,7 +942,7 @@ func (x *ChapterList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChapterList.ProtoReflect.Descriptor instead.
 func (*ChapterList) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{13}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ChapterList) GetChapters() []*ChapterSummary {
@@ -912,7 +965,7 @@ type ChapterSummary struct {
 
 func (x *ChapterSummary) Reset() {
 	*x = ChapterSummary{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[14]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -924,7 +977,7 @@ func (x *ChapterSummary) String() string {
 func (*ChapterSummary) ProtoMessage() {}
 
 func (x *ChapterSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[14]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -937,7 +990,7 @@ func (x *ChapterSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChapterSummary.ProtoReflect.Descriptor instead.
 func (*ChapterSummary) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{14}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ChapterSummary) GetSourceChapterId() string {
@@ -986,7 +1039,7 @@ type ChapterRequest struct {
 
 func (x *ChapterRequest) Reset() {
 	*x = ChapterRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[15]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +1051,7 @@ func (x *ChapterRequest) String() string {
 func (*ChapterRequest) ProtoMessage() {}
 
 func (x *ChapterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[15]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1064,7 @@ func (x *ChapterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChapterRequest.ProtoReflect.Descriptor instead.
 func (*ChapterRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{15}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ChapterRequest) GetExtensionId() string {
@@ -1044,7 +1097,7 @@ type PageList struct {
 
 func (x *PageList) Reset() {
 	*x = PageList{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[16]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1056,7 +1109,7 @@ func (x *PageList) String() string {
 func (*PageList) ProtoMessage() {}
 
 func (x *PageList) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[16]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1069,7 +1122,7 @@ func (x *PageList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageList.ProtoReflect.Descriptor instead.
 func (*PageList) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{16}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PageList) GetPageUrls() []string {
@@ -1089,7 +1142,7 @@ type TextContent struct {
 
 func (x *TextContent) Reset() {
 	*x = TextContent{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[17]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1101,7 +1154,7 @@ func (x *TextContent) String() string {
 func (*TextContent) ProtoMessage() {}
 
 func (x *TextContent) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[17]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1114,7 +1167,7 @@ func (x *TextContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextContent.ProtoReflect.Descriptor instead.
 func (*TextContent) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{17}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TextContent) GetContent() string {
@@ -1140,7 +1193,7 @@ type EpisodeList struct {
 
 func (x *EpisodeList) Reset() {
 	*x = EpisodeList{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[18]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1152,7 +1205,7 @@ func (x *EpisodeList) String() string {
 func (*EpisodeList) ProtoMessage() {}
 
 func (x *EpisodeList) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[18]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1165,7 +1218,7 @@ func (x *EpisodeList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpisodeList.ProtoReflect.Descriptor instead.
 func (*EpisodeList) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{18}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *EpisodeList) GetEpisodes() []*EpisodeSummary {
@@ -1188,7 +1241,7 @@ type EpisodeSummary struct {
 
 func (x *EpisodeSummary) Reset() {
 	*x = EpisodeSummary{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[19]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1200,7 +1253,7 @@ func (x *EpisodeSummary) String() string {
 func (*EpisodeSummary) ProtoMessage() {}
 
 func (x *EpisodeSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[19]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1213,7 +1266,7 @@ func (x *EpisodeSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpisodeSummary.ProtoReflect.Descriptor instead.
 func (*EpisodeSummary) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{19}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *EpisodeSummary) GetSourceEpisodeId() string {
@@ -1262,7 +1315,7 @@ type EpisodeRequest struct {
 
 func (x *EpisodeRequest) Reset() {
 	*x = EpisodeRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[20]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1274,7 +1327,7 @@ func (x *EpisodeRequest) String() string {
 func (*EpisodeRequest) ProtoMessage() {}
 
 func (x *EpisodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[20]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1287,7 +1340,7 @@ func (x *EpisodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpisodeRequest.ProtoReflect.Descriptor instead.
 func (*EpisodeRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{20}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *EpisodeRequest) GetExtensionId() string {
@@ -1326,7 +1379,7 @@ type StreamInfo struct {
 
 func (x *StreamInfo) Reset() {
 	*x = StreamInfo{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[21]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1338,7 +1391,7 @@ func (x *StreamInfo) String() string {
 func (*StreamInfo) ProtoMessage() {}
 
 func (x *StreamInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[21]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1351,7 +1404,7 @@ func (x *StreamInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamInfo.ProtoReflect.Descriptor instead.
 func (*StreamInfo) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{21}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *StreamInfo) GetStreamUrl() string {
@@ -1417,7 +1470,7 @@ type VideoSource struct {
 
 func (x *VideoSource) Reset() {
 	*x = VideoSource{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[22]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1429,7 +1482,7 @@ func (x *VideoSource) String() string {
 func (*VideoSource) ProtoMessage() {}
 
 func (x *VideoSource) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[22]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1442,7 +1495,7 @@ func (x *VideoSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoSource.ProtoReflect.Descriptor instead.
 func (*VideoSource) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{22}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *VideoSource) GetUrl() string {
@@ -1497,7 +1550,7 @@ type AudioTrack struct {
 
 func (x *AudioTrack) Reset() {
 	*x = AudioTrack{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[23]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +1562,7 @@ func (x *AudioTrack) String() string {
 func (*AudioTrack) ProtoMessage() {}
 
 func (x *AudioTrack) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[23]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1522,7 +1575,7 @@ func (x *AudioTrack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioTrack.ProtoReflect.Descriptor instead.
 func (*AudioTrack) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{23}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AudioTrack) GetUrl() string {
@@ -1551,7 +1604,7 @@ type SkipTimestamp struct {
 
 func (x *SkipTimestamp) Reset() {
 	*x = SkipTimestamp{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[24]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1563,7 +1616,7 @@ func (x *SkipTimestamp) String() string {
 func (*SkipTimestamp) ProtoMessage() {}
 
 func (x *SkipTimestamp) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[24]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1576,7 +1629,7 @@ func (x *SkipTimestamp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SkipTimestamp.ProtoReflect.Descriptor instead.
 func (*SkipTimestamp) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{24}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SkipTimestamp) GetStartMs() int64 {
@@ -1617,7 +1670,7 @@ type SubtitleTrack struct {
 
 func (x *SubtitleTrack) Reset() {
 	*x = SubtitleTrack{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[25]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1629,7 +1682,7 @@ func (x *SubtitleTrack) String() string {
 func (*SubtitleTrack) ProtoMessage() {}
 
 func (x *SubtitleTrack) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[25]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1642,7 +1695,7 @@ func (x *SubtitleTrack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubtitleTrack.ProtoReflect.Descriptor instead.
 func (*SubtitleTrack) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{25}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SubtitleTrack) GetUrl() string {
@@ -1669,7 +1722,7 @@ type ImageRequest struct {
 
 func (x *ImageRequest) Reset() {
 	*x = ImageRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[26]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1681,7 +1734,7 @@ func (x *ImageRequest) String() string {
 func (*ImageRequest) ProtoMessage() {}
 
 func (x *ImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[26]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1694,7 +1747,7 @@ func (x *ImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageRequest.ProtoReflect.Descriptor instead.
 func (*ImageRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{26}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ImageRequest) GetExtensionId() string {
@@ -1721,7 +1774,7 @@ type ImageData struct {
 
 func (x *ImageData) Reset() {
 	*x = ImageData{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[27]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1733,7 +1786,7 @@ func (x *ImageData) String() string {
 func (*ImageData) ProtoMessage() {}
 
 func (x *ImageData) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[27]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1746,7 +1799,7 @@ func (x *ImageData) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageData.ProtoReflect.Descriptor instead.
 func (*ImageData) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{27}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ImageData) GetData() []byte {
@@ -1772,7 +1825,7 @@ type PeekExtensionRequest struct {
 
 func (x *PeekExtensionRequest) Reset() {
 	*x = PeekExtensionRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[28]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1837,7 @@ func (x *PeekExtensionRequest) String() string {
 func (*PeekExtensionRequest) ProtoMessage() {}
 
 func (x *PeekExtensionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[28]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1850,7 @@ func (x *PeekExtensionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PeekExtensionRequest.ProtoReflect.Descriptor instead.
 func (*PeekExtensionRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{28}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PeekExtensionRequest) GetFilePath() string {
@@ -1819,7 +1872,7 @@ type ExtensionMetadata struct {
 
 func (x *ExtensionMetadata) Reset() {
 	*x = ExtensionMetadata{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[29]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1831,7 +1884,7 @@ func (x *ExtensionMetadata) String() string {
 func (*ExtensionMetadata) ProtoMessage() {}
 
 func (x *ExtensionMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[29]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1844,7 +1897,7 @@ func (x *ExtensionMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExtensionMetadata.ProtoReflect.Descriptor instead.
 func (*ExtensionMetadata) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{29}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ExtensionMetadata) GetPackageName() string {
@@ -1884,7 +1937,7 @@ type GetSourcePreferencesRequest struct {
 
 func (x *GetSourcePreferencesRequest) Reset() {
 	*x = GetSourcePreferencesRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[30]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1949,7 @@ func (x *GetSourcePreferencesRequest) String() string {
 func (*GetSourcePreferencesRequest) ProtoMessage() {}
 
 func (x *GetSourcePreferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[30]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +1962,7 @@ func (x *GetSourcePreferencesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourcePreferencesRequest.ProtoReflect.Descriptor instead.
 func (*GetSourcePreferencesRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{30}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *GetSourcePreferencesRequest) GetExtensionId() string {
@@ -1935,7 +1988,7 @@ type SourcePreference struct {
 
 func (x *SourcePreference) Reset() {
 	*x = SourcePreference{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[31]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1947,7 +2000,7 @@ func (x *SourcePreference) String() string {
 func (*SourcePreference) ProtoMessage() {}
 
 func (x *SourcePreference) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[31]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1960,7 +2013,7 @@ func (x *SourcePreference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourcePreference.ProtoReflect.Descriptor instead.
 func (*SourcePreference) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{31}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SourcePreference) GetKey() string {
@@ -2028,7 +2081,7 @@ type GetSourcePreferencesResponse struct {
 
 func (x *GetSourcePreferencesResponse) Reset() {
 	*x = GetSourcePreferencesResponse{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[32]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2040,7 +2093,7 @@ func (x *GetSourcePreferencesResponse) String() string {
 func (*GetSourcePreferencesResponse) ProtoMessage() {}
 
 func (x *GetSourcePreferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[32]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2053,7 +2106,7 @@ func (x *GetSourcePreferencesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourcePreferencesResponse.ProtoReflect.Descriptor instead.
 func (*GetSourcePreferencesResponse) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{32}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetSourcePreferencesResponse) GetPreferences() []*SourcePreference {
@@ -2074,7 +2127,7 @@ type SetSourcePreferenceRequest struct {
 
 func (x *SetSourcePreferenceRequest) Reset() {
 	*x = SetSourcePreferenceRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[33]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2086,7 +2139,7 @@ func (x *SetSourcePreferenceRequest) String() string {
 func (*SetSourcePreferenceRequest) ProtoMessage() {}
 
 func (x *SetSourcePreferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[33]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2099,7 +2152,7 @@ func (x *SetSourcePreferenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetSourcePreferenceRequest.ProtoReflect.Descriptor instead.
 func (*SetSourcePreferenceRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{33}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SetSourcePreferenceRequest) GetExtensionId() string {
@@ -2132,7 +2185,7 @@ type GetFilterListRequest struct {
 
 func (x *GetFilterListRequest) Reset() {
 	*x = GetFilterListRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[34]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2144,7 +2197,7 @@ func (x *GetFilterListRequest) String() string {
 func (*GetFilterListRequest) ProtoMessage() {}
 
 func (x *GetFilterListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[34]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2157,7 +2210,7 @@ func (x *GetFilterListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFilterListRequest.ProtoReflect.Descriptor instead.
 func (*GetFilterListRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{34}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetFilterListRequest) GetExtensionId() string {
@@ -2176,7 +2229,7 @@ type GetFilterListResponse struct {
 
 func (x *GetFilterListResponse) Reset() {
 	*x = GetFilterListResponse{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[35]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2188,7 +2241,7 @@ func (x *GetFilterListResponse) String() string {
 func (*GetFilterListResponse) ProtoMessage() {}
 
 func (x *GetFilterListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[35]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2201,7 +2254,7 @@ func (x *GetFilterListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFilterListResponse.ProtoReflect.Descriptor instead.
 func (*GetFilterListResponse) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{35}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetFilterListResponse) GetFilters() []*FilterNode {
@@ -2231,7 +2284,7 @@ type FilterNode struct {
 
 func (x *FilterNode) Reset() {
 	*x = FilterNode{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[36]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2243,7 +2296,7 @@ func (x *FilterNode) String() string {
 func (*FilterNode) ProtoMessage() {}
 
 func (x *FilterNode) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[36]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2256,7 +2309,7 @@ func (x *FilterNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FilterNode.ProtoReflect.Descriptor instead.
 func (*FilterNode) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{36}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *FilterNode) GetName() string {
@@ -2405,7 +2458,7 @@ type HeaderFilter struct {
 
 func (x *HeaderFilter) Reset() {
 	*x = HeaderFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[37]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2417,7 +2470,7 @@ func (x *HeaderFilter) String() string {
 func (*HeaderFilter) ProtoMessage() {}
 
 func (x *HeaderFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[37]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2430,7 +2483,7 @@ func (x *HeaderFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeaderFilter.ProtoReflect.Descriptor instead.
 func (*HeaderFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{37}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{38}
 }
 
 type SeparatorFilter struct {
@@ -2441,7 +2494,7 @@ type SeparatorFilter struct {
 
 func (x *SeparatorFilter) Reset() {
 	*x = SeparatorFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[38]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2453,7 +2506,7 @@ func (x *SeparatorFilter) String() string {
 func (*SeparatorFilter) ProtoMessage() {}
 
 func (x *SeparatorFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[38]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2466,7 +2519,7 @@ func (x *SeparatorFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SeparatorFilter.ProtoReflect.Descriptor instead.
 func (*SeparatorFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{38}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{39}
 }
 
 type SelectFilter struct {
@@ -2479,7 +2532,7 @@ type SelectFilter struct {
 
 func (x *SelectFilter) Reset() {
 	*x = SelectFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[39]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2491,7 +2544,7 @@ func (x *SelectFilter) String() string {
 func (*SelectFilter) ProtoMessage() {}
 
 func (x *SelectFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[39]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +2557,7 @@ func (x *SelectFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SelectFilter.ProtoReflect.Descriptor instead.
 func (*SelectFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{39}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *SelectFilter) GetValues() []string {
@@ -2530,7 +2583,7 @@ type TextFilter struct {
 
 func (x *TextFilter) Reset() {
 	*x = TextFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[40]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2542,7 +2595,7 @@ func (x *TextFilter) String() string {
 func (*TextFilter) ProtoMessage() {}
 
 func (x *TextFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[40]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2555,7 +2608,7 @@ func (x *TextFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextFilter.ProtoReflect.Descriptor instead.
 func (*TextFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{40}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *TextFilter) GetState() string {
@@ -2574,7 +2627,7 @@ type CheckBoxFilter struct {
 
 func (x *CheckBoxFilter) Reset() {
 	*x = CheckBoxFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[41]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2586,7 +2639,7 @@ func (x *CheckBoxFilter) String() string {
 func (*CheckBoxFilter) ProtoMessage() {}
 
 func (x *CheckBoxFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[41]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2599,7 +2652,7 @@ func (x *CheckBoxFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckBoxFilter.ProtoReflect.Descriptor instead.
 func (*CheckBoxFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{41}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *CheckBoxFilter) GetState() bool {
@@ -2618,7 +2671,7 @@ type TriStateFilter struct {
 
 func (x *TriStateFilter) Reset() {
 	*x = TriStateFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[42]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2630,7 +2683,7 @@ func (x *TriStateFilter) String() string {
 func (*TriStateFilter) ProtoMessage() {}
 
 func (x *TriStateFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[42]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2643,7 +2696,7 @@ func (x *TriStateFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TriStateFilter.ProtoReflect.Descriptor instead.
 func (*TriStateFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{42}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *TriStateFilter) GetState() int32 {
@@ -2662,7 +2715,7 @@ type GroupFilter struct {
 
 func (x *GroupFilter) Reset() {
 	*x = GroupFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[43]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2674,7 +2727,7 @@ func (x *GroupFilter) String() string {
 func (*GroupFilter) ProtoMessage() {}
 
 func (x *GroupFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[43]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2687,7 +2740,7 @@ func (x *GroupFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupFilter.ProtoReflect.Descriptor instead.
 func (*GroupFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{43}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *GroupFilter) GetChildren() []*FilterNode {
@@ -2709,7 +2762,7 @@ type SortFilter struct {
 
 func (x *SortFilter) Reset() {
 	*x = SortFilter{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[44]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2721,7 +2774,7 @@ func (x *SortFilter) String() string {
 func (*SortFilter) ProtoMessage() {}
 
 func (x *SortFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[44]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2734,7 +2787,7 @@ func (x *SortFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SortFilter.ProtoReflect.Descriptor instead.
 func (*SortFilter) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{44}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *SortFilter) GetValues() []string {
@@ -2778,7 +2831,7 @@ type BrowserCookiesRequest struct {
 
 func (x *BrowserCookiesRequest) Reset() {
 	*x = BrowserCookiesRequest{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[45]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2790,7 +2843,7 @@ func (x *BrowserCookiesRequest) String() string {
 func (*BrowserCookiesRequest) ProtoMessage() {}
 
 func (x *BrowserCookiesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[45]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2803,7 +2856,7 @@ func (x *BrowserCookiesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserCookiesRequest.ProtoReflect.Descriptor instead.
 func (*BrowserCookiesRequest) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{45}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *BrowserCookiesRequest) GetUrl() string {
@@ -2836,7 +2889,7 @@ type BrowserCookiesResponse struct {
 
 func (x *BrowserCookiesResponse) Reset() {
 	*x = BrowserCookiesResponse{}
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[46]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2848,7 +2901,7 @@ func (x *BrowserCookiesResponse) String() string {
 func (*BrowserCookiesResponse) ProtoMessage() {}
 
 func (x *BrowserCookiesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sandbox_v1_sandbox_proto_msgTypes[46]
+	mi := &file_sandbox_v1_sandbox_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2861,7 +2914,7 @@ func (x *BrowserCookiesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserCookiesResponse.ProtoReflect.Descriptor instead.
 func (*BrowserCookiesResponse) Descriptor() ([]byte, []int) {
-	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{46}
+	return file_sandbox_v1_sandbox_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *BrowserCookiesResponse) GetStateJson() string {
@@ -2920,7 +2973,7 @@ const file_sandbox_v1_sandbox_proto_rawDesc = "" +
 	"\x06genres\x18\x04 \x03(\tR\x06genres\"Y\n" +
 	"\fEntryRequest\x12!\n" +
 	"\fextension_id\x18\x01 \x01(\tR\vextensionId\x12&\n" +
-	"\x0fsource_entry_id\x18\x02 \x01(\tR\rsourceEntryId\"\x90\x02\n" +
+	"\x0fsource_entry_id\x18\x02 \x01(\tR\rsourceEntryId\"\xa9\x02\n" +
 	"\fEntryDetails\x12&\n" +
 	"\x0fsource_entry_id\x18\x01 \x01(\tR\rsourceEntryId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -2931,7 +2984,11 @@ const file_sandbox_v1_sandbox_proto_rawDesc = "" +
 	"\x06status\x18\a \x01(\tR\x06status\x12\x18\n" +
 	"\aartists\x18\b \x03(\tR\aartists\x12\x1f\n" +
 	"\vhas_seasons\x18\t \x01(\bR\n" +
-	"hasSeasons\"@\n" +
+	"hasSeasons\x12\x17\n" +
+	"\aweb_url\x18\n" +
+	" \x01(\tR\x06webUrl\"\x1c\n" +
+	"\bEntryUrl\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"@\n" +
 	"\n" +
 	"SeasonList\x122\n" +
 	"\aseasons\x18\x01 \x03(\v2\x18.sandbox.v1.EntryDetailsR\aseasons\"E\n" +
@@ -3081,14 +3138,15 @@ const file_sandbox_v1_sandbox_proto_rawDesc = "" +
 	"\x18CONTENT_TYPE_UNSPECIFIED\x10\x00\x12\t\n" +
 	"\x05MANGA\x10\x01\x12\t\n" +
 	"\x05NOVEL\x10\x02\x12\t\n" +
-	"\x05ANIME\x10\x032\x93\v\n" +
+	"\x05ANIME\x10\x032\xd2\v\n" +
 	"\x10ExtensionService\x12N\n" +
 	"\x0eLoadExtensions\x12!.sandbox.v1.LoadExtensionsRequest\x1a\x19.sandbox.v1.ExtensionList\x12D\n" +
 	"\x14ListLoadedExtensions\x12\x11.sandbox.v1.Empty\x1a\x19.sandbox.v1.ExtensionList\x12B\n" +
 	"\x0fUnloadExtension\x12\x1c.sandbox.v1.ExtensionRequest\x1a\x11.sandbox.v1.Empty\x12?\n" +
 	"\x06Search\x12\x19.sandbox.v1.SearchRequest\x1a\x1a.sandbox.v1.SearchResponse\x12@\n" +
 	"\n" +
-	"GetDetails\x12\x18.sandbox.v1.EntryRequest\x1a\x18.sandbox.v1.EntryDetails\x12@\n" +
+	"GetDetails\x12\x18.sandbox.v1.EntryRequest\x1a\x18.sandbox.v1.EntryDetails\x12=\n" +
+	"\vGetEntryUrl\x12\x18.sandbox.v1.EntryRequest\x1a\x14.sandbox.v1.EntryUrl\x12@\n" +
 	"\vGetChapters\x12\x18.sandbox.v1.EntryRequest\x1a\x17.sandbox.v1.ChapterList\x12<\n" +
 	"\bGetPages\x12\x1a.sandbox.v1.ChapterRequest\x1a\x14.sandbox.v1.PageList\x12E\n" +
 	"\x0eGetChapterText\x12\x1a.sandbox.v1.ChapterRequest\x1a\x17.sandbox.v1.TextContent\x12@\n" +
@@ -3118,7 +3176,7 @@ func file_sandbox_v1_sandbox_proto_rawDescGZIP() []byte {
 }
 
 var file_sandbox_v1_sandbox_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_sandbox_v1_sandbox_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_sandbox_v1_sandbox_proto_msgTypes = make([]protoimpl.MessageInfo, 50)
 var file_sandbox_v1_sandbox_proto_goTypes = []any{
 	(ContentType)(0),                     // 0: sandbox.v1.ContentType
 	(*Empty)(nil),                        // 1: sandbox.v1.Empty
@@ -3133,113 +3191,116 @@ var file_sandbox_v1_sandbox_proto_goTypes = []any{
 	(*EntrySummary)(nil),                 // 10: sandbox.v1.EntrySummary
 	(*EntryRequest)(nil),                 // 11: sandbox.v1.EntryRequest
 	(*EntryDetails)(nil),                 // 12: sandbox.v1.EntryDetails
-	(*SeasonList)(nil),                   // 13: sandbox.v1.SeasonList
-	(*ChapterList)(nil),                  // 14: sandbox.v1.ChapterList
-	(*ChapterSummary)(nil),               // 15: sandbox.v1.ChapterSummary
-	(*ChapterRequest)(nil),               // 16: sandbox.v1.ChapterRequest
-	(*PageList)(nil),                     // 17: sandbox.v1.PageList
-	(*TextContent)(nil),                  // 18: sandbox.v1.TextContent
-	(*EpisodeList)(nil),                  // 19: sandbox.v1.EpisodeList
-	(*EpisodeSummary)(nil),               // 20: sandbox.v1.EpisodeSummary
-	(*EpisodeRequest)(nil),               // 21: sandbox.v1.EpisodeRequest
-	(*StreamInfo)(nil),                   // 22: sandbox.v1.StreamInfo
-	(*VideoSource)(nil),                  // 23: sandbox.v1.VideoSource
-	(*AudioTrack)(nil),                   // 24: sandbox.v1.AudioTrack
-	(*SkipTimestamp)(nil),                // 25: sandbox.v1.SkipTimestamp
-	(*SubtitleTrack)(nil),                // 26: sandbox.v1.SubtitleTrack
-	(*ImageRequest)(nil),                 // 27: sandbox.v1.ImageRequest
-	(*ImageData)(nil),                    // 28: sandbox.v1.ImageData
-	(*PeekExtensionRequest)(nil),         // 29: sandbox.v1.PeekExtensionRequest
-	(*ExtensionMetadata)(nil),            // 30: sandbox.v1.ExtensionMetadata
-	(*GetSourcePreferencesRequest)(nil),  // 31: sandbox.v1.GetSourcePreferencesRequest
-	(*SourcePreference)(nil),             // 32: sandbox.v1.SourcePreference
-	(*GetSourcePreferencesResponse)(nil), // 33: sandbox.v1.GetSourcePreferencesResponse
-	(*SetSourcePreferenceRequest)(nil),   // 34: sandbox.v1.SetSourcePreferenceRequest
-	(*GetFilterListRequest)(nil),         // 35: sandbox.v1.GetFilterListRequest
-	(*GetFilterListResponse)(nil),        // 36: sandbox.v1.GetFilterListResponse
-	(*FilterNode)(nil),                   // 37: sandbox.v1.FilterNode
-	(*HeaderFilter)(nil),                 // 38: sandbox.v1.HeaderFilter
-	(*SeparatorFilter)(nil),              // 39: sandbox.v1.SeparatorFilter
-	(*SelectFilter)(nil),                 // 40: sandbox.v1.SelectFilter
-	(*TextFilter)(nil),                   // 41: sandbox.v1.TextFilter
-	(*CheckBoxFilter)(nil),               // 42: sandbox.v1.CheckBoxFilter
-	(*TriStateFilter)(nil),               // 43: sandbox.v1.TriStateFilter
-	(*GroupFilter)(nil),                  // 44: sandbox.v1.GroupFilter
-	(*SortFilter)(nil),                   // 45: sandbox.v1.SortFilter
-	(*BrowserCookiesRequest)(nil),        // 46: sandbox.v1.BrowserCookiesRequest
-	(*BrowserCookiesResponse)(nil),       // 47: sandbox.v1.BrowserCookiesResponse
-	nil,                                  // 48: sandbox.v1.StreamInfo.HeadersEntry
-	nil,                                  // 49: sandbox.v1.VideoSource.HeadersEntry
+	(*EntryUrl)(nil),                     // 13: sandbox.v1.EntryUrl
+	(*SeasonList)(nil),                   // 14: sandbox.v1.SeasonList
+	(*ChapterList)(nil),                  // 15: sandbox.v1.ChapterList
+	(*ChapterSummary)(nil),               // 16: sandbox.v1.ChapterSummary
+	(*ChapterRequest)(nil),               // 17: sandbox.v1.ChapterRequest
+	(*PageList)(nil),                     // 18: sandbox.v1.PageList
+	(*TextContent)(nil),                  // 19: sandbox.v1.TextContent
+	(*EpisodeList)(nil),                  // 20: sandbox.v1.EpisodeList
+	(*EpisodeSummary)(nil),               // 21: sandbox.v1.EpisodeSummary
+	(*EpisodeRequest)(nil),               // 22: sandbox.v1.EpisodeRequest
+	(*StreamInfo)(nil),                   // 23: sandbox.v1.StreamInfo
+	(*VideoSource)(nil),                  // 24: sandbox.v1.VideoSource
+	(*AudioTrack)(nil),                   // 25: sandbox.v1.AudioTrack
+	(*SkipTimestamp)(nil),                // 26: sandbox.v1.SkipTimestamp
+	(*SubtitleTrack)(nil),                // 27: sandbox.v1.SubtitleTrack
+	(*ImageRequest)(nil),                 // 28: sandbox.v1.ImageRequest
+	(*ImageData)(nil),                    // 29: sandbox.v1.ImageData
+	(*PeekExtensionRequest)(nil),         // 30: sandbox.v1.PeekExtensionRequest
+	(*ExtensionMetadata)(nil),            // 31: sandbox.v1.ExtensionMetadata
+	(*GetSourcePreferencesRequest)(nil),  // 32: sandbox.v1.GetSourcePreferencesRequest
+	(*SourcePreference)(nil),             // 33: sandbox.v1.SourcePreference
+	(*GetSourcePreferencesResponse)(nil), // 34: sandbox.v1.GetSourcePreferencesResponse
+	(*SetSourcePreferenceRequest)(nil),   // 35: sandbox.v1.SetSourcePreferenceRequest
+	(*GetFilterListRequest)(nil),         // 36: sandbox.v1.GetFilterListRequest
+	(*GetFilterListResponse)(nil),        // 37: sandbox.v1.GetFilterListResponse
+	(*FilterNode)(nil),                   // 38: sandbox.v1.FilterNode
+	(*HeaderFilter)(nil),                 // 39: sandbox.v1.HeaderFilter
+	(*SeparatorFilter)(nil),              // 40: sandbox.v1.SeparatorFilter
+	(*SelectFilter)(nil),                 // 41: sandbox.v1.SelectFilter
+	(*TextFilter)(nil),                   // 42: sandbox.v1.TextFilter
+	(*CheckBoxFilter)(nil),               // 43: sandbox.v1.CheckBoxFilter
+	(*TriStateFilter)(nil),               // 44: sandbox.v1.TriStateFilter
+	(*GroupFilter)(nil),                  // 45: sandbox.v1.GroupFilter
+	(*SortFilter)(nil),                   // 46: sandbox.v1.SortFilter
+	(*BrowserCookiesRequest)(nil),        // 47: sandbox.v1.BrowserCookiesRequest
+	(*BrowserCookiesResponse)(nil),       // 48: sandbox.v1.BrowserCookiesResponse
+	nil,                                  // 49: sandbox.v1.StreamInfo.HeadersEntry
+	nil,                                  // 50: sandbox.v1.VideoSource.HeadersEntry
 }
 var file_sandbox_v1_sandbox_proto_depIdxs = []int32{
 	3,  // 0: sandbox.v1.LoadExtensionsRequest.extensions:type_name -> sandbox.v1.ExtensionToLoad
 	0,  // 1: sandbox.v1.ExtensionToLoad.content_type:type_name -> sandbox.v1.ContentType
 	0,  // 2: sandbox.v1.Extension.content_type:type_name -> sandbox.v1.ContentType
 	5,  // 3: sandbox.v1.ExtensionList.extensions:type_name -> sandbox.v1.Extension
-	37, // 4: sandbox.v1.SearchRequest.filters:type_name -> sandbox.v1.FilterNode
+	38, // 4: sandbox.v1.SearchRequest.filters:type_name -> sandbox.v1.FilterNode
 	10, // 5: sandbox.v1.SearchResponse.results:type_name -> sandbox.v1.EntrySummary
 	12, // 6: sandbox.v1.SeasonList.seasons:type_name -> sandbox.v1.EntryDetails
-	15, // 7: sandbox.v1.ChapterList.chapters:type_name -> sandbox.v1.ChapterSummary
-	20, // 8: sandbox.v1.EpisodeList.episodes:type_name -> sandbox.v1.EpisodeSummary
-	26, // 9: sandbox.v1.StreamInfo.subtitles:type_name -> sandbox.v1.SubtitleTrack
-	48, // 10: sandbox.v1.StreamInfo.headers:type_name -> sandbox.v1.StreamInfo.HeadersEntry
-	23, // 11: sandbox.v1.StreamInfo.sources:type_name -> sandbox.v1.VideoSource
-	24, // 12: sandbox.v1.StreamInfo.audio_tracks:type_name -> sandbox.v1.AudioTrack
-	25, // 13: sandbox.v1.StreamInfo.timestamps:type_name -> sandbox.v1.SkipTimestamp
-	49, // 14: sandbox.v1.VideoSource.headers:type_name -> sandbox.v1.VideoSource.HeadersEntry
-	26, // 15: sandbox.v1.VideoSource.subtitles:type_name -> sandbox.v1.SubtitleTrack
+	16, // 7: sandbox.v1.ChapterList.chapters:type_name -> sandbox.v1.ChapterSummary
+	21, // 8: sandbox.v1.EpisodeList.episodes:type_name -> sandbox.v1.EpisodeSummary
+	27, // 9: sandbox.v1.StreamInfo.subtitles:type_name -> sandbox.v1.SubtitleTrack
+	49, // 10: sandbox.v1.StreamInfo.headers:type_name -> sandbox.v1.StreamInfo.HeadersEntry
+	24, // 11: sandbox.v1.StreamInfo.sources:type_name -> sandbox.v1.VideoSource
+	25, // 12: sandbox.v1.StreamInfo.audio_tracks:type_name -> sandbox.v1.AudioTrack
+	26, // 13: sandbox.v1.StreamInfo.timestamps:type_name -> sandbox.v1.SkipTimestamp
+	50, // 14: sandbox.v1.VideoSource.headers:type_name -> sandbox.v1.VideoSource.HeadersEntry
+	27, // 15: sandbox.v1.VideoSource.subtitles:type_name -> sandbox.v1.SubtitleTrack
 	0,  // 16: sandbox.v1.ExtensionMetadata.content_type:type_name -> sandbox.v1.ContentType
-	32, // 17: sandbox.v1.GetSourcePreferencesResponse.preferences:type_name -> sandbox.v1.SourcePreference
-	37, // 18: sandbox.v1.GetFilterListResponse.filters:type_name -> sandbox.v1.FilterNode
-	38, // 19: sandbox.v1.FilterNode.header:type_name -> sandbox.v1.HeaderFilter
-	39, // 20: sandbox.v1.FilterNode.separator:type_name -> sandbox.v1.SeparatorFilter
-	40, // 21: sandbox.v1.FilterNode.select:type_name -> sandbox.v1.SelectFilter
-	41, // 22: sandbox.v1.FilterNode.text:type_name -> sandbox.v1.TextFilter
-	42, // 23: sandbox.v1.FilterNode.checkbox:type_name -> sandbox.v1.CheckBoxFilter
-	43, // 24: sandbox.v1.FilterNode.tristate:type_name -> sandbox.v1.TriStateFilter
-	44, // 25: sandbox.v1.FilterNode.group:type_name -> sandbox.v1.GroupFilter
-	45, // 26: sandbox.v1.FilterNode.sort:type_name -> sandbox.v1.SortFilter
-	37, // 27: sandbox.v1.GroupFilter.children:type_name -> sandbox.v1.FilterNode
+	33, // 17: sandbox.v1.GetSourcePreferencesResponse.preferences:type_name -> sandbox.v1.SourcePreference
+	38, // 18: sandbox.v1.GetFilterListResponse.filters:type_name -> sandbox.v1.FilterNode
+	39, // 19: sandbox.v1.FilterNode.header:type_name -> sandbox.v1.HeaderFilter
+	40, // 20: sandbox.v1.FilterNode.separator:type_name -> sandbox.v1.SeparatorFilter
+	41, // 21: sandbox.v1.FilterNode.select:type_name -> sandbox.v1.SelectFilter
+	42, // 22: sandbox.v1.FilterNode.text:type_name -> sandbox.v1.TextFilter
+	43, // 23: sandbox.v1.FilterNode.checkbox:type_name -> sandbox.v1.CheckBoxFilter
+	44, // 24: sandbox.v1.FilterNode.tristate:type_name -> sandbox.v1.TriStateFilter
+	45, // 25: sandbox.v1.FilterNode.group:type_name -> sandbox.v1.GroupFilter
+	46, // 26: sandbox.v1.FilterNode.sort:type_name -> sandbox.v1.SortFilter
+	38, // 27: sandbox.v1.GroupFilter.children:type_name -> sandbox.v1.FilterNode
 	2,  // 28: sandbox.v1.ExtensionService.LoadExtensions:input_type -> sandbox.v1.LoadExtensionsRequest
 	1,  // 29: sandbox.v1.ExtensionService.ListLoadedExtensions:input_type -> sandbox.v1.Empty
 	4,  // 30: sandbox.v1.ExtensionService.UnloadExtension:input_type -> sandbox.v1.ExtensionRequest
 	7,  // 31: sandbox.v1.ExtensionService.Search:input_type -> sandbox.v1.SearchRequest
 	11, // 32: sandbox.v1.ExtensionService.GetDetails:input_type -> sandbox.v1.EntryRequest
-	11, // 33: sandbox.v1.ExtensionService.GetChapters:input_type -> sandbox.v1.EntryRequest
-	16, // 34: sandbox.v1.ExtensionService.GetPages:input_type -> sandbox.v1.ChapterRequest
-	16, // 35: sandbox.v1.ExtensionService.GetChapterText:input_type -> sandbox.v1.ChapterRequest
-	11, // 36: sandbox.v1.ExtensionService.GetEpisodes:input_type -> sandbox.v1.EntryRequest
-	11, // 37: sandbox.v1.ExtensionService.GetSeasons:input_type -> sandbox.v1.EntryRequest
-	21, // 38: sandbox.v1.ExtensionService.GetVideoStream:input_type -> sandbox.v1.EpisodeRequest
-	27, // 39: sandbox.v1.ExtensionService.GetImageBytes:input_type -> sandbox.v1.ImageRequest
-	29, // 40: sandbox.v1.ExtensionService.PeekExtension:input_type -> sandbox.v1.PeekExtensionRequest
-	35, // 41: sandbox.v1.ExtensionService.GetFilterList:input_type -> sandbox.v1.GetFilterListRequest
-	8,  // 42: sandbox.v1.ExtensionService.GetPopularManga:input_type -> sandbox.v1.BrowseRequest
-	8,  // 43: sandbox.v1.ExtensionService.GetLatestUpdates:input_type -> sandbox.v1.BrowseRequest
-	31, // 44: sandbox.v1.ExtensionService.GetSourcePreferences:input_type -> sandbox.v1.GetSourcePreferencesRequest
-	34, // 45: sandbox.v1.ExtensionService.SetSourcePreference:input_type -> sandbox.v1.SetSourcePreferenceRequest
-	46, // 46: sandbox.v1.ExtensionService.BrowserCookies:input_type -> sandbox.v1.BrowserCookiesRequest
-	6,  // 47: sandbox.v1.ExtensionService.LoadExtensions:output_type -> sandbox.v1.ExtensionList
-	6,  // 48: sandbox.v1.ExtensionService.ListLoadedExtensions:output_type -> sandbox.v1.ExtensionList
-	1,  // 49: sandbox.v1.ExtensionService.UnloadExtension:output_type -> sandbox.v1.Empty
-	9,  // 50: sandbox.v1.ExtensionService.Search:output_type -> sandbox.v1.SearchResponse
-	12, // 51: sandbox.v1.ExtensionService.GetDetails:output_type -> sandbox.v1.EntryDetails
-	14, // 52: sandbox.v1.ExtensionService.GetChapters:output_type -> sandbox.v1.ChapterList
-	17, // 53: sandbox.v1.ExtensionService.GetPages:output_type -> sandbox.v1.PageList
-	18, // 54: sandbox.v1.ExtensionService.GetChapterText:output_type -> sandbox.v1.TextContent
-	19, // 55: sandbox.v1.ExtensionService.GetEpisodes:output_type -> sandbox.v1.EpisodeList
-	13, // 56: sandbox.v1.ExtensionService.GetSeasons:output_type -> sandbox.v1.SeasonList
-	22, // 57: sandbox.v1.ExtensionService.GetVideoStream:output_type -> sandbox.v1.StreamInfo
-	28, // 58: sandbox.v1.ExtensionService.GetImageBytes:output_type -> sandbox.v1.ImageData
-	30, // 59: sandbox.v1.ExtensionService.PeekExtension:output_type -> sandbox.v1.ExtensionMetadata
-	36, // 60: sandbox.v1.ExtensionService.GetFilterList:output_type -> sandbox.v1.GetFilterListResponse
-	9,  // 61: sandbox.v1.ExtensionService.GetPopularManga:output_type -> sandbox.v1.SearchResponse
-	9,  // 62: sandbox.v1.ExtensionService.GetLatestUpdates:output_type -> sandbox.v1.SearchResponse
-	33, // 63: sandbox.v1.ExtensionService.GetSourcePreferences:output_type -> sandbox.v1.GetSourcePreferencesResponse
-	1,  // 64: sandbox.v1.ExtensionService.SetSourcePreference:output_type -> sandbox.v1.Empty
-	47, // 65: sandbox.v1.ExtensionService.BrowserCookies:output_type -> sandbox.v1.BrowserCookiesResponse
-	47, // [47:66] is the sub-list for method output_type
-	28, // [28:47] is the sub-list for method input_type
+	11, // 33: sandbox.v1.ExtensionService.GetEntryUrl:input_type -> sandbox.v1.EntryRequest
+	11, // 34: sandbox.v1.ExtensionService.GetChapters:input_type -> sandbox.v1.EntryRequest
+	17, // 35: sandbox.v1.ExtensionService.GetPages:input_type -> sandbox.v1.ChapterRequest
+	17, // 36: sandbox.v1.ExtensionService.GetChapterText:input_type -> sandbox.v1.ChapterRequest
+	11, // 37: sandbox.v1.ExtensionService.GetEpisodes:input_type -> sandbox.v1.EntryRequest
+	11, // 38: sandbox.v1.ExtensionService.GetSeasons:input_type -> sandbox.v1.EntryRequest
+	22, // 39: sandbox.v1.ExtensionService.GetVideoStream:input_type -> sandbox.v1.EpisodeRequest
+	28, // 40: sandbox.v1.ExtensionService.GetImageBytes:input_type -> sandbox.v1.ImageRequest
+	30, // 41: sandbox.v1.ExtensionService.PeekExtension:input_type -> sandbox.v1.PeekExtensionRequest
+	36, // 42: sandbox.v1.ExtensionService.GetFilterList:input_type -> sandbox.v1.GetFilterListRequest
+	8,  // 43: sandbox.v1.ExtensionService.GetPopularManga:input_type -> sandbox.v1.BrowseRequest
+	8,  // 44: sandbox.v1.ExtensionService.GetLatestUpdates:input_type -> sandbox.v1.BrowseRequest
+	32, // 45: sandbox.v1.ExtensionService.GetSourcePreferences:input_type -> sandbox.v1.GetSourcePreferencesRequest
+	35, // 46: sandbox.v1.ExtensionService.SetSourcePreference:input_type -> sandbox.v1.SetSourcePreferenceRequest
+	47, // 47: sandbox.v1.ExtensionService.BrowserCookies:input_type -> sandbox.v1.BrowserCookiesRequest
+	6,  // 48: sandbox.v1.ExtensionService.LoadExtensions:output_type -> sandbox.v1.ExtensionList
+	6,  // 49: sandbox.v1.ExtensionService.ListLoadedExtensions:output_type -> sandbox.v1.ExtensionList
+	1,  // 50: sandbox.v1.ExtensionService.UnloadExtension:output_type -> sandbox.v1.Empty
+	9,  // 51: sandbox.v1.ExtensionService.Search:output_type -> sandbox.v1.SearchResponse
+	12, // 52: sandbox.v1.ExtensionService.GetDetails:output_type -> sandbox.v1.EntryDetails
+	13, // 53: sandbox.v1.ExtensionService.GetEntryUrl:output_type -> sandbox.v1.EntryUrl
+	15, // 54: sandbox.v1.ExtensionService.GetChapters:output_type -> sandbox.v1.ChapterList
+	18, // 55: sandbox.v1.ExtensionService.GetPages:output_type -> sandbox.v1.PageList
+	19, // 56: sandbox.v1.ExtensionService.GetChapterText:output_type -> sandbox.v1.TextContent
+	20, // 57: sandbox.v1.ExtensionService.GetEpisodes:output_type -> sandbox.v1.EpisodeList
+	14, // 58: sandbox.v1.ExtensionService.GetSeasons:output_type -> sandbox.v1.SeasonList
+	23, // 59: sandbox.v1.ExtensionService.GetVideoStream:output_type -> sandbox.v1.StreamInfo
+	29, // 60: sandbox.v1.ExtensionService.GetImageBytes:output_type -> sandbox.v1.ImageData
+	31, // 61: sandbox.v1.ExtensionService.PeekExtension:output_type -> sandbox.v1.ExtensionMetadata
+	37, // 62: sandbox.v1.ExtensionService.GetFilterList:output_type -> sandbox.v1.GetFilterListResponse
+	9,  // 63: sandbox.v1.ExtensionService.GetPopularManga:output_type -> sandbox.v1.SearchResponse
+	9,  // 64: sandbox.v1.ExtensionService.GetLatestUpdates:output_type -> sandbox.v1.SearchResponse
+	34, // 65: sandbox.v1.ExtensionService.GetSourcePreferences:output_type -> sandbox.v1.GetSourcePreferencesResponse
+	1,  // 66: sandbox.v1.ExtensionService.SetSourcePreference:output_type -> sandbox.v1.Empty
+	48, // 67: sandbox.v1.ExtensionService.BrowserCookies:output_type -> sandbox.v1.BrowserCookiesResponse
+	48, // [48:68] is the sub-list for method output_type
+	28, // [28:48] is the sub-list for method input_type
 	28, // [28:28] is the sub-list for extension type_name
 	28, // [28:28] is the sub-list for extension extendee
 	0,  // [0:28] is the sub-list for field type_name
@@ -3250,7 +3311,7 @@ func file_sandbox_v1_sandbox_proto_init() {
 	if File_sandbox_v1_sandbox_proto != nil {
 		return
 	}
-	file_sandbox_v1_sandbox_proto_msgTypes[36].OneofWrappers = []any{
+	file_sandbox_v1_sandbox_proto_msgTypes[37].OneofWrappers = []any{
 		(*FilterNode_Header)(nil),
 		(*FilterNode_Separator)(nil),
 		(*FilterNode_Select)(nil),
@@ -3266,7 +3327,7 @@ func file_sandbox_v1_sandbox_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sandbox_v1_sandbox_proto_rawDesc), len(file_sandbox_v1_sandbox_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   49,
+			NumMessages:   50,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

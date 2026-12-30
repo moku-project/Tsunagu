@@ -404,7 +404,9 @@ type MediaSource struct {
 	Status      *string `json:"status,omitempty"`
 	Author      *string `json:"author,omitempty"`
 	Artist      *string `json:"artist,omitempty"`
-	Active      bool    `json:"active"`
+	// The entry's page on the source's site.
+	WebURL *string `json:"webUrl,omitempty"`
+	Active bool    `json:"active"`
 	// 0 for the active source; fallbacks are tried in ascending order.
 	Priority int32 `json:"priority"`
 	// Chapters this source lists. Only the active source's make up the title's chapter list.

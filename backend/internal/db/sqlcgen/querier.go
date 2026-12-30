@@ -302,6 +302,7 @@ type Querier interface {
 	SetMediaCoverOverride(ctx context.Context, arg SetMediaCoverOverrideParams) (Medium, error)
 	SetMediaSourceHasSeasons(ctx context.Context, arg SetMediaSourceHasSeasonsParams) (MediaSource, error)
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
+	SetMediaSourceWebUrl(ctx context.Context, arg SetMediaSourceWebUrlParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
 	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error
 	// Same format as CURRENT_TIMESTAMP, so it sorts among the rest.

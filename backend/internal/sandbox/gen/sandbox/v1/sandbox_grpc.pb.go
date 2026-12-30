@@ -24,6 +24,7 @@ const (
 	ExtensionService_UnloadExtension_FullMethodName      = "/sandbox.v1.ExtensionService/UnloadExtension"
 	ExtensionService_Search_FullMethodName               = "/sandbox.v1.ExtensionService/Search"
 	ExtensionService_GetDetails_FullMethodName           = "/sandbox.v1.ExtensionService/GetDetails"
+	ExtensionService_GetEntryUrl_FullMethodName          = "/sandbox.v1.ExtensionService/GetEntryUrl"
 	ExtensionService_GetChapters_FullMethodName          = "/sandbox.v1.ExtensionService/GetChapters"
 	ExtensionService_GetPages_FullMethodName             = "/sandbox.v1.ExtensionService/GetPages"
 	ExtensionService_GetChapterText_FullMethodName       = "/sandbox.v1.ExtensionService/GetChapterText"
@@ -49,6 +50,8 @@ type ExtensionServiceClient interface {
 	UnloadExtension(ctx context.Context, in *ExtensionRequest, opts ...grpc.CallOption) (*Empty, error)
 	Search(ctx context.Context, in *SearchRequest, opts ...grpc.CallOption) (*SearchResponse, error)
 	GetDetails(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*EntryDetails, error)
+	// The entry's page on the site, built by the extension without a request.
+	GetEntryUrl(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*EntryUrl, error)
 	GetChapters(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*ChapterList, error)
 	GetPages(ctx context.Context, in *ChapterRequest, opts ...grpc.CallOption) (*PageList, error)
 	GetChapterText(ctx context.Context, in *ChapterRequest, opts ...grpc.CallOption) (*TextContent, error)
@@ -120,6 +123,16 @@ func (c *extensionServiceClient) GetDetails(ctx context.Context, in *EntryReques
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(EntryDetails)
 	err := c.cc.Invoke(ctx, ExtensionService_GetDetails_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *extensionServiceClient) GetEntryUrl(ctx context.Context, in *EntryRequest, opts ...grpc.CallOption) (*EntryUrl, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EntryUrl)
+	err := c.cc.Invoke(ctx, ExtensionService_GetEntryUrl_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -275,6 +288,8 @@ type ExtensionServiceServer interface {
 	UnloadExtension(context.Context, *ExtensionRequest) (*Empty, error)
 	Search(context.Context, *SearchRequest) (*SearchResponse, error)
 	GetDetails(context.Context, *EntryRequest) (*EntryDetails, error)
+	// The entry's page on the site, built by the extension without a request.
+	GetEntryUrl(context.Context, *EntryRequest) (*EntryUrl, error)
 	GetChapters(context.Context, *EntryRequest) (*ChapterList, error)
 	GetPages(context.Context, *ChapterRequest) (*PageList, error)
 	GetChapterText(context.Context, *ChapterRequest) (*TextContent, error)
@@ -316,6 +331,9 @@ func (UnimplementedExtensionServiceServer) Search(context.Context, *SearchReques
 }
 func (UnimplementedExtensionServiceServer) GetDetails(context.Context, *EntryRequest) (*EntryDetails, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDetails not implemented")
+}
+func (UnimplementedExtensionServiceServer) GetEntryUrl(context.Context, *EntryRequest) (*EntryUrl, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetEntryUrl not implemented")
 }
 func (UnimplementedExtensionServiceServer) GetChapters(context.Context, *EntryRequest) (*ChapterList, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetChapters not implemented")
@@ -466,6 +484,24 @@ func _ExtensionService_GetDetails_Handler(srv interface{}, ctx context.Context, 
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ExtensionServiceServer).GetDetails(ctx, req.(*EntryRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ExtensionService_GetEntryUrl_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EntryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExtensionServiceServer).GetEntryUrl(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExtensionService_GetEntryUrl_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExtensionServiceServer).GetEntryUrl(ctx, req.(*EntryRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -748,6 +784,10 @@ var ExtensionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDetails",
 			Handler:    _ExtensionService_GetDetails_Handler,
+		},
+		{
+			MethodName: "GetEntryUrl",
+			Handler:    _ExtensionService_GetEntryUrl_Handler,
 		},
 		{
 			MethodName: "GetChapters",

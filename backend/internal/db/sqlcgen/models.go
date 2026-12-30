@@ -180,6 +180,7 @@ type MediaSource struct {
 	ChaptersSyncedAt   sql.NullTime   `json:"chapters_synced_at"`
 	ExtensionRemovedAt sql.NullTime   `json:"extension_removed_at"`
 	HasSeasons         sql.NullBool   `json:"has_seasons"`
+	WebUrl             sql.NullString `json:"web_url"`
 }
 
 type MediaSourceGenre struct {

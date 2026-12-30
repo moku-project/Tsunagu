@@ -505,6 +505,7 @@ func toMediaSource(row sqlcgen.ListSourcesOfTitlesRow) *model.MediaSource {
 		Status:             nullStringPtr(s.Status),
 		Author:             nullStringPtr(s.Author),
 		Artist:             nullStringPtr(s.Artist),
+		WebURL:             nullStringPtr(s.WebUrl),
 		Active:             s.Priority == 0,
 		Priority:           int32(s.Priority),
 		ChapterCount:       int32(row.ChapterCount),

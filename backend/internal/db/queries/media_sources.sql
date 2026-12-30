@@ -1,7 +1,7 @@
 -- name: CreateMediaSource :one
 INSERT INTO media_sources (media_id, kind, extension_id, extension_name, package_name, external_id, title,
-    cover_url, description, status, author, artist, priority)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    cover_url, description, status, author, artist, web_url, priority)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetMediaSource :one
@@ -31,9 +31,13 @@ UPDATE media_sources SET
     description = COALESCE(NULLIF(sqlc.narg(description), ''), description),
     status      = COALESCE(NULLIF(sqlc.narg(status), ''), status),
     author      = COALESCE(NULLIF(sqlc.narg(author), ''), author),
-    artist      = COALESCE(NULLIF(sqlc.narg(artist), ''), artist)
+    artist      = COALESCE(NULLIF(sqlc.narg(artist), ''), artist),
+    web_url     = COALESCE(NULLIF(sqlc.narg(web_url), ''), web_url)
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: SetMediaSourceWebUrl :exec
+UPDATE media_sources SET web_url = ? WHERE id = ?;
 
 -- name: MarkMediaSourceChaptersSynced :exec
 UPDATE media_sources SET chapters_synced_at = CURRENT_TIMESTAMP WHERE id = ?;

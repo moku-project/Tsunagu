@@ -19,6 +19,7 @@ type Listing struct {
 	Status      string
 	Author      string
 	Artist      string
+	WebURL      string
 	// Genres the source lists; a details call's replace a search's.
 	Genres []string
 	// WithDetails: from the details call rather than a search.
@@ -77,7 +78,7 @@ func forSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medi
 	if src, err = q.UpdateMediaSourceListing(ctx, sqlcgen.UpdateMediaSourceListingParams{
 		ExtensionName: l.Extension.Name, Title: l.Title, CoverUrl: nullString(l.CoverURL),
 		Description: nullString(l.Description), Status: nullStatus(l.Status),
-		Author: nullString(l.Author), Artist: nullString(l.Artist), ID: src.ID,
+		Author: nullString(l.Author), Artist: nullString(l.Artist), WebUrl: nullString(l.WebURL), ID: src.ID,
 	}); err != nil {
 		return sqlcgen.Medium{}, src, fmt.Errorf("update source %d: %w", src.ID, err)
 	}
@@ -136,6 +137,7 @@ func sourceParams(mediaID int64, l Listing, priority int64) sqlcgen.CreateMediaS
 		Status:        nullStatus(l.Status),
 		Author:        nullString(l.Author),
 		Artist:        nullString(l.Artist),
+		WebUrl:        nullString(l.WebURL),
 		Priority:      priority,
 	}
 }

@@ -10,6 +10,8 @@ service ExtensionService {
   rpc UnloadExtension(ExtensionRequest) returns (Empty);
   rpc Search(SearchRequest) returns (SearchResponse);
   rpc GetDetails(EntryRequest) returns (EntryDetails);
+  // The entry's page on the site, built by the extension without a request.
+  rpc GetEntryUrl(EntryRequest) returns (EntryUrl);
   rpc GetChapters(EntryRequest) returns (ChapterList);
   rpc GetPages(ChapterRequest) returns (PageList);
   rpc GetChapterText(ChapterRequest) returns (TextContent);
@@ -109,6 +111,12 @@ message EntryDetails {
   repeated string artists = 8;
   // An anime split into seasons: it has no episodes of its own, only GetSeasons.
   bool has_seasons = 9;
+  // The entry's page on the site, as the extension builds it. Empty if unknown.
+  string web_url = 10;
+}
+
+message EntryUrl {
+  string url = 1;
 }
 
 message SeasonList {

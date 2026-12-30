@@ -98,6 +98,11 @@ func (c *Client) GetDetails(ctx context.Context, extensionID, sourceEntryID stri
 	return c.rpc.GetDetails(ctx, &sandboxv1.EntryRequest{ExtensionId: extensionID, SourceEntryId: sourceEntryID})
 }
 
+func (c *Client) GetEntryURL(ctx context.Context, extensionID, sourceEntryID string) (string, error) {
+	r, err := c.rpc.GetEntryUrl(ctx, &sandboxv1.EntryRequest{ExtensionId: extensionID, SourceEntryId: sourceEntryID})
+	return r.GetUrl(), err
+}
+
 func (c *Client) GetChapters(ctx context.Context, extensionID, sourceEntryID string) (*sandboxv1.ChapterList, error) {
 	return c.rpc.GetChapters(ctx, &sandboxv1.EntryRequest{ExtensionId: extensionID, SourceEntryId: sourceEntryID})
 }

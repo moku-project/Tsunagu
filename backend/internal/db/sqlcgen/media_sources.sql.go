@@ -51,9 +51,9 @@ func (q *Queries) ClearSourceGenres(ctx context.Context, sourceID int64) error {
 
 const createMediaSource = `-- name: CreateMediaSource :one
 INSERT INTO media_sources (media_id, kind, extension_id, extension_name, package_name, external_id, title,
-    cover_url, description, status, author, artist, priority)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons
+    cover_url, description, status, author, artist, web_url, priority)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url
 `
 
 type CreateMediaSourceParams struct {
@@ -69,6 +69,7 @@ type CreateMediaSourceParams struct {
 	Status        sql.NullString `json:"status"`
 	Author        sql.NullString `json:"author"`
 	Artist        sql.NullString `json:"artist"`
+	WebUrl        sql.NullString `json:"web_url"`
 	Priority      int64          `json:"priority"`
 }
 
@@ -86,6 +87,7 @@ func (q *Queries) CreateMediaSource(ctx context.Context, arg CreateMediaSourcePa
 		arg.Status,
 		arg.Author,
 		arg.Artist,
+		arg.WebUrl,
 		arg.Priority,
 	)
 	var i MediaSource
@@ -108,6 +110,7 @@ func (q *Queries) CreateMediaSource(ctx context.Context, arg CreateMediaSourcePa
 		&i.ChaptersSyncedAt,
 		&i.ExtensionRemovedAt,
 		&i.HasSeasons,
+		&i.WebUrl,
 	)
 	return i, err
 }
@@ -122,7 +125,7 @@ func (q *Queries) DeleteMediaSource(ctx context.Context, id int64) error {
 }
 
 const getLocalMediaSource = `-- name: GetLocalMediaSource :one
-SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons FROM media_sources WHERE media_id = ? AND kind = 'local'
+SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url FROM media_sources WHERE media_id = ? AND kind = 'local'
 `
 
 func (q *Queries) GetLocalMediaSource(ctx context.Context, mediaID int64) (MediaSource, error) {
@@ -147,12 +150,13 @@ func (q *Queries) GetLocalMediaSource(ctx context.Context, mediaID int64) (Media
 		&i.ChaptersSyncedAt,
 		&i.ExtensionRemovedAt,
 		&i.HasSeasons,
+		&i.WebUrl,
 	)
 	return i, err
 }
 
 const getMediaSource = `-- name: GetMediaSource :one
-SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons FROM media_sources WHERE id = ?
+SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url FROM media_sources WHERE id = ?
 `
 
 func (q *Queries) GetMediaSource(ctx context.Context, id int64) (MediaSource, error) {
@@ -177,12 +181,13 @@ func (q *Queries) GetMediaSource(ctx context.Context, id int64) (MediaSource, er
 		&i.ChaptersSyncedAt,
 		&i.ExtensionRemovedAt,
 		&i.HasSeasons,
+		&i.WebUrl,
 	)
 	return i, err
 }
 
 const getMediaSourceByIdentity = `-- name: GetMediaSourceByIdentity :one
-SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons FROM media_sources WHERE kind = 'extension' AND package_name = ? AND external_id = ?
+SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url FROM media_sources WHERE kind = 'extension' AND package_name = ? AND external_id = ?
 `
 
 type GetMediaSourceByIdentityParams struct {
@@ -212,6 +217,7 @@ func (q *Queries) GetMediaSourceByIdentity(ctx context.Context, arg GetMediaSour
 		&i.ChaptersSyncedAt,
 		&i.ExtensionRemovedAt,
 		&i.HasSeasons,
+		&i.WebUrl,
 	)
 	return i, err
 }
@@ -244,7 +250,7 @@ func (q *Queries) ListDownloadedChapterIDsBySource(ctx context.Context, sourceID
 }
 
 const listMediaSources = `-- name: ListMediaSources :many
-SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons FROM media_sources WHERE media_id = ? ORDER BY priority, id
+SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url FROM media_sources WHERE media_id = ? ORDER BY priority, id
 `
 
 func (q *Queries) ListMediaSources(ctx context.Context, mediaID int64) ([]MediaSource, error) {
@@ -275,6 +281,7 @@ func (q *Queries) ListMediaSources(ctx context.Context, mediaID int64) ([]MediaS
 			&i.ChaptersSyncedAt,
 			&i.ExtensionRemovedAt,
 			&i.HasSeasons,
+			&i.WebUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -317,7 +324,7 @@ func (q *Queries) ListSourceGenres(ctx context.Context, sourceID int64) ([]strin
 }
 
 const listSourcesOfTitles = `-- name: ListSourcesOfTitles :many
-SELECT s.id, s.media_id, s.kind, s.extension_id, s.extension_name, s.package_name, s.external_id, s.title, s.cover_url, s.description, s.status, s.author, s.artist, s.priority, s.added_at, s.chapters_synced_at, s.extension_removed_at, s.has_seasons,
+SELECT s.id, s.media_id, s.kind, s.extension_id, s.extension_name, s.package_name, s.external_id, s.title, s.cover_url, s.description, s.status, s.author, s.artist, s.priority, s.added_at, s.chapters_synced_at, s.extension_removed_at, s.has_seasons, s.web_url,
     CAST(COALESCE(e.installed, FALSE) AS BOOLEAN) AS available,
     CAST((SELECT COUNT(*) FROM chapters c WHERE c.source_id = s.id) AS INTEGER) AS chapter_count
 FROM media_sources s LEFT JOIN extensions e ON e.id = s.extension_id
@@ -370,6 +377,7 @@ func (q *Queries) ListSourcesOfTitles(ctx context.Context, mediaIds []int64) ([]
 			&i.MediaSource.ChaptersSyncedAt,
 			&i.MediaSource.ExtensionRemovedAt,
 			&i.MediaSource.HasSeasons,
+			&i.MediaSource.WebUrl,
 			&i.Available,
 			&i.ChapterCount,
 		); err != nil {
@@ -460,7 +468,7 @@ func (q *Queries) NextMediaSourcePriority(ctx context.Context, mediaID int64) (i
 }
 
 const setMediaSourceHasSeasons = `-- name: SetMediaSourceHasSeasons :one
-UPDATE media_sources SET has_seasons = ? WHERE id = ? RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons
+UPDATE media_sources SET has_seasons = ? WHERE id = ? RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url
 `
 
 type SetMediaSourceHasSeasonsParams struct {
@@ -490,6 +498,7 @@ func (q *Queries) SetMediaSourceHasSeasons(ctx context.Context, arg SetMediaSour
 		&i.ChaptersSyncedAt,
 		&i.ExtensionRemovedAt,
 		&i.HasSeasons,
+		&i.WebUrl,
 	)
 	return i, err
 }
@@ -505,6 +514,20 @@ type SetMediaSourcePriorityParams struct {
 
 func (q *Queries) SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error {
 	_, err := q.db.ExecContext(ctx, setMediaSourcePriority, arg.Priority, arg.ID)
+	return err
+}
+
+const setMediaSourceWebUrl = `-- name: SetMediaSourceWebUrl :exec
+UPDATE media_sources SET web_url = ? WHERE id = ?
+`
+
+type SetMediaSourceWebUrlParams struct {
+	WebUrl sql.NullString `json:"web_url"`
+	ID     int64          `json:"id"`
+}
+
+func (q *Queries) SetMediaSourceWebUrl(ctx context.Context, arg SetMediaSourceWebUrlParams) error {
+	_, err := q.db.ExecContext(ctx, setMediaSourceWebUrl, arg.WebUrl, arg.ID)
 	return err
 }
 
@@ -539,9 +562,10 @@ UPDATE media_sources SET
     description = COALESCE(NULLIF(?4, ''), description),
     status      = COALESCE(NULLIF(?5, ''), status),
     author      = COALESCE(NULLIF(?6, ''), author),
-    artist      = COALESCE(NULLIF(?7, ''), artist)
-WHERE id = ?8
-RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons
+    artist      = COALESCE(NULLIF(?7, ''), artist),
+    web_url     = COALESCE(NULLIF(?8, ''), web_url)
+WHERE id = ?9
+RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, has_seasons, web_url
 `
 
 type UpdateMediaSourceListingParams struct {
@@ -552,6 +576,7 @@ type UpdateMediaSourceListingParams struct {
 	Status        interface{} `json:"status"`
 	Author        interface{} `json:"author"`
 	Artist        interface{} `json:"artist"`
+	WebUrl        interface{} `json:"web_url"`
 	ID            int64       `json:"id"`
 }
 
@@ -565,6 +590,7 @@ func (q *Queries) UpdateMediaSourceListing(ctx context.Context, arg UpdateMediaS
 		arg.Status,
 		arg.Author,
 		arg.Artist,
+		arg.WebUrl,
 		arg.ID,
 	)
 	var i MediaSource
@@ -587,6 +613,7 @@ func (q *Queries) UpdateMediaSourceListing(ctx context.Context, arg UpdateMediaS
 		&i.ChaptersSyncedAt,
 		&i.ExtensionRemovedAt,
 		&i.HasSeasons,
+		&i.WebUrl,
 	)
 	return i, err
 }

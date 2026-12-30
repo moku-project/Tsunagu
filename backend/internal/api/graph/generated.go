@@ -339,6 +339,7 @@ type ComplexityRoot struct {
 		Priority           func(childComplexity int) int
 		Status             func(childComplexity int) int
 		Title              func(childComplexity int) int
+		WebURL             func(childComplexity int) int
 	}
 
 	MetadataCandidate struct {
@@ -2533,6 +2534,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MediaSource.Title(childComplexity), true
+	case "MediaSource.webUrl":
+		if e.ComplexityRoot.MediaSource.WebURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MediaSource.WebURL(childComplexity), true
 
 	case "MetadataCandidate.coverUrl":
 		if e.ComplexityRoot.MetadataCandidate.CoverURL == nil {
@@ -6611,6 +6618,8 @@ func (ec *executionContext) childFields_MediaSource(ctx context.Context, field g
 		return ec.fieldContext_MediaSource_author(ctx, field)
 	case "artist":
 		return ec.fieldContext_MediaSource_artist(ctx, field)
+	case "webUrl":
+		return ec.fieldContext_MediaSource_webUrl(ctx, field)
 	case "active":
 		return ec.fieldContext_MediaSource_active(ctx, field)
 	case "priority":
@@ -15395,6 +15404,29 @@ func (ec *executionContext) _MediaSource_artist(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_MediaSource_artist(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _MediaSource_webUrl(ctx context.Context, field graphql.CollectedField, obj *model.MediaSource) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MediaSource_webUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WebURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MediaSource_webUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MediaSource", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
@@ -33984,6 +34016,11 @@ func (ec *executionContext) _MediaSource(ctx context.Context, sel ast.SelectionS
 			}
 		case "artist":
 			out.Values[i] = ec._MediaSource_artist(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "webUrl":
+			out.Values[i] = ec._MediaSource_webUrl(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

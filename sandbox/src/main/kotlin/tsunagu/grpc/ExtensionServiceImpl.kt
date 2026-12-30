@@ -437,7 +437,7 @@ class ExtensionServiceImpl(
         }
         try {
             val details = when (val source = extension.source) {
-                is NovelPlugin -> toEntryDetailsNovel(source.parseNovel(request.sourceEntryId))
+                is NovelPlugin -> toEntryDetailsNovel(source.parseNovel(request.sourceEntryId), source)
                 is AnimeHttpSource -> {
                     val stub = animeStub(request.extensionId, request.sourceEntryId)
                     val update = runBlocking {
@@ -447,7 +447,7 @@ class ExtensionServiceImpl(
                     }
                     stub.mergeDetailsFrom(update.anime)
                     EntryModelCache.putAnime(request.extensionId, stub)
-                    toEntryDetailsAnime(stub)
+                    toEntryDetailsAnime(stub, source)
                 }
                 is HttpSource -> {
                     val stub = mangaStub(request.extensionId, request.sourceEntryId)
@@ -458,11 +458,35 @@ class ExtensionServiceImpl(
                     }
                     stub.mergeDetailsFrom(update.manga)
                     EntryModelCache.putManga(request.extensionId, stub)
-                    toEntryDetails(stub)
+                    toEntryDetails(stub, source)
                 }
                 else -> throw IllegalStateException("extension ${request.extensionId} has no details API")
             }
             responseObserver.onNext(details)
+            responseObserver.onCompleted()
+        } catch (e: Throwable) {
+            logExtensionFailure(e)
+            responseObserver.onError(internal(e))
+        }
+    }
+
+    override fun getEntryUrl(
+        request: Sandbox.EntryRequest,
+        responseObserver: StreamObserver<Sandbox.EntryUrl>,
+    ) {
+        val extension = registry.get(request.extensionId)
+        if (extension == null) {
+            responseObserver.onError(notFound(request.extensionId))
+            return
+        }
+        try {
+            val url = when (val source = extension.source) {
+                is NovelPlugin -> source.novelUrl(request.sourceEntryId)
+                is AnimeHttpSource -> source.getAnimeUrl(animeStub(request.extensionId, request.sourceEntryId))
+                is HttpSource -> source.getMangaUrl(mangaStub(request.extensionId, request.sourceEntryId))
+                else -> ""
+            }
+            responseObserver.onNext(Sandbox.EntryUrl.newBuilder().setUrl(url).build())
             responseObserver.onCompleted()
         } catch (e: Throwable) {
             logExtensionFailure(e)
@@ -604,7 +628,7 @@ class ExtensionServiceImpl(
             val builder = Sandbox.SeasonList.newBuilder()
             update.seasons.forEach { season ->
                 EntryModelCache.putAnime(request.extensionId, season)
-                builder.addSeasons(toEntryDetailsAnime(season))
+                builder.addSeasons(toEntryDetailsAnime(season, source))
             }
             builder.build()
         }
@@ -815,7 +839,7 @@ class ExtensionServiceImpl(
         initialized = true
     }
 
-    private fun toEntryDetails(manga: SManga): Sandbox.EntryDetails =
+    private fun toEntryDetails(manga: SManga, source: HttpSource): Sandbox.EntryDetails =
         Sandbox.EntryDetails.newBuilder()
             .setSourceEntryId(manga.url)
             .setTitle(manga.title)
@@ -825,9 +849,10 @@ class ExtensionServiceImpl(
             .addAllGenres(splitGenres(manga.genre))
             .setStatus(mangaStatusToString(manga.status))
             .addAllArtists(listOfNotNull(manga.artist).filter { it.isNotBlank() })
+            .setWebUrl(runCatching { source.getMangaUrl(manga) }.getOrDefault(""))
             .build()
 
-    private fun toEntryDetailsNovel(novel: SourceNovel): Sandbox.EntryDetails =
+    private fun toEntryDetailsNovel(novel: SourceNovel, source: NovelPlugin): Sandbox.EntryDetails =
         Sandbox.EntryDetails.newBuilder()
             .setSourceEntryId(novel.path)
             .setTitle(novel.name)
@@ -836,6 +861,7 @@ class ExtensionServiceImpl(
             .addAllAuthors(listOfNotNull(novel.author))
             .addAllGenres(splitGenres(novel.genres))
             .setStatus(novel.status ?: "")
+            .setWebUrl(runCatching { source.novelUrl(novel.path) }.getOrDefault(""))
             .build()
     private fun animeStatusToString(status: Int): String =
         when (status) {
@@ -867,7 +893,7 @@ class ExtensionServiceImpl(
         initialized = true
     }
 
-    private fun toEntryDetailsAnime(anime: SAnime): Sandbox.EntryDetails =
+    private fun toEntryDetailsAnime(anime: SAnime, source: AnimeHttpSource): Sandbox.EntryDetails =
         Sandbox.EntryDetails.newBuilder()
             .setSourceEntryId(anime.url)
             .setTitle(anime.title)
@@ -877,6 +903,7 @@ class ExtensionServiceImpl(
             .addAllGenres(splitGenres(anime.genre))
             .setStatus(animeStatusToString(anime.status))
             .setHasSeasons(anime.fetch_type == FetchType.Seasons)
+            .setWebUrl(runCatching { source.getAnimeUrl(anime) }.getOrDefault(""))
             .build()
 
     private fun toChapterSummary(chapter: SChapter): Sandbox.ChapterSummary =
