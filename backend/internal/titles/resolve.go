@@ -218,7 +218,7 @@ func writeTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, genres []
 
 // Bump resolveVersion when the tag vocabulary or Resolve changes, so every title is resolved again once.
 const (
-	resolveVersion  = 4
+	resolveVersion  = 5
 	keyResolvedWith = "metadata.resolved_with"
 	resolveBatch    = 200
 )

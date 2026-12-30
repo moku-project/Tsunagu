@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 	"tsunagu/backend/internal/api/graph/model"
 	"tsunagu/backend/internal/db/sqlcgen"
@@ -257,6 +258,33 @@ func (r *mutationResolver) RenameLocalSeries(ctx context.Context, mediaID string
 		return nil, err
 	}
 	return toMedia(m), nil
+}
+
+func (r *queryResolver) TitleTags(ctx context.Context, contentType *model.ContentType, search *string, limit *int32) ([]*model.TitleTag, error) {
+	ct, q, n := "", "", int32(100)
+	if contentType != nil {
+		ct = contentTypeToString(contentType)
+	}
+	if search != nil {
+		q = *search
+	}
+	if limit != nil {
+		n = min(max(*limit, 1), 500)
+	}
+	rows, err := r.Sy.TitleTags(ctx, ct, q, int(r.Cf.Level()), int(n))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*model.TitleTag, 0, len(rows))
+	for _, row := range rows {
+		t := &model.TitleTag{Name: row.Name, Count: int32(row.Count)}
+		if v, ok := tagvocab.Canonical(row.Name); ok && v.Kind != tagvocab.Unknown {
+			kind := model.TagKind(strings.ToUpper(string(v.Kind)))
+			t.Kind = &kind
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 func (r *queryResolver) LibraryTags(ctx context.Context, minCount *int32) ([]*model.TagFacet, error) {

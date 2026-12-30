@@ -33,7 +33,7 @@ type LibraryQuery struct {
 	Limit          int
 	Offset         int
 
-	// GenreNames match ignoring case; all of them unless AnyGenre.
+	// GenreNames match a genre or a tag ignoring case; all of them unless AnyGenre.
 	GenreNames []string
 	AnyGenre   bool
 	// Statuses are matched by their stored spelling, so ON_HIATUS finds Hiatus.
@@ -81,16 +81,20 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		args = append(args, a...)
 	}
 	if len(q.GenreNames) > 0 {
-		const hasGenre = "EXISTS (SELECT 1 FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = m.id AND g.name COLLATE NOCASE IN (%s))"
+		// One source calls Isekai a genre and another a tag, so a pick finds either.
+		const hasGenre = "(EXISTS (SELECT 1 FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = m.id AND g.name COLLATE NOCASE IN (%[1]s))" +
+			" OR EXISTS (SELECT 1 FROM media_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.media_id = m.id AND t.name COLLATE NOCASE IN (%[1]s)))"
 		if q.AnyGenre {
 			where = append(where, fmt.Sprintf(hasGenre, strings.TrimSuffix(strings.Repeat("?,", len(q.GenreNames)), ",")))
-			for _, n := range q.GenreNames {
-				args = append(args, strings.TrimSpace(n))
+			for range 2 {
+				for _, n := range q.GenreNames {
+					args = append(args, strings.TrimSpace(n))
+				}
 			}
 		} else {
 			for _, n := range q.GenreNames {
 				where = append(where, fmt.Sprintf(hasGenre, "?"))
-				args = append(args, strings.TrimSpace(n))
+				args = append(args, strings.TrimSpace(n), strings.TrimSpace(n))
 			}
 		}
 	}
@@ -232,4 +236,36 @@ func hasAll(table, col string, ids []int64) (string, []any) {
 		args = append(args, id)
 	}
 	return "m.id IN (SELECT media_id FROM " + table + " WHERE " + col + " IN (" + ph + ") GROUP BY media_id HAVING COUNT(DISTINCT " + col + ") = ?)", append(args, len(ids))
+}
+
+type TagCount struct {
+	Name  string
+	Count int
+}
+
+// TitleTags counts the stored titles the content filter shows under each genre or tag, most first; search keeps names containing it.
+func (s *Syncer) TitleTags(ctx context.Context, contentType, search string, filterRank, limit int) ([]TagCount, error) {
+	// A title never lists a name both as a genre and as a tag, so the two counts add up.
+	const shown = `(?1 = '' OR m.content_type = ?1) AND (?2 = '' OR name LIKE '%' || ?2 || '%')
+		AND (?3 = 0 OR m.content_block_rank IS NULL OR m.content_block_rank > ?3)`
+	rows, err := s.db.QueryContext(ctx, `SELECT name, SUM(n) AS total FROM (
+			SELECT g.name, COUNT(*) AS n FROM media_genres mg JOIN genres g ON g.id = mg.genre_id JOIN media m ON m.id = mg.media_id
+			WHERE `+shown+` GROUP BY g.id
+			UNION ALL
+			SELECT t.name, COUNT(*) FROM media_tags mt JOIN tags t ON t.id = mt.tag_id JOIN media m ON m.id = mt.media_id
+			WHERE `+shown+` GROUP BY t.id
+		) GROUP BY name COLLATE NOCASE ORDER BY total DESC, name LIMIT ?4`, contentType, strings.TrimSpace(search), filterRank, limit)
+	if err != nil {
+		return nil, fmt.Errorf("count tags: %w", err)
+	}
+	defer rows.Close()
+	var out []TagCount
+	for rows.Next() {
+		var c TagCount
+		if err := rows.Scan(&c.Name, &c.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }

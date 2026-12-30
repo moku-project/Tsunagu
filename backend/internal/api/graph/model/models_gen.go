@@ -884,6 +884,14 @@ type TitleName struct {
 	Kind *string `json:"kind,omitempty"`
 }
 
+// A genre or tag of stored titles, with how many the content filter shows.
+type TitleTag struct {
+	Name string `json:"name"`
+	// Where the tag vocabulary files it; null for a name outside it.
+	Kind  *TagKind `json:"kind,omitempty"`
+	Count int32    `json:"count"`
+}
+
 type TrackLink struct {
 	ID              string     `json:"id"`
 	MediaID         string     `json:"mediaId"`
@@ -1989,6 +1997,67 @@ func (e *SourcePreferenceType) UnmarshalJSON(b []byte) error {
 }
 
 func (e SourcePreferenceType) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type TagKind string
+
+const (
+	TagKindGenre       TagKind = "GENRE"
+	TagKindTheme       TagKind = "THEME"
+	TagKindDemographic TagKind = "DEMOGRAPHIC"
+	TagKindFormat      TagKind = "FORMAT"
+	TagKindContent     TagKind = "CONTENT"
+)
+
+var AllTagKind = []TagKind{
+	TagKindGenre,
+	TagKindTheme,
+	TagKindDemographic,
+	TagKindFormat,
+	TagKindContent,
+}
+
+func (e TagKind) IsValid() bool {
+	switch e {
+	case TagKindGenre, TagKindTheme, TagKindDemographic, TagKindFormat, TagKindContent:
+		return true
+	}
+	return false
+}
+
+func (e TagKind) String() string {
+	return string(e)
+}
+
+func (e *TagKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TagKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TagKind", str)
+	}
+	return nil
+}
+
+func (e TagKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TagKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TagKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

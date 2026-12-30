@@ -62,8 +62,10 @@ func TestTitlesByGenreNameStatusAndFilter(t *testing.T) {
 			(2, '/2', 'manga', 'Library Action', 'Ongoing', '2026-01-01 00:00:00', NULL),
 			(3, '/3', 'anime', 'Browsed Drama', 'Ongoing', NULL, NULL),
 			(4, '/4', 'manga', 'Hidden Action', 'Ongoing', NULL, 1)`,
-		`INSERT INTO genres (id, name) VALUES (1, 'Action'), (2, 'drama')`,
-		`INSERT INTO media_genres (media_id, genre_id) VALUES (1, 1), (1, 2), (2, 1), (3, 2), (4, 1)`,
+		`INSERT INTO genres (id, name) VALUES (1, 'Action'), (2, 'drama'), (3, 'Isekai')`,
+		`INSERT INTO media_genres (media_id, genre_id) VALUES (1, 1), (1, 2), (2, 1), (3, 2), (4, 1), (2, 3)`,
+		`INSERT INTO tags (id, name) VALUES (1, 'Isekai')`,
+		`INSERT INTO media_tags (media_id, tag_id) VALUES (3, 1), (4, 1)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
@@ -94,6 +96,7 @@ func TestTitlesByGenreNameStatusAndFilter(t *testing.T) {
 		{"one genre, library first, filtered out hidden", LibraryQuery{GenreNames: []string{"action"}}, []int64{2, 1}},
 		{"every genre", LibraryQuery{GenreNames: []string{"Action", "Drama"}}, []int64{1}},
 		{"any genre", LibraryQuery{GenreNames: []string{"Action", "Drama"}, AnyGenre: true}, []int64{2, 1, 3}},
+		{"a genre on one title and a tag on another", LibraryQuery{GenreNames: []string{"isekai"}}, []int64{2, 3}},
 		{"content type", LibraryQuery{GenreNames: []string{"Drama"}, ContentType: "anime"}, []int64{3}},
 		{"status spelled as Moku does", LibraryQuery{GenreNames: []string{"Action"}, Statuses: []string{"HIATUS"}}, []int64{1}},
 		{"status spelled as a source does", LibraryQuery{GenreNames: []string{"Action"}, Statuses: []string{"ON_HIATUS"}}, []int64{1}},
@@ -101,5 +104,17 @@ func TestTitlesByGenreNameStatusAndFilter(t *testing.T) {
 		if got := ids(c.q); !slices.Equal(got, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
+	}
+
+	counts, err := s.TitleTags(ctx, "", "", 1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []TagCount{{"Action", 2}, {"Isekai", 2}, {"drama", 2}}
+	if !slices.Equal(counts, want) {
+		t.Errorf("tag counts: got %v, want %v", counts, want)
+	}
+	if found, err := s.TitleTags(ctx, "anime", "ISE", 1, 10); err != nil || !slices.Equal(found, []TagCount{{"Isekai", 1}}) {
+		t.Errorf("searched tag counts: got %v %v", found, err)
 	}
 }

@@ -87,13 +87,31 @@ input LibraryFilter {
   contentFilter: Boolean = true
 }
 
+"A genre or tag of stored titles, with how many the content filter shows."
+type TitleTag {
+  name: String!
+  "Where the tag vocabulary files it; null for a name outside it."
+  kind: TagKind
+  count: Int!
+}
+
+enum TagKind {
+  GENRE
+  THEME
+  DEMOGRAPHIC
+  FORMAT
+  CONTENT
+}
+
 extend type Query {
+  "Genres and tags of stored titles, most titles first. search keeps names containing it."
+  titleTags(contentType: ContentType, search: String, limit: Int = 100): [TitleTag!]!
   libraryTags(minCount: Int = 1): [TagFacet!]!
   libraryGenres(minCount: Int = 1): [TagFacet!]!
   """
-  Stored titles with the given genres, in the library or seen while browsing, library first. Genre names
-  match ignoring case; matchAll asks for every genre, else any. Statuses match ignoring case and spacing,
-  so ON_HIATUS finds "On Hiatus". Titles the content filter hides are left out.
+  Stored titles with the given genres, in the library or seen while browsing, library first. A name
+  matches a genre or a tag, ignoring case; matchAll asks for every one, else any. Statuses match ignoring
+  case and spacing, so ON_HIATUS finds Hiatus. Titles the content filter hides are left out.
   """
   titlesByGenre(
     genres: [String!]!
