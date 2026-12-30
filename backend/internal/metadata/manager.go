@@ -211,16 +211,45 @@ func (m *Manager) AllowAutomatic(ctx context.Context, mediaID int64, key string)
 	if err := m.q.UndismissMetadata(ctx, sqlcgen.UndismissMetadataParams{MediaID: mediaID, Provider: key}); err != nil {
 		return err
 	}
+	m.matchNow(ctx, mediaID, src)
+	return nil
+}
+
+func (m *Manager) matchNow(ctx context.Context, mediaID int64, src Source) {
 	switch {
 	case !m.Enabled(ctx, src):
 	case src.Lookup != nil:
 		m.autoMatch(ctx, mediaID, src, false)
-	case m.locals[key] != nil:
-		for _, id := range m.locals[key].MatchTitles(ctx, []int64{mediaID}) {
+	case m.locals[src.Key] != nil:
+		for _, id := range m.locals[src.Key].MatchTitles(ctx, []int64{mediaID}) {
 			m.rerank(id)
 		}
 	}
-	return nil
+}
+
+// MatchDecided fills in a match another device decided: the entry it picked, or an automatic one once it allowed that again.
+func (m *Manager) MatchDecided(ctx context.Context, mediaID int64, key string) {
+	src, err := m.Source(key)
+	if err != nil {
+		return
+	}
+	go func() {
+		now, err := m.q.GetMetadataStanding(ctx, sqlcgen.GetMetadataStandingParams{MediaID: mediaID, Provider: key})
+		if err != nil {
+			return
+		}
+		switch {
+		// A source without lookups fills a picked entry in on its next download; one switched off isn't contacted.
+		case now.Locked != 0 && src.Lookup != nil && m.Enabled(ctx, src):
+			if _, err := m.refetch(ctx, mediaID, src); err != nil {
+				log.Printf("metadata: fetch the %s entry another device picked for media %d: %v", key, mediaID, err)
+			}
+		case now.Dismissed || now.Locked != 0:
+		case now.ProviderID == "":
+			m.matchNow(ctx, mediaID, src)
+		}
+		m.rerank(mediaID)
+	}()
 }
 
 // Link is a title's AniList match, if it has one.

@@ -100,7 +100,7 @@ func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
 	seen := map[target]bool{}
 	for i := len(dirty) - 1; i >= 0; i-- {
 		d := dirty[i]
-		if d.kind != KindChapter && d.kind != KindFolder && d.kind != KindSession && d.kind != KindReadingDay && d.kind != KindTitleOrder {
+		if d.kind != KindChapter && d.kind != KindFolder && d.kind != KindSession && d.kind != KindReadingDay && d.kind != KindTitleOrder && d.kind != KindTitleMatch {
 			continue
 		}
 		t := target{d.kind, d.key, d.field}
@@ -131,6 +131,8 @@ func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
 			made, err = e.captureMember(ctx, tx, d, wall)
 		case d.kind == KindTitleOrder:
 			made, err = e.captureTitleOrder(ctx, tx, d, wall)
+		case d.kind == KindTitleMatch:
+			made, err = e.captureTitleMatch(ctx, tx, d, wall)
 		case d.kind == KindLibrary || d.kind == KindFolderMember:
 			made, err = e.captureMember(ctx, tx, d, wall)
 			if err == nil && d.kind == KindLibrary {
@@ -266,7 +268,7 @@ func (e *Engine) mergeArrivedFolders(ctx context.Context, tx *sql.Tx, before map
 		if err := e.emit(ctx, tx, Op{Kind: KindFolder, Key: loser, Field: "merged_into", Type: OpSet, Value: mustJSON(winner)}, wall); err != nil {
 			return err
 		}
-		if err := project(ctx, tx, target{KindFolder, loser, "merged_into"}); err != nil {
+		if err := e.project(ctx, tx, target{KindFolder, loser, "merged_into"}); err != nil {
 			return err
 		}
 	}

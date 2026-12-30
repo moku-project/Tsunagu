@@ -375,3 +375,27 @@ func TestFirstPicksTheEarliestSourceInOrder(t *testing.T) {
 		t.Fatalf("got %+v for no links", got)
 	}
 }
+
+func TestAMatchPickedOnAnotherDeviceIsFetchedHere(t *testing.T) {
+	m, ctx := newTestManager(t)
+	m.stub(AniList).found = []Candidate{{Provider: AniList, ProviderID: "5", PrimaryTitle: "Tower of God", Description: "A tower."}}
+	if _, err := m.db.Exec(`INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (1, 'anilist', '5', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	m.MatchDecided(ctx, 1, AniList)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var desc sql.NullString
+		err := m.db.QueryRow(`SELECT description FROM metadata_records WHERE media_id = 1 AND provider = 'anilist'`).Scan(&desc)
+		if err == nil && desc.String == "A tower." {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the picked entry was never fetched: %v %q", err, desc.String)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if l, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: 1, Provider: AniList}); err != nil || l.Locked != 1 || l.ProviderID != "5" {
+		t.Errorf("link after the fetch: %+v %v, want entry 5 still picked by hand", l, err)
+	}
+}

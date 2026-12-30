@@ -29,9 +29,12 @@ type Engine struct {
 	resolve   resolveState
 	resolver  Resolver
 	recompute Recomputer
+	matcher   Matcher
 	// regrouped are titles whose sources the last write moved or reordered; guarded by mu.
 	regrouped map[int64]bool
-	notify    notifier
+	// decided are the matches the last write took from other devices; guarded by mu.
+	decided []decided
+	notify  notifier
 	// newOps is set while a write stores ops this instance hadn't seen; guarded by mu.
 	newOps bool
 	// remoteChanged tells the runner applied ops may have left titles to fetch.
@@ -197,9 +200,14 @@ func (e *Engine) meta(ctx context.Context, q querier, key string) (string, error
 
 // Holds SQLite's write lock so no writer slips in between projecting and clearing.
 func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	regrouped, err := e.writeLocked(ctx, fn)
+	regrouped, matches, err := e.writeLocked(ctx, fn)
 	if err != nil {
 		return err
+	}
+	if e.matcher != nil {
+		for _, d := range matches {
+			e.matcher.MatchDecided(ctx, d.media, d.provider)
+		}
 	}
 	// Ranked after the lock is let go, so other syncs don't wait on the content filter.
 	if e.recompute != nil {
@@ -212,33 +220,33 @@ func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return nil
 }
 
-func (e *Engine) writeLocked(ctx context.Context, fn func(tx *sql.Tx) error) (map[int64]bool, error) {
+func (e *Engine) writeLocked(ctx context.Context, fn func(tx *sql.Tx) error) (map[int64]bool, []decided, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("begin sync tx: %w", err)
+		return nil, nil, fmt.Errorf("begin sync tx: %w", err)
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `UPDATE sync_meta SET value = value WHERE key = 'node'`); err != nil {
-		return nil, fmt.Errorf("lock sync tx: %w", err)
+		return nil, nil, fmt.Errorf("lock sync tx: %w", err)
 	}
 	e.newOps = false
-	e.regrouped = nil
+	e.regrouped, e.decided = nil, nil
 	if err := fn(tx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sync_meta (key, value) VALUES ('clock', ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, e.hlc.Last().String()); err != nil {
-		return nil, fmt.Errorf("save clock: %w", err)
+		return nil, nil, fmt.Errorf("save clock: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if e.newOps {
 		e.notify.broadcast()
 	}
-	return e.regrouped, nil
+	return e.regrouped, e.decided, nil
 }
 
 // One transaction, so a crash can't leave a node whose old library never syncs.
@@ -291,7 +299,7 @@ func (e *Engine) ProjectAll(ctx context.Context) error {
 			return err
 		}
 		for _, t := range targets {
-			if err := project(ctx, tx, t); err != nil {
+			if err := e.project(ctx, tx, t); err != nil {
 				return err
 			}
 		}

@@ -454,6 +454,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/api/sync/v1/", &mokusync.Handler{E: syncEngine})
 	syncEngine.SetResolver(syncResolver{sy: syncer, sc: supervised})
 	syncEngine.SetRecomputer(cfMgr)
+	syncEngine.SetMatcher(metadataMgr)
 	syncCtx, stopSync := context.WithCancel(life)
 	s.cleanups = append(s.cleanups, stopSync)
 	s.Sync = syncEngine

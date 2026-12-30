@@ -156,7 +156,7 @@ func folderAliases(ctx context.Context, q querier, canon string) ([]string, erro
 	return out, nil
 }
 
-func projectAllMembers(ctx context.Context, tx *sql.Tx) error {
+func (e *Engine) projectAllMembers(ctx context.Context, tx *sql.Tx) error {
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT key, element FROM sync_set_adds WHERE kind = 'folder_member' ORDER BY element, key`)
 	if err != nil {
 		return err
@@ -179,7 +179,7 @@ func projectAllMembers(ctx context.Context, tx *sql.Tx) error {
 			continue
 		}
 		done[t.field] = true
-		if err := project(ctx, tx, t); err != nil {
+		if err := e.project(ctx, tx, t); err != nil {
 			return err
 		}
 	}
@@ -313,8 +313,8 @@ func clockTime(clock string) string {
 	return time.UnixMilli(c.Wall).UTC().Format(time.DateTime)
 }
 
-func project(ctx context.Context, tx *sql.Tx, t target) error {
-	applied, err := projectTarget(ctx, tx, t)
+func (e *Engine) project(ctx context.Context, tx *sql.Tx, t target) error {
+	applied, err := e.projectTarget(ctx, tx, t)
 	if err != nil {
 		return err
 	}
@@ -327,7 +327,7 @@ func project(ctx context.Context, tx *sql.Tx, t target) error {
 }
 
 // projectTarget reports false when the row the value belongs on doesn't exist here yet.
-func projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
+func (e *Engine) projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	switch t.kind {
 	case KindChapter:
 		return projectChapter(ctx, tx, t)
@@ -355,7 +355,7 @@ func projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	case KindFolderMember:
 		return projectTitleFolders(ctx, tx, t.field)
 	case KindFolder:
-		return projectFolder(ctx, tx, t.key)
+		return e.projectFolder(ctx, tx, t.key)
 	case KindSession:
 		return projectSession(ctx, tx, t.key)
 	case KindReadingDay:
@@ -364,6 +364,8 @@ func projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 		return projectTitleSource(ctx, tx, t)
 	case KindTitleOrder:
 		return projectTitleOrder(ctx, tx, t)
+	case KindTitleMatch:
+		return e.projectTitleMatch(ctx, tx, t)
 	}
 	return true, nil
 }
@@ -413,7 +415,7 @@ func projectChapter(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	return err == nil, err
 }
 
-func projectFolder(ctx context.Context, tx *sql.Tx, syncID string) (bool, error) {
+func (e *Engine) projectFolder(ctx context.Context, tx *sql.Tx, syncID string) (bool, error) {
 	canon, err := canonicalFolder(ctx, tx, syncID)
 	if err != nil {
 		return false, err
@@ -423,10 +425,10 @@ func projectFolder(ctx context.Context, tx *sql.Tx, syncID string) (bool, error)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM folders WHERE sync_id = ? AND kind = 'custom'`, syncID); err != nil {
 			return false, err
 		}
-		if _, err := projectFolder(ctx, tx, canon); err != nil {
+		if _, err := e.projectFolder(ctx, tx, canon); err != nil {
 			return false, err
 		}
-		return true, projectAllMembers(ctx, tx)
+		return true, e.projectAllMembers(ctx, tx)
 	}
 	vals := map[string]json.RawMessage{}
 	for _, f := range append([]string{"deleted"}, folderFields...) {
@@ -465,7 +467,7 @@ func projectFolder(ctx context.Context, tx *sql.Tx, syncID string) (bool, error)
 			return false, fmt.Errorf("create folder: %w", err)
 		}
 		// Memberships that arrived before the folder, here or in folders merged into it, apply now.
-		if err := projectAllMembers(ctx, tx); err != nil {
+		if err := e.projectAllMembers(ctx, tx); err != nil {
 			return false, err
 		}
 	}

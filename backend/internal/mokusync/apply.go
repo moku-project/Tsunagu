@@ -51,7 +51,7 @@ func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
 		before = ids
 	}
 	for _, t := range order {
-		if err := project(ctx, tx, t); err != nil {
+		if err := e.project(ctx, tx, t); err != nil {
 			return fmt.Errorf("project %s %q %s: %w", t.kind, t.key, t.field, err)
 		}
 		switch t.kind {

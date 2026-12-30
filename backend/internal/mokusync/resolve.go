@@ -51,7 +51,7 @@ func (e *Engine) ProjectPending(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, t := range targets {
-			if err := project(ctx, tx, t); err != nil {
+			if err := e.project(ctx, tx, t); err != nil {
 				return err
 			}
 		}
