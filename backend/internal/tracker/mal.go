@@ -338,7 +338,9 @@ type malNode struct {
 	Status      string `json:"status"`
 	MediaType   string `json:"media_type"`
 	AltTitles   struct {
-		En string `json:"en"`
+		En       string   `json:"en"`
+		Ja       string   `json:"ja"`
+		Synonyms []string `json:"synonyms"`
 	} `json:"alternative_titles"`
 	MyListStatus *struct {
 		Status          string  `json:"status"`
@@ -492,6 +494,8 @@ func (m *MAL) ListLibrary(ctx context.Context, a Auth, contentType string, statu
 				Title:         n.Title,
 				TitleRomaji:   n.Title,
 				TitleEnglish:  strings.TrimSpace(n.AltTitles.En),
+				TitleNative:   strings.TrimSpace(n.AltTitles.Ja),
+				Synonyms:      Synonyms([]string{n.Title, n.AltTitles.En, n.AltTitles.Ja}, n.AltTitles.Synonyms),
 				Status:        status,
 				RemoteStatus:  ls.Status,
 				Progress:      ls.NumChaptersRead,

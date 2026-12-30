@@ -146,7 +146,7 @@ func TestMALListLibrary(t *testing.T) {
 			return map[string]any{
 				"node": map[string]any{
 					"id": id, "title": title, "media_type": media, "num_chapters": 50, "num_episodes": 12,
-					"alternative_titles": map[string]any{"en": en, "ja": "x", "synonyms": []string{}},
+					"alternative_titles": map[string]any{"en": en, "ja": " 進撃の巨人 ", "synonyms": []string{"AoT", " ", "aot", en}},
 					"main_picture":       map[string]any{"medium": "m.jpg", "large": "l.jpg"},
 				},
 				"list_status": map[string]any{
@@ -207,6 +207,9 @@ func TestMALListLibrary(t *testing.T) {
 		e.Status != StatusReading || e.RemoteStatus != "reading" || e.Progress != 30 || e.Score != 7 ||
 		e.CoverURL != "l.jpg" || e.MediaType != "MANGA" || e.URL != "https://myanimelist.net/manga/1" || e.TotalChapters != 50 {
 		t.Errorf("entry 0: %+v", e)
+	}
+	if e := all[0]; e.TitleNative != "進撃の巨人" || strings.Join(e.Synonyms, "|") != "AoT" {
+		t.Errorf("entry 0 should carry the Japanese title and synonyms without blanks or repeats: %q %q", e.TitleNative, e.Synonyms)
 	}
 	if all[1].Status != StatusRereading || all[1].TitleEnglish != "" {
 		t.Errorf("is_rereading should mean Rereading and a blank English title should stay blank: %+v", all[1])
