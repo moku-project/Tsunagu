@@ -459,39 +459,34 @@ object NovelJsBridge {
         val onend = options?.getMember("onend")?.takeIf { it.canExecute() }
 
         val buffer = StringBuilder()
+        var paused = false
+
+        fun walk(node: Node) {
+            if (paused) return
+            when (node) {
+                is Element -> {
+                    onopentag?.execute(node.tagName(), ProxyObject.fromMap(node.attributes().associate { it.key to it.value }))
+                    node.childNodes().toList().forEach(::walk)
+                    if (!paused) onclosetag?.execute(node.tagName())
+                }
+                is TextNode -> ontext?.execute(node.wholeText)
+                is DataNode -> ontext?.execute(node.wholeData)
+                else -> {}
+            }
+        }
 
         return ProxyObject.fromMap(mapOf(
             "write" to ProxyExecutable { wargs -> buffer.append(wargs[0].asString()); null },
             "end" to ProxyExecutable {
-                val doc = Jsoup.parseBodyFragment(buffer.toString())
-                doc.body().childNodes().toList().forEach { node ->
-                    walkHtmlNode(node, onopentag, ontext, onclosetag)
-                }
-                onend?.execute()
+                Jsoup.parseBodyFragment(buffer.toString()).body().childNodes().toList().forEach(::walk)
+                if (!paused) onend?.execute()
                 null
             },
+            "pause" to ProxyExecutable { paused = true; null },
             "isVoidElement" to ProxyExecutable { iargs ->
                 VOID_ELEMENTS.contains(iargs[0].asString().lowercase())
             },
         ))
-    }
-
-    private fun walkHtmlNode(node: Node, onopentag: Value?, ontext: Value?, onclosetag: Value?) {
-        when (node) {
-            is Element -> {
-                val attribs = ProxyObject.fromMap(node.attributes().associate { it.key to it.value })
-                onopentag?.execute(node.tagName(), attribs)
-                node.childNodes().toList().forEach { walkHtmlNode(it, onopentag, ontext, onclosetag) }
-                onclosetag?.execute(node.tagName())
-            }
-            is TextNode -> {
-                ontext?.execute(node.wholeText)
-            }
-            is DataNode -> {
-                ontext?.execute(node.wholeData)
-            }
-            else -> {}
-        }
     }
 
     private fun fetchModule(wrapPromise: Value): ProxyObject = ProxyObject.fromMap(mapOf(
