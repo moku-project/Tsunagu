@@ -147,3 +147,17 @@ func (q *Queries) UpdateRepositoryName(ctx context.Context, arg UpdateRepository
 	)
 	return i, err
 }
+
+const updateRepositoryURL = `-- name: UpdateRepositoryURL :exec
+UPDATE repositories SET index_url = ? WHERE id = ?
+`
+
+type UpdateRepositoryURLParams struct {
+	IndexUrl string `json:"index_url"`
+	ID       int64  `json:"id"`
+}
+
+func (q *Queries) UpdateRepositoryURL(ctx context.Context, arg UpdateRepositoryURLParams) error {
+	_, err := q.db.ExecContext(ctx, updateRepositoryURL, arg.IndexUrl, arg.ID)
+	return err
+}

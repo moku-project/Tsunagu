@@ -331,6 +331,7 @@ type Querier interface {
 	// Fields a listing leaves out keep their value.
 	UpdateMediaSourceListing(ctx context.Context, arg UpdateMediaSourceListingParams) (MediaSource, error)
 	UpdateRepositoryName(ctx context.Context, arg UpdateRepositoryNameParams) (Repository, error)
+	UpdateRepositoryURL(ctx context.Context, arg UpdateRepositoryURLParams) error
 	UpdateSourcelessMedia(ctx context.Context, arg UpdateSourcelessMediaParams) (Medium, error)
 	UpsertAnimeEpisodeStream(ctx context.Context, arg UpsertAnimeEpisodeStreamParams) error
 	// Another repo's sync doesn't take over a row; a sideloaded row is handed back.

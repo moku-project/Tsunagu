@@ -21,3 +21,6 @@ DELETE FROM repositories WHERE id = ?;
 -- name: UpdateRepositoryName :one
 UPDATE repositories SET name = ? WHERE id = ?
 RETURNING *;
+
+-- name: UpdateRepositoryURL :exec
+UPDATE repositories SET index_url = ? WHERE id = ?;

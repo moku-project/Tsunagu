@@ -32,8 +32,17 @@ func (s *Syncer) AddRepository(ctx context.Context, indexURL string, name string
 		name = repository.DeriveRepoName(indexURL)
 	}
 
-	repo, err := s.q.GetRepositoryByURL(ctx, indexURL)
+	repo, found, err := s.repoInFolder(ctx, indexURL)
 	if err != nil {
+		return sqlcgen.Repository{}, err
+	}
+	if found && repo.IndexUrl != indexURL {
+		// The link just added works, so it replaces whatever the repo was stored under.
+		if err := s.q.UpdateRepositoryURL(ctx, sqlcgen.UpdateRepositoryURLParams{IndexUrl: indexURL, ID: repo.ID}); err != nil {
+			return sqlcgen.Repository{}, fmt.Errorf("update repository url: %w", err)
+		}
+	}
+	if !found {
 		repo, err = s.q.CreateRepository(ctx, sqlcgen.CreateRepositoryParams{
 			IndexUrl:    indexURL,
 			Name:        nullString(name),
@@ -48,6 +57,21 @@ func (s *Syncer) AddRepository(ctx context.Context, indexURL string, name string
 		return sqlcgen.Repository{}, err
 	}
 	return s.q.GetRepository(ctx, repo.ID)
+}
+
+// repoInFolder finds the repo already added from the same folder, whichever index file it was added by.
+func (s *Syncer) repoInFolder(ctx context.Context, indexURL string) (sqlcgen.Repository, bool, error) {
+	repos, err := s.q.ListRepositories(ctx)
+	if err != nil {
+		return sqlcgen.Repository{}, false, fmt.Errorf("list repositories: %w", err)
+	}
+	folder := repository.RepoFolder(indexURL)
+	for _, r := range repos {
+		if repository.RepoFolder(r.IndexUrl) == folder {
+			return r, true, nil
+		}
+	}
+	return sqlcgen.Repository{}, false, nil
 }
 
 func (s *Syncer) applyRepoIndex(ctx context.Context, repoID int64, parsed []repository.ParsedExtension) error {
