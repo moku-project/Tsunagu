@@ -192,9 +192,25 @@ func strip(raw string) string {
 		raw = raw[i+1:]
 	}
 	raw = strings.ReplaceAll(raw, "_", " ")
-	return strings.TrimFunc(raw, func(r rune) bool {
+	return splitCamel(strings.TrimFunc(raw, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && r != ')' && r != '+' && r != '!'
-	})
+	}))
+}
+
+// splitCamel spaces a one-word name like "MaleProtagonist"; one starting lowercase, like "iPhone", is a word.
+func splitCamel(name string) string {
+	r := []rune(name)
+	if len(r) == 0 || !unicode.IsUpper(r[0]) || strings.ContainsRune(name, ' ') {
+		return name
+	}
+	var b strings.Builder
+	for i, c := range r {
+		if i > 0 && unicode.IsUpper(c) && unicode.IsLower(r[i-1]) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
 }
 
 func lookup(name string) (Tag, bool) {
@@ -212,7 +228,8 @@ func lookup(name string) (Tag, bool) {
 // Canonical gives the vocabulary's tag for a name, else the name tidied; false for a name with no letters.
 func Canonical(raw string) (Tag, bool) {
 	name := strip(raw)
-	if key(name) == "" {
+	// A lone Latin letter, like "S", is a source's stray mark, not a tag.
+	if k := key(name); k == "" || (len(k) == 1 && k[0] < unicode.MaxASCII) {
 		return Tag{}, false
 	}
 	if t, ok := lookup(name); ok {
