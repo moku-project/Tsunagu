@@ -65,7 +65,7 @@ class HlsStreamsTest {
     @Test
     fun `DASH segment lists with separate DASH audio become HLS playlists`() {
         files["/v.mpd"] = mpd(set("video", "v"))
-        // As hlsdash writes an audio-only playlist whose segments vary in length: a template, labelled as video.
+        // hlsdash's audio-only playlist with varying segments: a template labelled as video.
         files["/a.mpd"] = mpd(
             """<AdaptationSet mimeType="video/mp4"><Representation id="video"><SegmentTemplate timescale="1000" startNumber="0" """ +
                 """initialization="$base/a/init" media="$base/a/${'$'}Number%03d${'$'}"><SegmentTimeline><S t="0" d="4011"/><S d="3989" r="1"/>""" +

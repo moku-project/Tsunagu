@@ -30,7 +30,7 @@ func scalar[T any](t *testing.T, db *sql.DB, q string, args ...any) T {
 	return v
 }
 
-// pcDatabase builds a desktop-like server: two extensions, a library, downloads, Windows paths, a sync identity.
+// pcDatabase builds a desktop-like server: two extensions, library, downloads, Windows paths, sync identity.
 func pcDatabase(t *testing.T, dir string) string {
 	t.Helper()
 	path := filepath.Join(dir, "pc.db")
@@ -60,7 +60,7 @@ func pcDatabase(t *testing.T, dir string) string {
 	return path
 }
 
-// phoneDatabase builds the device being restored onto, with its own extension IDs, settings and identity.
+// phoneDatabase builds the target device with its own extension IDs, settings and identity.
 func phoneDatabase(t *testing.T, path string) (node string) {
 	t.Helper()
 	db, err := tdb.Open(path)
@@ -118,7 +118,7 @@ func TestRestoreSnapshotOntoAnotherDevice(t *testing.T) {
 	}
 	defer db.Close()
 
-	// The PC's library came over; the phone's old one is gone (it's in the pre-restore copy).
+	// The PC's library came over; the phone's old one is in the pre-restore copy.
 	if n := scalar[int](t, db, `SELECT count(*) FROM media WHERE title = 'Old Phone Title'`); n != 0 {
 		t.Error("old phone library still there")
 	}
@@ -126,13 +126,12 @@ func TestRestoreSnapshotOntoAnotherDevice(t *testing.T) {
 	if id := scalar[sql.NullInt64](t, db, `SELECT extension_id FROM media WHERE title = 'Shared Source'`); !id.Valid || id.Int64 != 7 {
 		t.Errorf("shared title extension_id = %v, want the phone's 7", id)
 	}
-	// One whose extension the phone lacks keeps it, listed but not installed, so it stays in sync and can be
-	// installed; nothing from the PC's install (its jar) comes along.
+	// One whose extension the phone lacks stays listed but not installed, without the PC's jar.
 	if v := scalar[string](t, db, `SELECT e.package_name || ':' || e.installed || ':' || coalesce(e.jar_path, '')
 		FROM media m JOIN extensions e ON e.id = m.extension_id WHERE m.title = 'Only On PC Source'`); v != "eu.kanade.alpha:0:" {
 		t.Errorf("missing extension = %q, want it listed, uninstalled, without a jar", v)
 	}
-	// The phone kept its settings, extensions and repositories; nothing from Windows leaked in.
+	// The phone kept its settings, extensions and repos; nothing from Windows leaked in.
 	if v := scalar[string](t, db, `SELECT value FROM app_settings WHERE key = 'downloads_dir'`); v != "/storage/emulated/0/Moku" {
 		t.Errorf("downloads_dir = %q", v)
 	}
@@ -158,7 +157,7 @@ func TestRestoreSnapshotOntoAnotherDevice(t *testing.T) {
 	if n := scalar[int](t, db, `SELECT count(*) FROM manga_pages WHERE local_path IS NOT NULL`); n != 0 {
 		t.Error("local page paths came over")
 	}
-	// A fresh sync identity that owns the restored library, under the phone's name.
+	// A fresh sync identity owns the restored library, under the phone's name.
 	if n := scalar[int](t, db, `SELECT count(*) FROM sync_meta WHERE key <> 'name'`); n != 0 {
 		t.Error("sync state came over")
 	}
@@ -196,7 +195,7 @@ func TestStageRejectsWhatIsntATsunaguDatabase(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "tsunagu.db")
 
-	// The phone app's own library database: SQLite, but not Tsunagu's.
+	// The phone app's own SQLite database, not Tsunagu's.
 	phoneApp := filepath.Join(dir, "moku_local_library.db")
 	other, _ := tdb.OpenRaw(phoneApp)
 	mustExec(t, other, `CREATE TABLE library_media (id INTEGER PRIMARY KEY)`)

@@ -47,8 +47,7 @@ func TestWriteFileSkipsReadOnlyConfig(t *testing.T) {
 	}
 }
 
-// An environment override applies for the run but must never be written back over the file's
-// value: the desktop app used to pin TSUNAGU_ADDR, and every start rewrote http_addr to loopback.
+// Env overrides apply for the run but are never written back to the file.
 func TestEnvOverrideNotWrittenToFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "tsunagu.toml")

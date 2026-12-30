@@ -22,7 +22,6 @@ type RelocateResult struct {
 	NewPath    string
 }
 
-// RelocatePhase is the step a downloads move is on.
 type RelocatePhase string
 
 const (
@@ -32,7 +31,6 @@ const (
 	PhaseCleaning  RelocatePhase = "cleaning" // deleting the old copies
 )
 
-// RelocateProgress reports a downloads move as it runs.
 type RelocateProgress struct {
 	Phase      RelocatePhase
 	TotalFiles int64
@@ -41,10 +39,8 @@ type RelocateProgress struct {
 	MovedBytes int64
 }
 
-// RelocateOptions configures a downloads move.
 type RelocateOptions struct {
-	Migrate bool
-	// Progress, when set, is called as the move advances.
+	Migrate  bool
 	Progress func(RelocateProgress)
 	Commit   func(newPath string) error
 }
@@ -57,7 +53,6 @@ var downloadSubdirs = func() []string {
 	return out
 }()
 
-// DownloadFolders are the folders under the downloads folder that hold downloaded chapters.
 func (m *Manager) DownloadFolders() []string {
 	root := m.DownloadsDir()
 	out := make([]string, len(downloadSubdirs))
@@ -67,7 +62,6 @@ func (m *Manager) DownloadFolders() []string {
 	return out
 }
 
-// SetDB gives the manager the database handle it needs for transactions.
 func (m *Manager) SetDB(db *sql.DB) { m.db = db }
 
 // Relocate moves the downloads folder; Migrate pauses downloads so none land in the old one.

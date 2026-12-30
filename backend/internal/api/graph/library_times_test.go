@@ -11,7 +11,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// Each title gets its own times; one never read or with no dated chapters gets none.
+// Each title gets its own times; unread or undated ones get none.
 func TestMediaLastReadAndLatestChapterSeen(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
@@ -27,7 +27,7 @@ func TestMediaLastReadAndLatestChapterSeen(t *testing.T) {
 			VALUES (1, 1, '/one', 'manga', 'One'), (2, 1, '/two', 'manga', 'Two')`,
 		`INSERT INTO media_sources (id, media_id, extension_id, package_name, external_id, priority)
 			VALUES (1, 1, 1, 'src.a', '/one', 0), (2, 1, 2, 'src.b', '/one-b', 1), (3, 2, 1, 'src.a', '/two', 0)`,
-		// Title 1: chapter 12 on the inactive source b was found last and must not count.
+		// Title 1: chapter 12 on inactive source b was found last and must not count.
 		`INSERT INTO chapters (id, media_id, source_id, external_id, number, source_order, first_seen_at) VALUES
 			(10, 1, 1, '/one/1', 1, 0, '2026-01-01 00:00:00'),
 			(11, 1, 1, '/one/2', 2, 1, '2026-03-01 00:00:00'),

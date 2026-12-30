@@ -45,7 +45,7 @@ func reloadInstalledExtensions(ctx context.Context, sy *sync.Syncer, sc *sandbox
 	toLoad := make([]*sandboxv1.ExtensionToLoad, 0, len(installed))
 	sandboxOnly := 0
 	for _, ext := range installed {
-		// A further language loads with its extension; sideloads live only in the sandbox's extensions dir.
+		// Further languages load with their extension; sideloads live only in the sandbox's extensions dir.
 		if repository.BasePackage(ext.PackageName) != ext.PackageName {
 			continue
 		}
@@ -191,7 +191,7 @@ func sandboxErrorPresenter(ctx context.Context, e error) *gqlerror.Error {
 		}
 	}
 
-	// The sandbox's own status, not status.FromError's, which folds every wrapping message into the text.
+	// The sandbox's own status, not status.FromError's, which folds wrapping messages into the text.
 	var st *status.Status
 	var grpcErr interface{ GRPCStatus() *status.Status }
 	if errors.As(e, &grpcErr) {

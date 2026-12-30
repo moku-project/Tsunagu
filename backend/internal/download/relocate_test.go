@@ -145,9 +145,7 @@ func TestRelocateToSameFolderByAnotherPathKeepsDownloads(t *testing.T) {
 	}
 }
 
-// A chapter finishing during a move used to land in the old folder after it
-// had been copied, and was then deleted with it. The move now interrupts and
-// requeues running jobs, keeps new ones from starting, and reports progress.
+// A move interrupts and requeues running jobs, blocks new ones, and reports progress.
 func TestRelocateHoldsTheQueue(t *testing.T) {
 	tmp := t.TempDir()
 	oldRoot := filepath.Join(tmp, "old")

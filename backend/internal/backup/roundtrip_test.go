@@ -209,7 +209,7 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 }
 
-// Source refreshes and chapter de-duplication must both keep bookmarks.
+// Source refreshes and chapter dedupe both keep bookmarks.
 func TestChapterBookmarkSurvivesRefreshAndMove(t *testing.T) {
 	ctx := context.Background()
 	q := openTestDB(t)

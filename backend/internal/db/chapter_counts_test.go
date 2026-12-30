@@ -14,7 +14,7 @@ func TestScanlatorCopiesCountAsOneChapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	// Chapters 1 and 2 come from two scanlators each, plus one unnumbered extra; only group A's chapter 1 is read.
+	// Chapters 1 and 2 each have two scanlators plus an unnumbered extra; only group A's chapter 1 is read.
 	if _, err := conn.Exec(`
 		INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (1, 'm', 'manga', 'T', CURRENT_TIMESTAMP);
 		INSERT INTO media_sources (id, media_id, kind, package_name, external_id, priority) VALUES (1, 1, 'extension', 'p', 'm', 0);
@@ -50,7 +50,7 @@ func TestScanlatorCopiesCountAsOneChapter(t *testing.T) {
 	}
 }
 
-// Next unread comes from each title's active source only, and a read on another source doesn't cover it.
+// Next unread comes from the active source only; reads on other sources don't cover it.
 func TestNextUnreadPerTitleOnActiveSource(t *testing.T) {
 	conn, err := Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {

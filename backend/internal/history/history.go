@@ -1,4 +1,4 @@
-// Package history keeps reading sessions and the stats built from them, so every app shows the same history.
+// Package history keeps reading sessions and their stats, so every app shows the same history.
 package history
 
 import (
@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"sort"
 	"time"
-	// Stats are counted in the reader's time zone, and Windows and iOS have no zone files for Go to read.
+	// Stats use the reader's time zone, and Windows and iOS have no zone files for Go.
 	_ "time/tzdata"
 )
 
-// MaxSession caps one session's counted time, so a reader left open overnight doesn't count as reading.
+// MaxSession caps a session's counted time, so a reader left open overnight doesn't count.
 const MaxSession = time.Hour
 
 type Session struct {
@@ -28,7 +28,6 @@ type Session struct {
 	Chapters       int64
 }
 
-// Day is reading done on one local date.
 type Day struct {
 	Date     string
 	Seconds  int64
@@ -37,7 +36,7 @@ type Day struct {
 
 var ErrUnknownTitle = errors.New("no such title on this server")
 
-// Record saves a finished session, or updates it when an app sends the same session again.
+// Record saves a session, or updates it when an app resends it.
 func Record(ctx context.Context, db *sql.DB, s Session) (Session, error) {
 	s, err := clean(ctx, db, s)
 	if err != nil {
@@ -53,7 +52,7 @@ func Record(ctx context.Context, db *sql.DB, s Session) (Session, error) {
 	return s, err
 }
 
-// clean checks a session against this server's titles; chapters it doesn't know are dropped rather than refused.
+// clean drops chapters this server doesn't know rather than refusing the session.
 func clean(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, s Session) (Session, error) {
@@ -135,7 +134,7 @@ func Import(ctx context.Context, db *sql.DB, source string, sessions []Session, 
 	return imported, skipped, tx.Commit()
 }
 
-// List returns the history newest first, before a time when given, for one title when mediaID is set.
+// List returns history newest first, before a time when given, for one title when mediaID is set.
 func List(ctx context.Context, db *sql.DB, limit int, before int64, mediaID *int64) ([]Session, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 100
@@ -169,7 +168,7 @@ func List(ctx context.Context, db *sql.DB, limit int, before int64, mediaID *int
 	return out, rows.Err()
 }
 
-// Clear hides sessions from the history list, for one title or all; stats keep counting them.
+// Clear hides sessions from the list; stats keep counting them.
 func Clear(ctx context.Context, db *sql.DB, mediaID *int64) (int64, error) {
 	res, err := db.ExecContext(ctx, `UPDATE reading_sessions SET hidden = 1 WHERE hidden = 0 AND (? IS NULL OR media_id = ?)`, mediaID, mediaID)
 	if err != nil {
@@ -178,7 +177,6 @@ func Clear(ctx context.Context, db *sql.DB, mediaID *int64) (int64, error) {
 	return res.RowsAffected()
 }
 
-// Reset deletes all history and the stats built on it.
 func Reset(ctx context.Context, db *sql.DB) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -206,7 +204,7 @@ type Stats struct {
 	Days              []Day
 }
 
-// ComputeStats builds reading stats with days counted in loc, the reader's time zone.
+// ComputeStats counts days in loc, the reader's time zone.
 func ComputeStats(ctx context.Context, db *sql.DB, loc *time.Location, now time.Time) (Stats, error) {
 	var st Stats
 	days := map[string]*Day{}
@@ -291,7 +289,7 @@ func ComputeStats(ctx context.Context, db *sql.DB, loc *time.Location, now time.
 	st.TotalMinutesRead = (seconds + 30) / 60
 	if n := len(st.Days); n > 0 {
 		st.LastStreakDate = st.Days[n-1].Date
-		// A streak survives until the end of the day after the last reading day.
+		// A streak lasts until the end of the day after the last reading day.
 		if today-dayIndex(st.LastStreakDate) <= 1 {
 			st.CurrentStreakDays = streak
 		}

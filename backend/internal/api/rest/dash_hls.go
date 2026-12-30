@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// AVPlayer can't play DASH, so players that ask for format=hls get the same fMP4 segments as HLS playlists.
+// AVPlayer can't play DASH, so format=hls gets the same fMP4 segments as HLS playlists.
 
 type mpdSegmentTemplate struct {
 	Timescale      int64  `xml:"timescale,attr"`
@@ -62,7 +62,7 @@ type hlsTrack struct {
 	base string
 }
 
-// dashToHLS returns the master playlist, or the media playlist for representation rep. self is the request URL.
+// dashToHLS returns the master playlist, or rep's media playlist. self is the request URL.
 func dashToHLS(manifest []byte, rep string, self *url.URL) ([]byte, error) {
 	var doc mpdDocument
 	if err := xml.Unmarshal(manifest, &doc); err != nil {

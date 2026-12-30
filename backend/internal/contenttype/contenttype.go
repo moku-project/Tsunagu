@@ -1,4 +1,4 @@
-// Package contenttype names the kinds of media the server handles, as stored in media.content_type.
+// Package contenttype names the media kinds stored in media.content_type.
 package contenttype
 
 const (
@@ -9,5 +9,5 @@ const (
 
 var All = []string{Manga, Anime, Novel}
 
-// Dirs are the folders each type lives under in downloads and the local source; Moku's localImport.ts uses the same names.
+// Dirs are each type's folder in downloads and the local source; Moku's localImport.ts matches.
 var Dirs = map[string]string{Manga: "manga", Anime: "anime", Novel: "novels"}

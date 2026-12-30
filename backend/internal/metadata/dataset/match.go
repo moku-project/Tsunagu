@@ -21,19 +21,18 @@ import (
 )
 
 const (
-	// writeBatch keeps each write short, so the app's own writes aren't held up for long.
+	// writeBatch keeps each write short so the app's own writes aren't held up.
 	writeBatch = 200
-	// A name match is this sure, or sureName when it's a main name or the creators agree.
+	// A name match is this sure, or sureName for a main name or agreeing creators.
 	nameScore = 0.85
 	sureName  = 0.95
 )
 
-// title is one of ours to match.
 type title struct {
 	id      int64
 	kind    metadata.ContentType
 	anilist int64
-	// stored is the match it has, current the entry that match points to now.
+	// stored is its match; current is the entry that match points to now.
 	stored     string
 	current    int64
 	confidence float64
@@ -45,8 +44,7 @@ type title struct {
 type candidate struct {
 	strength int
 	hits     int
-	// agree means the title and the entry name the same creator.
-	agree bool
+	agree    bool
 }
 
 type choice struct {
@@ -54,16 +52,14 @@ type choice struct {
 	confidence float64
 }
 
-// Result is what an import changed; Held is every title matched once it's done, changed or not.
+// Result is what an import changed; Held is every title matched afterward.
 type Result struct {
 	Held    int
 	Matched int
 	Removed int
-	// matched are the titles it matched.
 	matched []int64
 }
 
-// Match matches the titles a source covers against its dump, and stores what it finds.
 func Match(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Dump) (Result, error) {
 	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, nil)
 	if err != nil {
@@ -80,7 +76,6 @@ func Match(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Du
 	return settle(ctx, conn, src, d, ours, byAniList, cands)
 }
 
-// settle decides each title's match from the entries found for it, and stores the decisions.
 func settle(ctx context.Context, conn *sql.DB, src metadata.Source, d metadata.Dump, ours map[int64]*title,
 	byAniList map[int64]int64, cands tally) (Result, error) {
 	for _, t := range ours {
@@ -144,7 +139,7 @@ type entry struct {
 	creators creators
 }
 
-// loadTitles reads the titles worth matching among ids, or every title the source covers when ids is nil.
+// loadTitles reads matchable titles among ids, or every covered title when ids is nil.
 func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, ids []int64) (map[int64]*title, error) {
 	kinds, _ := json.Marshal(src.Covers)
 	if ids == nil {
@@ -182,7 +177,6 @@ func loadTitles(ctx context.Context, q *sqlcgen.Queries, src metadata.Source, id
 	return ours, nil
 }
 
-// readAniList maps our titles' AniList entries to the dump's.
 func readAniList(ctx context.Context, d metadata.Dump, ours map[int64]*title) (map[int64]int64, error) {
 	want := map[int64]bool{}
 	for _, t := range ours {
@@ -202,10 +196,9 @@ func readAniList(ctx context.Context, d metadata.Dump, ours map[int64]*title) (m
 	return out, err
 }
 
-// tally is, per title, the entries going by one of its names.
 type tally map[int64]map[int64]*candidate
 
-// add counts one of a title's names that an entry goes by; each name counts once.
+// add counts a title name an entry goes by; each name counts once.
 func (tl tally) add(t, e int64, strength int) {
 	cs := tl[t]
 	if cs == nil {
@@ -221,7 +214,7 @@ func (tl tally) add(t, e int64, strength int) {
 	c.hits++
 }
 
-// strength is how much a name match counts: little without its bracketed part, most for a main name.
+// strength: little without the bracketed part, most for a main name.
 func strength(k nameKey, main bool) int {
 	switch {
 	case k.stripped:
@@ -242,7 +235,6 @@ func byKey(ours map[int64]*title) map[int64][]*title {
 	return out
 }
 
-// readNames finds, for each of our titles, every entry going by one of its names.
 func readNames(ctx context.Context, d metadata.Dump, ours map[int64]*title) (tally, error) {
 	titlesOf := byKey(ours)
 	type hit struct{ title, entry, key int64 }
@@ -265,7 +257,7 @@ func readNames(ctx context.Context, d metadata.Dump, ours map[int64]*title) (tal
 	return out, err
 }
 
-// decide picks an entry: the locked match, then the AniList entry's, then a clear name match, then the current one.
+// decide picks the locked match, then the AniList entry's, then a clear name match, then the current one.
 func decide(t *title, byAniList map[int64]int64, cands map[int64]*candidate, known map[int64]entry) (choice, bool) {
 	_, exists := known[t.current]
 	if t.locked {
@@ -318,14 +310,13 @@ func better(a, b candidate) bool {
 	return a.hits > b.hits
 }
 
-// op is one title's decision: a match to store, or one to drop.
 type op struct {
 	media int64
 	c     choice
 	drop  bool
 }
 
-// write stores the decisions in batches, leaving any title whose match changed since it was read as it is now.
+// write stores decisions in batches, skipping titles whose match changed since read.
 func write(ctx context.Context, conn *sql.DB, provider string, ours map[int64]*title, chosen map[int64]choice, removed []int64,
 	matches map[int64]metadata.Candidate) (Result, error) {
 	ops := make([]op, 0, len(chosen)+len(removed))
@@ -347,7 +338,6 @@ func write(ctx context.Context, conn *sql.DB, provider string, ours map[int64]*t
 	return res, nil
 }
 
-// writeOps stores one batch in one transaction, and counts it once it's committed.
 func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64]*title, ops []op,
 	matches map[int64]metadata.Candidate, res *Result) error {
 	tx, err := conn.BeginTx(ctx, nil)
@@ -390,7 +380,6 @@ func writeOps(ctx context.Context, conn *sql.DB, provider string, ours map[int64
 	return nil
 }
 
-// unchanged reports whether a title's match is still what the import read.
 func (t *title) unchanged(now sqlcgen.GetMetadataStandingRow) bool {
 	return now.Present && !now.Dismissed && now.ProviderID == t.stored && (now.Locked != 0) == t.locked
 }
@@ -402,7 +391,7 @@ type nameKey struct {
 	stripped bool
 }
 
-// nameKeys is how a name is compared: normalized with spaces dropped, as romaji spacing varies, and without a trailing "(Author)" or "[Year]".
+// nameKeys normalizes, drops spaces (romaji spacing varies) and a trailing "(Author)" or "[Year]".
 func nameKeys(name string) []nameKey {
 	var keys []nameKey
 	for i, n := range []string{name, bracketed.ReplaceAllString(name, "")} {

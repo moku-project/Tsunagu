@@ -18,36 +18,35 @@ SELECT * FROM media_titles WHERE media_id IN (sqlc.slice('media_ids')) ORDER BY 
 UPDATE media_titles SET media_id = sqlc.arg(to_media_id) WHERE source_id = sqlc.arg(source_id);
 
 -- name: ListSourcesWithoutNames :many
--- Sources whose name isn't recorded yet: every source once, the first time the server starts with names.
+-- Sources with no recorded name: every source once, on the first start with names.
 SELECT s.id, s.media_id, s.title FROM media_sources s
 WHERE s.title != '' AND NOT EXISTS (SELECT 1 FROM media_titles t WHERE t.source_id = s.id);
 
 -- name: ListLibraryTitleNames :many
--- The names of every title in the library of one content type, for comparing against.
 SELECT t.media_id, t.normalized FROM media_titles t JOIN media m ON m.id = t.media_id
 WHERE m.added_at IS NOT NULL AND m.content_type = ?;
 
 -- name: ListTitlesWithTheSameMetadata :many
--- Titles linked to the same metadata entry as the given title: the same work, certainly.
+-- Titles linked to the same metadata entry: certainly the same work.
 SELECT DISTINCT o.media_id FROM metadata_links l
 JOIN metadata_links o ON o.provider = l.provider AND o.provider_id = l.provider_id AND o.media_id != l.media_id
 WHERE l.media_id = ?;
 
 -- name: ListTitlesWithOtherMetadata :many
--- Titles linked to a different entry of a provider the given title is linked to: a different work.
+-- Titles linked to a different entry of a shared provider: a different work.
 SELECT DISTINCT o.media_id FROM metadata_links l
 JOIN metadata_links o ON o.provider = l.provider AND o.provider_id != l.provider_id AND o.media_id != l.media_id
 WHERE l.media_id = ?;
 
 -- name: MetadataConflict :one
--- The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
+-- Differing provider entries of two titles; empty if they agree or either isn't linked.
 SELECT a.provider, a.provider_id AS a_id, b.provider_id AS b_id FROM metadata_links a
 JOIN metadata_links b ON b.provider = a.provider AND b.provider_id != a.provider_id
 WHERE a.media_id = ? AND b.media_id = ?
 LIMIT 1;
 
 -- name: ListLibraryDuplicatePairs :many
--- Same-type titles sharing a metadata entry or normalized name, minus conflicting or dismissed pairs, found via indexed joins.
+-- Same-type titles sharing an entry or normalized name, minus conflicting or dismissed pairs.
 WITH pairs AS (
     SELECT la.media_id AS a, lb.media_id AS b, 1 AS same_metadata FROM metadata_links la
     JOIN metadata_links lb ON lb.provider = la.provider AND lb.provider_id = la.provider_id AND lb.media_id > la.media_id
@@ -74,7 +73,7 @@ FROM media_not_duplicates WHERE media_a = sqlc.arg(media_id) OR media_b = sqlc.a
 INSERT OR IGNORE INTO media_not_duplicates (media_a, media_b) VALUES (?, ?);
 
 -- name: ListMetadataLinksWithoutNames :many
--- Metadata matches whose names aren't recorded: those made before names were kept.
+-- Matches made before names were kept.
 SELECT l.media_id, l.provider_id FROM metadata_links l
 WHERE l.provider = ? AND NOT EXISTS (
     SELECT 1 FROM media_titles t WHERE t.media_id = l.media_id AND t.origin = 'metadata' AND t.provider = l.provider

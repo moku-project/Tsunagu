@@ -6,7 +6,7 @@ WHERE NOT EXISTS (
     SELECT 1 FROM downloads d
     WHERE d.chapter_id = sqlc.arg(chapter_id) AND d.status IN ('queued', 'downloading')
 )
--- Files on record block it whatever the history says, since a new download would replace them.
+-- Files on record block it whatever the history says.
 AND NOT EXISTS (SELECT 1 FROM manga_pages mp WHERE mp.chapter_id = sqlc.arg(chapter_id) AND mp.local_path IS NOT NULL AND mp.local_path != '')
 AND NOT EXISTS (SELECT 1 FROM novel_chapter_content nc WHERE nc.chapter_id = sqlc.arg(chapter_id) AND nc.local_path IS NOT NULL AND nc.local_path != '')
 AND NOT EXISTS (SELECT 1 FROM anime_episode_streams a WHERE a.chapter_id = sqlc.arg(chapter_id) AND a.local_path IS NOT NULL AND a.local_path != '')

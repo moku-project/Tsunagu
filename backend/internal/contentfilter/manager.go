@@ -35,7 +35,7 @@ type pass struct {
 	err  error
 }
 
-// Passes run on life, not a caller's context, so a client that stops waiting doesn't cut one short.
+// Passes run on life, not a caller's context, so a client giving up doesn't cut one short.
 func New(life context.Context, q *sqlcgen.Queries) (*Manager, error) {
 	mgr := &Manager{q: q, life: life}
 	if err := mgr.reload(context.Background()); err != nil {
@@ -168,7 +168,7 @@ func (mgr *Manager) rank(ctx context.Context, m *matcher, mediaID int64) (int, e
 	return rank, nil
 }
 
-// RecomputeAll returns once every title is ranked by the rules as they stood at the call; calls made during a pass share the next one.
+// RecomputeAll returns once every title is ranked by the rules at the call; concurrent calls share the next pass.
 func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 	mgr.passMu.Lock()
 	if mgr.next == nil {
@@ -201,7 +201,7 @@ func (mgr *Manager) RecomputeAll(ctx context.Context) error {
 	}
 }
 
-// Bump rankVersion when blockRank or the titles it ranks change, so stored ranks are redone once.
+// Bump rankVersion when blockRank changes, so stored ranks are redone once.
 const (
 	rankVersion   = 3
 	keyRankedWith = "content_filter_ranked_with"
@@ -216,7 +216,6 @@ func rulesStamp(rules []Rule) string {
 	return strconv.FormatUint(h.Sum64(), 16)
 }
 
-// RecomputeIfStale re-ranks every title only when the rules changed since the last finished pass.
 func (mgr *Manager) RecomputeIfStale(ctx context.Context) error {
 	_, rules := mgr.snapshot()
 	if v, err := mgr.q.GetSetting(ctx, keyRankedWith); err == nil && v == rulesStamp(rules) {
@@ -225,7 +224,6 @@ func (mgr *Manager) RecomputeIfStale(ctx context.Context) error {
 	return mgr.RecomputeAll(ctx)
 }
 
-// rankBatch is how many ranks a pass writes in one statement.
 const rankBatch = 500
 
 func (mgr *Manager) recomputePass(ctx context.Context) error {

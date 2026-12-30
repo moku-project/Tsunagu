@@ -9,8 +9,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// A client that reads a title through one of its sources (Moku on Android reads through extensions on
-// the phone) asks for that source's chapters and progress, not the title's chapter list.
+// A client reading through one source (Moku on Android via extensions) gets that source's chapters and progress.
 func TestChaptersAndProgressOfOneSource(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
@@ -27,7 +26,7 @@ func TestChaptersAndProgressOfOneSource(t *testing.T) {
 			VALUES (1, 1, 1, 'src.a', '/a', 0), (2, 1, 2, 'src.b', '/b', 1)`,
 		`INSERT INTO chapters (id, media_id, source_id, external_id, number, source_order)
 			VALUES (10, 1, 1, '/a/1', 1, 0), (20, 1, 2, '/b/1', 1, 0), (21, 1, 2, '/b/2', 2, 1)`,
-		// Read on source a's chapter 1, and on source b's chapter 2 (read through b on a phone).
+		// Read on source a's chapter 1 and on source b's chapter 2.
 		`INSERT INTO reading_progress (media_id, chapter_id, progress, completed) VALUES (1, 10, 1, 1), (1, 21, 1, 1)`,
 	} {
 		if _, err := conn.ExecContext(ctx, q); err != nil {

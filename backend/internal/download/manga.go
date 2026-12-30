@@ -138,7 +138,7 @@ func (m *Manager) downloadMangaCBZ(ctx context.Context, jobID int64, client *san
 	return m.recordPages(ctx, dctx.ChapterID, paths)
 }
 
-// All or none, so a half-recorded chapter never passes for downloaded on a retry.
+// All or none, so a half-recorded chapter never passes for downloaded.
 func (m *Manager) recordPages(ctx context.Context, chapterID int64, paths []string) error {
 	return m.inTx(ctx, func(q *sqlcgen.Queries) error {
 		for i, p := range paths {

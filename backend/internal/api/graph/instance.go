@@ -38,7 +38,7 @@ func (r *Resolver) instanceID(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// serverName is what clients label this server with; the product name when the owner hasn't set one.
+// serverName labels this server in clients; the product name when unset.
 func (r *Resolver) serverName() string {
 	if r.Cfg != nil {
 		if n := strings.TrimSpace(r.Cfg.Config().ServerName); n != "" {

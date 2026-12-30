@@ -134,7 +134,6 @@ func toTrackerLibraryEntry(e tracker.LibraryEntry) *model.TrackerLibraryEntry {
 	return m
 }
 
-// Links to a tracker that is no longer offered are left out.
 func (r *Resolver) toTrackLinks(ctx context.Context, links []sqlcgen.TrackerLink) []*model.TrackLink {
 	out := make([]*model.TrackLink, 0, len(links))
 	for _, l := range links {

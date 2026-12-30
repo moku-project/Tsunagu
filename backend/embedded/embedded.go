@@ -26,7 +26,7 @@ var (
 	discovery   SyncDiscovery
 )
 
-// SetPreferAPK sends APKs to hosts that load them natively (Android) and JARs otherwise; applies on the next Start.
+// SetPreferAPK sends APKs to hosts that load them natively and JARs otherwise; applies on the next Start.
 func SetPreferAPK(v bool) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -36,7 +36,7 @@ func SetPreferAPK(v bool) {
 // Version is set at build time with -ldflags.
 var Version = "dev"
 
-// Start runs the server on a random loopback port; with an empty sandboxAddr, attach the host later with AttachSandbox.
+// Start runs the server on a random loopback port; with no sandboxAddr, attach later with AttachSandbox.
 func Start(dataDir, sandboxAddr, sandboxToken string) error {
 	mu.Lock()
 	defer mu.Unlock()
@@ -84,7 +84,7 @@ func AttachSandbox(sandboxAddr, sandboxToken string) error {
 	return running.AttachSandbox(ctx, sandboxAddr, sandboxToken)
 }
 
-// LocalSourceDir is the local-media folder (<kind>/<series>/<chapter>/...), scanned by rescanLocalMedia; empty when stopped.
+// LocalSourceDir is the local-media folder (<kind>/<series>/<chapter>/...); empty when stopped.
 func LocalSourceDir() string {
 	mu.Lock()
 	defer mu.Unlock()
@@ -94,7 +94,6 @@ func LocalSourceDir() string {
 	return running.LocalSourceDir()
 }
 
-// Stop shuts the server down; Start may be called again afterwards.
 func Stop() error {
 	mu.Lock()
 	defer mu.Unlock()
@@ -110,7 +109,6 @@ func Stop() error {
 	return err
 }
 
-// BaseURL is where the API listens, or "" when stopped.
 func BaseURL() string {
 	mu.Lock()
 	defer mu.Unlock()
@@ -140,7 +138,6 @@ func setupLog(dataDir string) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return
 	}
-	// Rotates itself at 10 MB, keeping one older file as tsunagu.log.old.
 	f, err := logfile.Open(filepath.Join(dataDir, "tsunagu.log"), logfile.DefaultMaxBytes, 0o600)
 	if err != nil {
 		return
@@ -150,7 +147,7 @@ func setupLog(dataDir string) {
 	logFile = f
 }
 
-// logFile is the open log, closed on Stop or the next Start. Called with mu held.
+// logFile is closed on Stop or the next Start. Called with mu held.
 var logFile io.Closer
 
 func closeLog() {

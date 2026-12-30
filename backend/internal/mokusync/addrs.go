@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// localAddr is one IPv4 address of this machine, with what ranking and interface matching need to know.
+// localAddr is one IPv4 address with what ranking and interface matching need.
 type localAddr struct {
 	ip    net.IP
 	mask  net.IPMask
@@ -18,7 +18,7 @@ func (a localAddr) contains(ip net.IP) bool {
 	return (&net.IPNet{IP: a.ip.Mask(a.mask), Mask: a.mask}).Contains(ip)
 }
 
-// tier orders addresses by how likely another device on the LAN can reach them; lower is better.
+// tier ranks how likely a LAN device can reach an address; lower is better.
 type tier int
 
 const (
@@ -31,7 +31,7 @@ const (
 
 var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0).To4(), Mask: net.CIDRMask(10, 32)}
 
-// Interface names, lowercased. Windows uses friendly names like "vEthernet (WSL)", others short ones like "docker0".
+// Lowercased. Windows uses names like "vEthernet (WSL)", others short ones like "docker0".
 var (
 	overlayPrefixes = []string{"tailscale", "zt", "utun", "wg", "tun", "ipsec", "ppp", "nordlynx"}
 	overlayWords    = []string{"tailscale", "zerotier", "wireguard", "vpn", "tap-windows", "wintun"}
@@ -129,7 +129,6 @@ func rankRemote(ips []net.IP, local []localAddr) []net.IP {
 	return out
 }
 
-// localAddrs lists this machine's usable IPv4 addresses, on ifi alone when it's set.
 func localAddrs(ifi *net.Interface) []localAddr {
 	var ifaces []net.Interface
 	if ifi != nil {
@@ -178,7 +177,6 @@ func defaultRouteIP() net.IP {
 	return nil
 }
 
-// rankedLocal is localAddrs best first.
 func rankedLocal(ifi *net.Interface) []localAddr {
 	return rankLocal(localAddrs(ifi), defaultRouteIP())
 }

@@ -61,7 +61,7 @@ class CheerioRoot(private val root: Element) : ProxyExecutable, ProxyObject {
         else -> null
     }
 
-    // Document mode serializes the whole document; fragment mode (load(html, opts, false)) just the content.
+    // Document mode serializes the whole document; fragment mode (load(html, opts, false)) the content.
     private fun innerOrDoc(): String = if (root is Document) root.outerHtml() else root.html()
 
     override fun getMemberKeys(): Any = ProxyArray.fromArray("root", "html", "text", "contains")
@@ -100,7 +100,6 @@ class CheerioSelection(
     override fun getMember(key: String): Any? = when (key) {
         "length" -> nodes.size.toLong()
 
-        // ---- content ----
         "text" -> fn { a ->
             if (a.isEmpty() || a[0].isNull) nodes.joinToString("") { textContent(it) }
             else { val s = str(a[0]); nodes.forEach { setText(it, s) }; this }
@@ -130,7 +129,6 @@ class CheerioSelection(
         }
         "toggleClass" -> fn { a -> classes(a).let { cs -> elements.forEach { e -> cs.forEach { e.toggleClass(it) } } }; this }
 
-        // ---- traversal ----
         "find" -> fn { a ->
             val q = a.getOrNull(0)
             when {
@@ -170,7 +168,6 @@ class CheerioSelection(
             make(filterBy(uniq(nodes.flatMap { n -> (parentEl(n)?.children() ?: emptyList()).filter { it !== n } }), a.getOrNull(0)))
         }
 
-        // ---- filtering ----
         "filter" -> fn { a -> val m = matcher(a.getOrNull(0)); make(nodes.filterIndexed { i, n -> m(i, n) }) }
         "not" -> fn { a -> val m = matcher(a.getOrNull(0), matchNone = true); make(nodes.filterIndexed { i, n -> !m(i, n) }) }
         "is" -> fn { a -> val m = matcher(a.getOrNull(0), matchNone = true); nodes.withIndex().any { (i, n) -> m(i, n) } }
@@ -200,7 +197,6 @@ class CheerioSelection(
         "addBack" -> fn { a -> make(uniq(nodes + filterBy(prev?.nodes ?: emptyList(), a.getOrNull(0)))) }
         "end" -> fn { prev ?: CheerioSelection(emptyList(), root) }
 
-        // ---- iteration ----
         "each" -> fn { a ->
             val cb = a[0]
             for ((i, n) in nodes.withIndex()) {
@@ -231,7 +227,6 @@ class CheerioSelection(
         "toArray" -> fn { ProxyArray.fromList(nodes.map { NodeProxy(it) }) }
         "index" -> fn { a -> index(a) }
 
-        // ---- manipulation ----
         "remove" -> fn { a -> filterBy(nodes, a.getOrNull(0)).forEach { if (it.parentNode() != null) it.remove() }; this }
         "empty" -> fn { elements.forEach { it.empty() }; this }
         "append" -> fn { a -> eachTarget(elements, a) { t, c -> c.forEach { t.appendChild(it) } }; this }
@@ -274,7 +269,6 @@ class CheerioSelection(
     override fun putMember(key: String, value: Value?) {}
     override fun removeMember(key: String): Boolean = false
 
-    // ---- helpers bound to this selection ----
 
     private fun at(i: Int): Node? = nodes.getOrNull(if (i < 0) nodes.size + i else i)
 
@@ -468,7 +462,7 @@ class MappedSelection(private val items: List<Any?>, private val root: CheerioRo
             "toArray" -> return ProxyExecutable { ProxyArray.fromList(items) }
             "toString" -> return ProxyExecutable { items.joinToString(",") }
         }
-        // Node results behave like a normal selection (e.g. `.map(...).text()`).
+        // Node results act like a normal selection, e.g. `.map(...).text()`.
         val ns = asNodes() ?: return null
         return CheerioSelection(ns, root).getMember(key)
     }
@@ -522,7 +516,6 @@ class NodeProxy(val node: Node) : ProxyObject {
     }
 }
 
-// ---- shared helpers ----
 
 internal fun nodesOf(v: Value): List<Node>? {
     if (v.isProxyObject) {
@@ -546,7 +539,7 @@ internal fun truthy(v: Value?): Boolean = when {
 
 private fun str(v: Value): String = if (v.isString) v.asString() else v.toString()
 
-// jsoup lacks jQuery's :first/:last; the plugins using them target sibling runs, where *-of-type matches.
+// jsoup lacks :first/:last; plugins use them on sibling runs, where *-of-type matches.
 private fun translateSelector(q: String): String =
     q.replace(Regex(":first(?![-\\w])"), ":first-of-type").replace(Regex(":last(?![-\\w])"), ":last-of-type")
 

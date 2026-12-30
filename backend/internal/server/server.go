@@ -48,22 +48,20 @@ type Options struct {
 	Version    string
 	BuildTime  string
 
-	// Set by embedders; each overrides its config value without persisting it.
+	// Set by embedders; each overrides its config value without saving it.
 	HTTPAddr string
 	APIToken string
 
-	// ExternalSandbox: the embedder runs the host at SandboxAddr (empty until AttachSandbox); never spawn one.
+	// ExternalSandbox: the embedder runs the host at SandboxAddr (empty until AttachSandbox).
 	ExternalSandbox bool
 	SandboxAddr     string
 	SandboxToken    string
 
-	// For hosts that load extension APKs natively.
 	PreferAPK bool
 
-	// VideoEngine downloads episodes in-process instead of running ffmpeg.
 	VideoEngine download.VideoDownloadEngine
 
-	// NoSyncListener: this instance only dials out to paired devices and never listens on the LAN.
+	// NoSyncListener: only dials out to paired devices, never listens on the LAN.
 	NoSyncListener bool
 
 	SyncDiscovery func(ctx context.Context, self string) ([]mokusync.Nearby, error)
@@ -74,7 +72,7 @@ type Options struct {
 }
 
 type Server struct {
-	// URL is the loopback base URL clients on this machine should use.
+	// URL is the loopback base URL for local clients.
 	URL string
 
 	http     *http.Server
@@ -91,10 +89,9 @@ type Server struct {
 	Sync *mokusync.Engine
 }
 
-// LocalSourceDir is the local-media folder that rescanLocalMedia scans.
 func (s *Server) LocalSourceDir() string { return s.local.LocalDir() }
 
-// AttachSandbox attaches the embedder's host and waits for it, so a dead host fails here, not on first use.
+// AttachSandbox waits for the host, so a dead host fails here, not on first use.
 func (s *Server) AttachSandbox(ctx context.Context, addr, token string) error {
 	if err := s.sandbox.Attach(addr, token); err != nil {
 		return err
@@ -156,7 +153,7 @@ func Start(opts Options) (*Server, error) {
 	s.cleanups = append(s.cleanups, func() { _ = ln.Close() })
 	boundAddr := ln.Addr().String()
 
-	// SQLite reads this once, before its first open; Android has no /tmp, and elsewhere /tmp may be RAM.
+	// SQLite reads this once before first open; Android has no /tmp, and elsewhere it may be RAM.
 	if os.Getenv("SQLITE_TMPDIR") == "" {
 		_ = os.Setenv("SQLITE_TMPDIR", filepath.Dir(bootCfg.DBPath))
 	}
@@ -240,12 +237,12 @@ func Start(opts Options) (*Server, error) {
 		tracker.NewAniList(cfg.AniListClientID),
 		tracker.NewMAL(tracker.MALConfig{ClientID: cfg.MALClientID, ClientSecret: cfg.MALClientSecret, PublicURL: cfg.PublicURL}),
 	})
-	// The metadata sources, in the order their details win. Removing one here drops what it stored on the next start.
+	// Metadata sources in detail-winning order; removing one drops its data on next start.
 	metadataMgr := metadata.NewManager(conn, q, []metadata.Source{anilist.Source(), mangabaka.Source(), animedb.Source()}, cfMgr)
 	if err := metadataMgr.RecordOrder(context.Background()); err != nil {
 		return nil, fmt.Errorf("record the metadata sources: %w", err)
 	}
-	// Unpacked beside the database, so the free-space check looks at the disk it lands on and leftovers are found again.
+	// Unpacked beside the database, so the free-space check sees the right disk and leftovers are found.
 	datasetDir, err := filepath.Abs(filepath.Dir(cfg.DBPath))
 	if err != nil {
 		return nil, fmt.Errorf("resolve the database folder: %w", err)
@@ -305,7 +302,7 @@ func Start(opts Options) (*Server, error) {
 	applyCloudflare := func(ctx context.Context) {
 		c := store.Config()
 		fsMgr.ApplyConfig(c.CloudflareSolverMode, c.CloudflareSolverURL)
-		// sandbox only reads SANDBOX_FLARESOLVERR_URL at spawn, so kick it
+		// The sandbox reads SANDBOX_FLARESOLVERR_URL only at spawn, so restart it.
 		supervised.Restart()
 	}
 	store.OnChange("cloudflare_solver_mode", applyCloudflare)
@@ -390,7 +387,7 @@ func Start(opts Options) (*Server, error) {
 		if err != nil {
 			log.Printf("metadata: %v", err)
 		}
-		// Ranks read genres, so they wait for titles resolved under a new vocabulary or set of sources.
+		// Ranks read genres, so they wait for titles resolved under new vocabulary or sources.
 		resolved, err := syncer.Titles().ResolveAll(life)
 		if err != nil {
 			log.Printf("resolve titles: %v", err)
@@ -535,7 +532,7 @@ func (s *Server) TrimMemory() {
 	debug.FreeOSMemory()
 }
 
-// shutdownGrace caps Shutdown's wait for idle and streaming connections; iOS allows a backgrounded app only seconds.
+// shutdownGrace caps Shutdown's connection wait; iOS gives a backgrounded app only seconds.
 const shutdownGrace = 2 * time.Second
 
 func (s *Server) Shutdown(ctx context.Context) error {
@@ -550,10 +547,8 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	return err
 }
 
-// bgGrace caps how long shutdown waits for background tasks to notice it.
 const bgGrace = 3 * time.Second
 
-// goBG runs fn in the background as part of the server's lifetime.
 func (s *Server) goBG(fn func()) {
 	s.bg.Add(1)
 	go func() {
@@ -580,7 +575,7 @@ func (s *Server) runCleanups() {
 	s.cleanups = nil
 }
 
-// pruneBrowsedDaily runs a while after startup, so it never slows the first screens, then once a day.
+// pruneBrowsedDaily starts a while after startup, so it never slows the first screens.
 func pruneBrowsedDaily(ctx context.Context, syncer *sync.Syncer, on func() bool) {
 	wait := 10 * time.Minute
 	for {

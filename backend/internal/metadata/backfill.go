@@ -15,13 +15,13 @@ import (
 
 const (
 	backfillBatch = 50
-	// browsedPace spaces lookups of browsed titles, leaving most of a source's rate limit for everything else.
+	// browsedPace spaces browsed lookups, leaving most of a source's rate limit for the rest.
 	browsedPace = 10 * time.Second
 	idleWait    = time.Hour
 	errorWait   = 10 * time.Minute
 )
 
-// Backfill looks up titles sources haven't matched yet, until ctx ends: the library first, then browsed titles slowly.
+// Backfill looks up unmatched titles until ctx ends: the library first, then browsed titles slowly.
 func (m *Manager) Backfill(ctx context.Context) {
 	if n, err := m.q.BackfillMissingCoversFromMetadata(ctx); err != nil {
 		log.Printf("cover backfill: %v", err)
@@ -76,7 +76,7 @@ func (m *Manager) backfill(ctx context.Context, src Source) {
 			}
 			ok, err := m.tryMatch(ctx, media, src)
 			if err != nil {
-				// A title that fails on its own is set aside, or the same one would come first again after the wait.
+				// A title failing alone is set aside, or it would come first again after the wait.
 				if ctx.Err() == nil && !errors.Is(err, ErrRateLimited) {
 					m.miss(ctx, media.ID, src)
 				}

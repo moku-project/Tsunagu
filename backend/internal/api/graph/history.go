@@ -41,7 +41,6 @@ func toHistorySession(in *model.ReadingSessionInput) (history.Session, error) {
 	return s, nil
 }
 
-// toReadingSessions loads each session's title and chapters in two queries.
 func (r *Resolver) toReadingSessions(ctx context.Context, sessions []history.Session) ([]*model.ReadingSession, error) {
 	out := make([]*model.ReadingSession, 0, len(sessions))
 	if len(sessions) == 0 {

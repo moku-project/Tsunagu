@@ -11,7 +11,7 @@ import (
 	"tsunagu/backend/internal/tracker"
 )
 
-// malCache expires so a relinked tracker or metadata match is picked up.
+// malCache expires so relinked trackers or matches are picked up.
 var malCache sync.Map // media id -> malEntry
 
 type malEntry struct {
@@ -27,7 +27,7 @@ func rememberMal(mediaID int64, id int) {
 
 var malGroup singleflight.Group
 
-// malWait caps how long a caller waits for a (possibly live, rate-limited) MAL lookup.
+// malWait caps the wait for a possibly live, rate-limited MAL lookup.
 const malWait = 400 * time.Millisecond
 
 func (m *Manager) MalID(ctx context.Context, mediaID int64) (int, error) {
@@ -59,7 +59,6 @@ func (m *Manager) MalID(ctx context.Context, mediaID int64) (int, error) {
 	}
 }
 
-// malFinder is a lookup that knows an entry's MyAnimeList id.
 type malFinder interface {
 	MalID(ctx context.Context, providerID string) (int, error)
 }

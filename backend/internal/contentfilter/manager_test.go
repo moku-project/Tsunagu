@@ -70,7 +70,7 @@ func TestRuleChangesReturnOnceTheLibraryIsRanked(t *testing.T) {
 	}
 }
 
-// Browsed titles are listed by genre too, so a rule change ranks those with genres as well.
+// Browsed titles are listed by genre too, so rule changes rank those as well.
 func TestRuleChangesRankBrowsedTitlesWithGenres(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {

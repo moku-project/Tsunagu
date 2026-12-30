@@ -46,7 +46,6 @@ func ArchiveHasEntry(archivePath, entryName string) bool {
 	return err == nil && names[entryName]
 }
 
-// archiveEntryNames lists the files in an archive (the pages of a PDF).
 func archiveEntryNames(archivePath string) (map[string]bool, error) {
 	names := map[string]bool{}
 	switch kindOf(archivePath) {

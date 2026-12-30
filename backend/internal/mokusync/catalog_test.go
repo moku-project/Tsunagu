@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// bare is a device with no extensions or repositories at all.
 func bare(t *testing.T, name string) *node {
 	n := newNode(t, name, []int{})
 	n.exec(`DELETE FROM extensions`)
@@ -40,7 +39,7 @@ func TestMissingExtensionsSayWhatToInstall(t *testing.T) {
 		t.Fatalf("a package prefix matched another package: %q", repo)
 	}
 
-	// Fetching can only fail without the extension, so nothing is tried until it's installed.
+	// Fetching only fails without the extension, so nothing is tried until it's installed.
 	r := &fakeResolver{n: b}
 	if _, err := b.e.ResolveMissing(b.ctx, r); err != nil || len(r.calls) != 0 {
 		t.Fatalf("tried %v (%v) with the extension missing", r.calls, err)

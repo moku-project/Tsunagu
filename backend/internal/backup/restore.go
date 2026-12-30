@@ -19,10 +19,9 @@ var (
 	ErrNewer      = errors.New("this database comes from a newer Tsunagu; update this server first")
 )
 
-// PendingPath is where a staged restore waits for the next start.
 func PendingPath(dbPath string) string { return dbPath + ".restore" }
 
-// Inspect checks that path is a Tsunagu database this build can open and migrate.
+// Inspect checks path is a Tsunagu database this build can open and migrate.
 func Inspect(ctx context.Context, path string) error {
 	conn, err := tdb.OpenRaw(path)
 	if err != nil {
@@ -63,7 +62,6 @@ func Inspect(ctx context.Context, path string) error {
 	return nil
 }
 
-// Stage checks src and sets it to replace the database at dbPath on the next start.
 func Stage(ctx context.Context, dbPath string, src io.Reader) error {
 	pending := PendingPath(dbPath)
 	tmp := pending + ".tmp"
@@ -87,7 +85,6 @@ func Stage(ctx context.Context, dbPath string, src io.Reader) error {
 	return os.Rename(tmp, pending)
 }
 
-// StageSnapshot stages one of this server's own snapshots, by name.
 func StageSnapshot(ctx context.Context, dbPath, dir, name string) error {
 	if filepath.Base(name) != name || filepath.Ext(name) != ".db" {
 		return fmt.Errorf("invalid snapshot name %q", name)
@@ -117,7 +114,7 @@ func ApplyPending(ctx context.Context, dbPath, dir string) (bool, error) {
 	_, statErr := os.Stat(dbPath)
 	current := statErr == nil
 	if current {
-		// Bring it to this build's schema too, so its rows line up with the restored database's columns.
+		// Migrate it too, so its rows line up with the restored database's columns.
 		cur, err := tdb.Open(dbPath)
 		if err != nil {
 			return fail(err)
@@ -183,10 +180,10 @@ func adopt(ctx context.Context, conn *sql.DB, dbPath string, current bool) error
 		}
 	}
 
-	// Titles point at extensions by row ID, which differ between devices; remember them by package.
+	// Extension row IDs differ between devices; remember them by package.
 	exec(`CREATE TEMP TABLE restore_media_ext AS
 		SELECT m.id AS media_id, e.package_name FROM media m JOIN extensions e ON e.id = m.extension_id`)
-	// SELECT * would include generated columns such as extensions.needs_update, which can't be inserted.
+	// SELECT * would include generated columns, which can't be inserted.
 	copyTable := func(table string) {
 		if err != nil {
 			return
@@ -292,7 +289,6 @@ func vacuumInto(ctx context.Context, src, dest string) error {
 	return err
 }
 
-// removeDB removes a SQLite file and the journals next to it.
 func removeDB(path string) {
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		_ = os.Remove(path + suffix)

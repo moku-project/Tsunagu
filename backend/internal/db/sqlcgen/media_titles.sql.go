@@ -130,7 +130,7 @@ type ListLibraryDuplicatePairsRow struct {
 	SameMetadata bool  `json:"same_metadata"`
 }
 
-// Same-type titles sharing a metadata entry or normalized name, minus conflicting or dismissed pairs, found via indexed joins.
+// Same-type titles sharing an entry or normalized name, minus conflicting or dismissed pairs.
 func (q *Queries) ListLibraryDuplicatePairs(ctx context.Context, limit int64) ([]ListLibraryDuplicatePairsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryDuplicatePairs, limit)
 	if err != nil {
@@ -164,7 +164,6 @@ type ListLibraryTitleNamesRow struct {
 	Normalized string `json:"normalized"`
 }
 
-// The names of every title in the library of one content type, for comparing against.
 func (q *Queries) ListLibraryTitleNames(ctx context.Context, contentType string) ([]ListLibraryTitleNamesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryTitleNames, contentType)
 	if err != nil {
@@ -200,7 +199,7 @@ type ListMetadataLinksWithoutNamesRow struct {
 	ProviderID string `json:"provider_id"`
 }
 
-// Metadata matches whose names aren't recorded: those made before names were kept.
+// Matches made before names were kept.
 func (q *Queries) ListMetadataLinksWithoutNames(ctx context.Context, provider string) ([]ListMetadataLinksWithoutNamesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMetadataLinksWithoutNames, provider)
 	if err != nil {
@@ -235,7 +234,7 @@ type ListSourcesWithoutNamesRow struct {
 	Title   string `json:"title"`
 }
 
-// Sources whose name isn't recorded yet: every source once, the first time the server starts with names.
+// Sources with no recorded name: every source once, on the first start with names.
 func (q *Queries) ListSourcesWithoutNames(ctx context.Context) ([]ListSourcesWithoutNamesRow, error) {
 	rows, err := q.db.QueryContext(ctx, listSourcesWithoutNames)
 	if err != nil {
@@ -347,7 +346,7 @@ JOIN metadata_links o ON o.provider = l.provider AND o.provider_id != l.provider
 WHERE l.media_id = ?
 `
 
-// Titles linked to a different entry of a provider the given title is linked to: a different work.
+// Titles linked to a different entry of a shared provider: a different work.
 func (q *Queries) ListTitlesWithOtherMetadata(ctx context.Context, mediaID int64) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listTitlesWithOtherMetadata, mediaID)
 	if err != nil {
@@ -377,7 +376,7 @@ JOIN metadata_links o ON o.provider = l.provider AND o.provider_id = l.provider_
 WHERE l.media_id = ?
 `
 
-// Titles linked to the same metadata entry as the given title: the same work, certainly.
+// Titles linked to the same metadata entry: certainly the same work.
 func (q *Queries) ListTitlesWithTheSameMetadata(ctx context.Context, mediaID int64) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listTitlesWithTheSameMetadata, mediaID)
 	if err != nil {
@@ -419,7 +418,7 @@ type MetadataConflictRow struct {
 	BID      string `json:"b_id"`
 }
 
-// The provider entries two titles are linked to, when they differ; empty if they agree or either isn't linked.
+// Differing provider entries of two titles; empty if they agree or either isn't linked.
 func (q *Queries) MetadataConflict(ctx context.Context, arg MetadataConflictParams) (MetadataConflictRow, error) {
 	row := q.db.QueryRowContext(ctx, metadataConflict, arg.MediaID, arg.MediaID_2)
 	var i MetadataConflictRow

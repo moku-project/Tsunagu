@@ -31,7 +31,7 @@ object NovelJsBridge {
     }
 
     const val REQUIRE_GLUE = """
-        // Plugins bundle their own copy of these and fall back to it when require returns nothing.
+        // Plugins bundle their own copy and fall back to it when require returns nothing.
         var __optionalModules = { "@libs/pluginError": true };
         function __require(name) {
             var mod = __hostRequire(name);
@@ -212,7 +212,7 @@ object NovelJsBridge {
                 if (Array.isArray(init)) init.forEach(function (p) { self.append(p[0], p[1]); });
                 else Object.keys(init).forEach(function (k) { self.append(k, init[k]); });
             }
-            // Headers live as own enumerable props so fetch's init.headers handling reads them like a plain object.
+            // Headers are own enumerable props so fetch reads init.headers like a plain object.
             function hdef(name, fn) { Object.defineProperty(Headers.prototype, name, { value: fn, enumerable: false }); }
             hdef('_key', function (k) {
                 k = String(k).toLowerCase();
@@ -582,7 +582,7 @@ object NovelJsBridge {
         },
     ))
 
-    // @libs/aes mirrors @noble/ciphers/aes (gcm, cbc, ctr, ecb with { encrypt, decrypt }); GCM appends the 16-byte tag.
+    // @libs/aes mirrors @noble/ciphers/aes (gcm, cbc, ctr, ecb); GCM appends the 16-byte tag.
     private fun aesModule(): ProxyObject {
         fun noPadding(opts: Value?) = opts != null && !opts.isNull && opts.hasMembers() && truthy(opts.getMember("disablePadding"))
         fun cipher(transform: String, key: Value, spec: java.security.spec.AlgorithmParameterSpec?, aad: Value? = null): ProxyObject {
@@ -637,7 +637,7 @@ object NovelJsBridge {
             },
             "delete" to ProxyExecutable { args -> PluginStorage.delete(storageNamespace, args[0].asString()); null },
         )),
-        // In LNReader these snapshot the site's WebView storage; there is no WebView here.
+        // LNReader snapshots WebView storage here; there's no WebView.
         "localStorage" to ProxyObject.fromMap(mapOf("get" to ProxyExecutable { null })),
         "sessionStorage" to ProxyObject.fromMap(mapOf("get" to ProxyExecutable { null })),
     ))

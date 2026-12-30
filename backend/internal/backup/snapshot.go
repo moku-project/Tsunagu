@@ -93,7 +93,6 @@ func snapshotTime(i Info) time.Time {
 	return i.CreatedAt
 }
 
-// SnapshotDue reports whether the newest snapshot in dir is older than interval.
 func SnapshotDue(dir string, interval time.Duration, now time.Time) (bool, error) {
 	all, err := List(dir)
 	if err != nil {

@@ -22,8 +22,7 @@ func ips(as []localAddr) []string {
 	return out
 }
 
-// A typical Windows desktop: Wi-Fi plus Hyper-V, WSL, Docker, VirtualBox and Tailscale adapters, the virtual
-// ones listed first the way Windows often orders them.
+// A typical Windows desktop: Wi-Fi plus Hyper-V, WSL, Docker, VirtualBox and Tailscale, virtual ones first.
 func windowsDesktop() []localAddr {
 	return []localAddr{
 		addr("172.20.0.1/20", "vEthernet (WSL)", 1),
@@ -106,7 +105,7 @@ func TestPeerAddressesRankByWhatThisDeviceReaches(t *testing.T) {
 
 func TestBrowseListsEveryAdvertisedAddressBestFirst(t *testing.T) {
 	ad := newAdvert("0123456789abcdef", "PC", 6008)
-	// What a Windows responder sent before it chose addresses by subnet: a VPN address ahead of the LAN one.
+	// A pre-subnet Windows responder sent a VPN address ahead of the LAN one.
 	reply := ad.answer(browseQuery(), [][4]byte{{100, 87, 200, 59}, {192, 168, 1, 20}}, true)
 	s := newBrowseState()
 	s.add(reply)

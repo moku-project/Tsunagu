@@ -7,7 +7,7 @@ import (
 	"sync"
 )
 
-// Clock is a hybrid logical clock stamp. Its string form sorts in clock order.
+// Clock is a hybrid logical clock stamp; its string form sorts in clock order.
 type Clock struct {
 	Wall    int64 // Unix milliseconds
 	Counter int64
@@ -18,7 +18,7 @@ const maxCounter = 999999
 
 func (c Clock) String() string { return fmt.Sprintf("%013d.%06d.%s", c.Wall, c.Counter, c.Node) }
 
-// Less orders clocks by wall time, then counter, then node, so every device picks the same winner.
+// Less orders by wall time, counter, then node, so every device picks the same winner.
 func (c Clock) Less(o Clock) bool {
 	if c.Wall != o.Wall {
 		return c.Wall < o.Wall
@@ -55,7 +55,6 @@ func NewHLC(node string, last Clock) *HLC {
 	return &HLC{node: node, last: Clock{Wall: last.Wall, Counter: last.Counter, Node: node}}
 }
 
-// Now stamps a local event that happened at wall (Unix ms).
 func (h *HLC) Now(wall int64) Clock {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -69,7 +68,6 @@ func (h *HLC) Now(wall int64) Clock {
 	return h.last
 }
 
-// Observe moves the clock past a stamp received from another node.
 func (h *HLC) Observe(c Clock) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -40,7 +40,6 @@ func resolveMedia(ctx context.Context, q querier, key string) (int64, bool, erro
 	return 0, false, nil
 }
 
-// mediaBySource finds the title that has the source a key names.
 func mediaBySource(ctx context.Context, q querier, key string) (int64, bool, error) {
 	p, ok := splitKey(key, 2)
 	if !ok {
@@ -55,7 +54,7 @@ func mediaBySource(ctx context.Context, q querier, key string) (int64, bool, err
 	return id, err == nil, err
 }
 
-// resolveChapter finds a chapter by its key: its source's key and the chapter's ID on that source.
+// resolveChapter finds a chapter by its source key and its ID on that source.
 func resolveChapter(ctx context.Context, q querier, key string) (chapterID, mediaID int64, ok bool, err error) {
 	p, ok := splitKey(key, 3)
 	if !ok {
@@ -187,7 +186,7 @@ func splitIfMovedOut(ctx context.Context, tx *sql.Tx, pkg, ext string) (bool, er
 	return false, nil
 }
 
-// projectTitleOrder puts a title's sources in the order another device has them.
+// projectTitleOrder orders a title's sources as another device has them.
 func projectTitleOrder(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	mediaID, ok, err := resolveMedia(ctx, tx, t.key)
 	if err != nil || !ok {
@@ -204,7 +203,6 @@ func projectTitleOrder(ctx context.Context, tx *sql.Tx, t target) (bool, error) 
 	return true, titles.OrderTx(ctx, tx, mediaID, order)
 }
 
-// readTitleOrder returns a title's sources as keys, active first.
 func readTitleOrder(ctx context.Context, q querier, key string) (json.RawMessage, bool, error) {
 	mediaID, ok, err := resolveMedia(ctx, q, key)
 	if err != nil || !ok {

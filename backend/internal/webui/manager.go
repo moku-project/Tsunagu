@@ -39,13 +39,13 @@ const (
 var safeVersion = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]*$`)
 
 type Options struct {
-	// Root is where managed builds are installed, one folder per version.
+	// Root holds managed builds, one folder per version.
 	Root string
-	// CustomDir, when set, is a build to serve as-is; nothing is downloaded.
+	// CustomDir, when set, is served as-is; nothing is downloaded.
 	CustomDir string
 	// Repo is the GitHub owner/name whose releases carry moku-webui-<version>.zip.
 	Repo string
-	// MinVersion is the oldest WebUI release this server works with; older ones are never installed.
+	// MinVersion is the oldest compatible WebUI release; older ones are never installed.
 	MinVersion string
 	Enabled    func() bool
 	AutoUpdate func() bool
@@ -55,7 +55,6 @@ type Options struct {
 	APIBase string
 }
 
-// Status describes what is being served and how the last update went.
 type Status struct {
 	Enabled     bool
 	Custom      bool
@@ -141,7 +140,6 @@ func (m *Manager) setStatus(fn func(*Status)) {
 	m.mu.Unlock()
 }
 
-// Reconfigure wakes the background loop after a WebUI setting changes.
 func (m *Manager) Reconfigure(context.Context) {
 	select {
 	case m.wake <- struct{}{}:
@@ -149,7 +147,7 @@ func (m *Manager) Reconfigure(context.Context) {
 	}
 }
 
-// Run installs the WebUI when it's enabled and missing, and checks for updates daily.
+// Run installs the WebUI when enabled and missing, and checks for updates daily.
 func (m *Manager) Run(ctx context.Context) {
 	if m.opt.CustomDir != "" {
 		return
@@ -179,7 +177,7 @@ func (m *Manager) Run(ctx context.Context) {
 	}
 }
 
-// Update checks Moku's releases and installs the newest WebUI if it isn't the one being served.
+// Update installs the newest WebUI release if it isn't the one served.
 func (m *Manager) Update(ctx context.Context) (Status, error) {
 	if m.opt.CustomDir != "" {
 		return m.Status(), errors.New("a custom WebUI is configured (webui_dir); Tsunagu doesn't update it")
@@ -254,7 +252,7 @@ func (m *Manager) latestRelease(ctx context.Context) (release, error) {
 	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&rels); err != nil {
 		return release{}, fmt.Errorf("reading WebUI releases: %w", err)
 	}
-	// The highest stable version that ships a WebUI and works with this server wins.
+	// The highest compatible stable version that ships a WebUI wins.
 	var best release
 	for _, r := range rels {
 		if r.Draft || r.Prerelease {
@@ -281,7 +279,6 @@ func (m *Manager) latestRelease(ctx context.Context) (release, error) {
 	return best, nil
 }
 
-// compatible reports whether a WebUI version is one this server can serve.
 func (m *Manager) compatible(version string) bool {
 	return safeVersion.MatchString(version) && (m.opt.MinVersion == "" || !versionLess(version, m.opt.MinVersion))
 }
@@ -470,7 +467,7 @@ func writeAtomic(name string, data []byte) error {
 	return os.Rename(tmp, name)
 }
 
-// prune removes installed versions other than keep, and leftovers from interrupted installs.
+// prune removes versions other than keep, and leftovers from interrupted installs.
 func (m *Manager) prune(keep map[string]bool) {
 	entries, err := os.ReadDir(m.opt.Root)
 	if err != nil {

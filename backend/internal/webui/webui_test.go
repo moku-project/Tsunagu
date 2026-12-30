@@ -32,7 +32,6 @@ func zipOf(t *testing.T, files map[string]string) []byte {
 	return buf.Bytes()
 }
 
-// fakeGitHub serves a releases listing and the assets it names.
 type fakeGitHub struct {
 	srv    *httptest.Server
 	assets map[string][]byte // version -> zip
@@ -119,12 +118,12 @@ func TestInstallUpdateAndPrune(t *testing.T) {
 	if strings.TrimSpace(string(cur)) != "0.18.0" {
 		t.Fatalf("current file = %q", cur)
 	}
-	// The previous build stays for a rollback; older ones go.
+	// The previous build stays for rollback; older ones go.
 	if _, err := os.Stat(filepath.Join(root, "0.16.0")); err != nil {
 		t.Errorf("previous build pruned: %v", err)
 	}
 
-	// A restart picks up the installed build without touching the network.
+	// A restart picks up the installed build offline.
 	m2 := New(Options{Root: root, Repo: "x/y", APIBase: "http://127.0.0.1:1", Enabled: func() bool { return true }})
 	if rec := get(m2, http.MethodGet, "/"); rec.Body.String() != "v18" {
 		t.Fatalf("after restart, / = %q", rec.Body.String())

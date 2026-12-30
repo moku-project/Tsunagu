@@ -18,7 +18,7 @@ import (
 	"tsunagu/backend/internal/server"
 )
 
-// softMemoryLimit is the in-memory page and video caches at their default caps plus room for the rest.
+// softMemoryLimit covers the page and video caches at their default caps, plus headroom.
 const softMemoryLimit = 1152 << 20
 
 var (
@@ -35,7 +35,6 @@ func setupFileLog(dataDir string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
-	// Rotates itself at 10 MB, keeping one older file as tsunagu.log.old.
 	f, err := logfile.Open(filepath.Join(dir, "tsunagu.log"), logfile.DefaultMaxBytes, 0o644)
 	if err != nil {
 		return

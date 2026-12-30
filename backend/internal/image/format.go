@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The image formats the server writes and serves; the first extension listed for a type is the one written.
+// The first extension listed for a type is the one written.
 var formats = []struct{ ext, mime string }{
 	{".jpg", "image/jpeg"},
 	{".jpeg", "image/jpeg"},

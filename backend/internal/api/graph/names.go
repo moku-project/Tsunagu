@@ -30,7 +30,6 @@ func limitOr(limit *int32, def int) int {
 	return int(*limit)
 }
 
-// mediaByIDs loads titles by id in one query, keyed by id.
 func (r *queryResolver) mediaByIDs(ctx context.Context, ids []int64) (map[int64]*model.Media, error) {
 	out := make(map[int64]*model.Media, len(ids))
 	if len(ids) == 0 {

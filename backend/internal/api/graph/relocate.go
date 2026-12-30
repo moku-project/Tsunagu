@@ -16,11 +16,10 @@ import (
 const downloadsMoveTimeout = 12 * time.Hour
 
 type downloadsMoves struct {
-	mu  sync.Mutex
-	job *model.DownloadsMoveJob
-	res download.RelocateResult
-	err error
-	// done closes when the current job ends.
+	mu   sync.Mutex
+	job  *model.DownloadsMoveJob
+	res  download.RelocateResult
+	err  error
 	done chan struct{}
 	seq  int
 }

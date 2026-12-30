@@ -108,7 +108,7 @@ func (h *ContentHandler) serveVideo(w http.ResponseWriter, r *http.Request, chap
 	// Resolve relative entries against the post-redirect URL.
 	base := resp.Request.URL
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
-	// Some hosts label playlists text/plain or octet-stream; sniff so the player still gets a rewritten playlist.
+	// Some hosts label playlists text/plain or octet-stream; sniff so the player still gets a rewritten one.
 	peek := bufio.NewReader(resp.Body)
 	if head, _ := peek.Peek(7); string(head) == "#EXTM3U" {
 		ct = "application/vnd.apple.mpegurl"
@@ -148,7 +148,7 @@ func classifyStream(rawURL string) string {
 	}
 }
 
-// Uses GET: some hosts answer HEAD with a body, poisoning the pooled connection.
+// GET, not HEAD: some hosts answer HEAD with a body, poisoning the pooled connection.
 func verifyStreamURL(ctx context.Context, rawURL string, headers map[string]string) (int, string, error) {
 	u, ok := streamHTTPURL(rawURL)
 	if !ok {
@@ -497,7 +497,7 @@ func streamLoopbackPort(port string) bool {
 	return err == nil && n >= 1024 && !reservedLoopbackPorts[port]
 }
 
-// Admits loopback for extensions' in-sandbox HLS proxies; other ranges stay blocked.
+// Admits loopback for in-sandbox HLS proxies; other ranges stay blocked.
 func streamHTTPURL(raw string) (*url.URL, bool) {
 	if u, ok := publicHTTPURL(raw); ok {
 		return u, true

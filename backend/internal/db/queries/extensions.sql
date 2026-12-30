@@ -34,7 +34,6 @@ ON CONFLICT(package_name) DO UPDATE SET
 RETURNING *;
 
 -- name: MoveInstalledExtensions :exec
--- Installed extensions outlive the repo they came from.
 UPDATE extensions SET repository_id = sqlc.arg(to_repo) WHERE repository_id = sqlc.arg(from_repo) AND installed;
 
 -- name: GetExtension :one
@@ -128,13 +127,13 @@ WHERE e.installed = TRUE AND e.enabled = TRUE
 ORDER BY e.id;
 
 -- name: ListExtensionSources :many
--- An extension's own row first, then one per further language it offers.
+-- An extension's own row first, then one per further language.
 SELECT * FROM extensions
 WHERE package_name = sqlc.arg(package_name) OR substr(package_name, 1, length(sqlc.arg(package_name)) + 1) = sqlc.arg(package_name) || '#'
 ORDER BY instr(package_name, '#') > 0, lang, name;
 
 -- name: UpsertExtensionLanguage :exec
--- A further language starts switched off; the extension's own row decides everything else.
+-- Further languages start off; the extension's own row decides everything else.
 INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, icon_url, apk_url, jar_url, jar_path,
     installed, enabled, installed_at, installed_version, is_nsfw, supports_latest, source_id, base_url)
 SELECT e.repository_id, sqlc.arg(package_name), e.name, e.version, sqlc.arg(content_type), sqlc.arg(lang), e.icon_url, e.apk_url, e.jar_url, e.jar_path,
@@ -147,7 +146,7 @@ ON CONFLICT(package_name) DO UPDATE SET
     supports_latest = excluded.supports_latest, source_id = excluded.source_id, base_url = excluded.base_url;
 
 -- name: UninstallExtensionLanguages :exec
--- Languages of an extension it no longer offers, or all of them once it's uninstalled.
+-- Languages an extension no longer offers, or all once it's uninstalled.
 UPDATE extensions SET installed = FALSE, jar_path = NULL, installed_version = NULL, installed_at = NULL
 WHERE substr(package_name, 1, length(sqlc.arg(package_name)) + 1) = sqlc.arg(package_name) || '#'
   AND package_name NOT IN (SELECT value FROM json_each(sqlc.arg(keep)));

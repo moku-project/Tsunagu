@@ -11,8 +11,7 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// A title is found by any name it goes by, and other library titles with its name are suggested as
-// duplicates until dismissed.
+// A title is found by any of its names; same-name library titles are suggested as duplicates until dismissed.
 func TestTitleNamesSearchAndDuplicates(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {

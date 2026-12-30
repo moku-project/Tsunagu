@@ -12,14 +12,14 @@ import org.objectweb.asm.tree.MethodInsnNode
 import org.objectweb.asm.tree.MethodNode
 import org.objectweb.asm.tree.VarInsnNode
 
-// R8 drops pass-through constructors, which ART tolerates and the JVM rejects; this puts them back.
+// R8 drops pass-through constructors, which ART tolerates and the JVM rejects; restore them.
 internal fun restoreSkippedConstructors(entries: MutableMap<String, ByteArray>) {
     val classes = entries.filter { (name, bytes) -> name.endsWith(".class") && BytecodeEditor.isJavaClass(bytes) }
         .values.map { bytes -> ClassNode().also { ClassReader(bytes).accept(it, ClassReader.SKIP_FRAMES) } }
         .associateBy { it.name }
     val changed = mutableSetOf<String>()
 
-    // Adds pass-throughs up to the nearest declaring class; app classes declare what extensions were built against.
+    // Adds pass-throughs up to the nearest declaring class.
     fun declare(owner: String, desc: String) {
         val node = classes[owner] ?: return
         if (node.methods.any { it.name == "<init>" && it.desc == desc }) return
@@ -57,7 +57,7 @@ internal fun restoreSkippedConstructors(entries: MutableMap<String, ByteArray>) 
     }
 }
 
-// The call that initializes this, told apart from constructing another object by ASM's own tracking.
+// The this-initializing call, told apart from other constructions by ASM's tracking.
 private fun superConstructorCall(ctor: MethodNode): MethodInsnNode? {
     val calls = ctor.instructions.filterIsInstance<MethodInsnNode>()
         .filter { it.opcode == Opcodes.INVOKESPECIAL && it.name == "<init>" }

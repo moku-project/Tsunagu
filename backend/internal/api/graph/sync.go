@@ -100,7 +100,7 @@ func (r *Resolver) installSyncExtension(ctx context.Context, pkg string) (*model
 	return (&mutationResolver{r}).InstallExtension(ctx, pkg)
 }
 
-// folderName trims what the user typed, so "Reading " and "Reading" merge across devices and look the same.
+// folderName trims input so "Reading " and "Reading" merge across devices.
 func folderName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {

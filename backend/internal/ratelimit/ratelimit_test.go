@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// Callers that gave up used to keep the slots they booked, so the next caller
-// waited behind all of them.
+// Callers that gave up must release the slots they booked.
 func TestAbandonedWaitsDontHoldSlots(t *testing.T) {
 	l := New(100 * time.Millisecond)
 	if err := l.Wait(context.Background()); err != nil {

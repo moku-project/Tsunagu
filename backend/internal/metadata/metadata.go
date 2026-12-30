@@ -11,19 +11,17 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// AniList is the source other sources tie their entries to.
 const AniList = "anilist"
 
-// ErrRateLimited means a source asked to slow down; background work stops until later.
+// ErrRateLimited means a source asked to slow down; background work pauses.
 var ErrRateLimited = errors.New("rate limited")
 
-// Provider looks up single titles on a source.
 type Provider interface {
 	Search(ctx context.Context, query string, ct ContentType) ([]Candidate, error)
 	Fetch(ctx context.Context, providerID string) (*Candidate, error)
 }
 
-// Tag is one of a provider's tags, with how strongly it applies (0-100) and whether naming it spoils the story.
+// Tag weight is 0-100; Spoiler marks tags that give the story away.
 type Tag struct {
 	Name    string
 	Weight  int
@@ -43,19 +41,17 @@ type Candidate struct {
 	ProviderID   string
 	URL          string
 	PrimaryTitle string
-	// Names are every name the entry lists: English, romaji, native and synonyms.
-	Names       []titlematch.Name
-	Description string
-	CoverURL    string
-	Status      string
-	Authors     []string
-	Artists     []string
-	Genres      []string
-	Tags        []Tag
-	StartYear   int
-	IsAdult     bool
-	// AniListID is the AniList entry another provider ties this one to.
-	AniListID string
+	Names        []titlematch.Name
+	Description  string
+	CoverURL     string
+	Status       string
+	Authors      []string
+	Artists      []string
+	Genres       []string
+	Tags         []Tag
+	StartYear    int
+	IsAdult      bool
+	AniListID    string
 }
 
 // Digest changes whenever anything stored from the entry would.
@@ -74,7 +70,7 @@ func (c Candidate) nameTexts() []string {
 	return out
 }
 
-// AutoApplyScore is how alike a title's names and an entry's must be to match them without asking.
+// AutoApplyScore is the name similarity needed to match without asking.
 const AutoApplyScore = 0.87
 
 func bestMatch(names []string, cands []Candidate) (Candidate, float64) {

@@ -17,7 +17,7 @@ const (
 	nmMeteredGuessNo  = 4
 )
 
-// isMetered asks NetworkManager, which also flags Android tethering as metered; without it the answer is unknown.
+// isMetered asks NetworkManager, which also flags Android tethering; without it the answer is unknown.
 func isMetered() (bool, bool) {
 	conn, err := dbus.SystemBus()
 	if err != nil {

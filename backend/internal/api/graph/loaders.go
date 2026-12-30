@@ -132,7 +132,6 @@ func repeatErr(err error, n int) []error {
 
 type batchQuery[R any] func(context.Context, []int64) ([]R, error)
 
-// one serves each key the value of its row, or the zero value when the key has none.
 func one[R, V any](query batchQuery[R], pick func(R) (int64, V)) func(context.Context, []int64) ([]V, []error) {
 	return func(ctx context.Context, keys []int64) ([]V, []error) {
 		rows, err := query(ctx, keys)
@@ -152,7 +151,7 @@ func one[R, V any](query batchQuery[R], pick func(R) (int64, V)) func(context.Co
 	}
 }
 
-// many serves each key the values of all its rows, in query order; never nil.
+// many returns each key's rows in query order; never nil.
 func many[R, V any](query batchQuery[R], pick func(R) (int64, V)) func(context.Context, []int64) ([][]V, []error) {
 	return func(ctx context.Context, keys []int64) ([][]V, []error) {
 		rows, err := query(ctx, keys)
@@ -307,7 +306,6 @@ func chapterByIDFn(q *sqlcgen.Queries) func(context.Context, []int64) ([]*sqlcge
 	}
 }
 
-// isPdfPage reports whether a chapter is a PDF, by its first page's path.
 func isPdfPage(path sql.NullString) bool {
 	if !path.Valid {
 		return false
@@ -316,7 +314,6 @@ func isPdfPage(path sql.NullString) bool {
 	return ok && strings.ToLower(filepath.Ext(archivePath)) == ".pdf"
 }
 
-// loadFor loads the value for an object's id.
 func loadFor[V any](ctx context.Context, l *dataloadgen.Loader[int64, V], id string) (V, error) {
 	n, err := parseID(id)
 	if err != nil {

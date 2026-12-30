@@ -9,7 +9,7 @@ import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.UUID
 
-// Browser players can't take Aniyomi's separate audio tracks, so they're joined in an HLS master.
+// Browser players can't take Aniyomi's separate audio tracks, so join them in an HLS master.
 object HlsStreams : NanoHTTPD("127.0.0.1", 0) {
     private val playlists = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 512
@@ -31,7 +31,7 @@ object HlsStreams : NanoHTTPD("127.0.0.1", 0) {
             if (audio.isEmpty() && dash.listsCodecs) return video
             val videoTrack = dash.track("video") ?: return video
             dash.track("audio")?.let { own ->
-                // Audio sharing the video's segments is muxed into them; its playlist can't stand alone.
+                // Audio sharing the video's segments is muxed in; its playlist can't stand alone.
                 if (own.segments == videoTrack.segments) return video
                 if (audio.isEmpty()) renditions += "" to store(own.playlist)
             }
@@ -70,7 +70,7 @@ object HlsStreams : NanoHTTPD("127.0.0.1", 0) {
             val name = label.takeIf { it.isNotEmpty() && names.add(it) } ?: "${label.ifEmpty { "Audio" }} ${i + 1}".also(names::add)
             appendLine("""#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="$name",DEFAULT=${if (i == 0) "YES" else "NO"},AUTOSELECT=YES,URI="$url"""")
         }
-        // Required, though a single variant has nothing to be compared against.
+        // Required, even for a single variant.
         appendLine("""#EXT-X-STREAM-INF:BANDWIDTH=$NOMINAL_BANDWIDTH,AUDIO="audio"""")
         appendLine(variant)
     }

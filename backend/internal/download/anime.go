@@ -158,7 +158,6 @@ func (m *Manager) downloadAnime(ctx context.Context, jobID int64, client *sandbo
 	return m.finishAnime(ctx, jobID, dctx, streamURL, finalPath)
 }
 
-// finishAnime records a downloaded episode so playback serves the local file.
 func (m *Manager) finishAnime(ctx context.Context, jobID int64, dctx sqlcgen.GetChapterDownloadContextRow, streamURL, outputPath string) error {
 	if err := m.q.UpsertAnimeEpisodeStream(ctx, sqlcgen.UpsertAnimeEpisodeStreamParams{
 		ChapterID: dctx.ChapterID,

@@ -14,16 +14,15 @@ import (
 
 const (
 	// A source's details are fetched one at a time, this far apart, so no source sees a burst.
-	detailsGap = 2 * time.Second
-	// Sources fetched from at once.
+	detailsGap     = 2 * time.Second
 	detailsSources = 3
 	detailsBatch   = 300
-	// After this many failures in a row a source is left until the next idle round.
+	// After this many failures in a row a source waits for the next idle round.
 	detailsMaxFailures = 3
 	detailsIdle        = 15 * time.Minute
 )
 
-// RunDetailsFetch fetches details for titles a source listed but nobody opened, until ctx ends.
+// RunDetailsFetch fetches details for listed-but-unopened titles until ctx ends.
 func (s *Syncer) RunDetailsFetch(ctx context.Context, sc *sandbox.SupervisedClient, enabled func() bool) {
 	for {
 		more := false
@@ -50,7 +49,7 @@ func (s *Syncer) WakeDetailsFetch() {
 	}
 }
 
-// fetchDetailsRound works through one batch, newest titles first; it reports whether more are waiting.
+// fetchDetailsRound works one batch, newest first, and reports whether more wait.
 func (s *Syncer) fetchDetailsRound(ctx context.Context, sc *sandbox.SupervisedClient) bool {
 	rows, err := s.q.ListMediaNeedingDetails(ctx, detailsBatch)
 	if err != nil {
@@ -93,11 +92,11 @@ func (s *Syncer) fetchDetailsRound(ctx context.Context, sc *sandbox.SupervisedCl
 	}
 	close(jobs)
 	wg.Wait()
-	// A source that keeps failing waits for the idle gap rather than being retried straight away.
+	// A failing source waits for the idle gap rather than retrying at once.
 	return ctx.Err() == nil && !gaveUp.Load() && len(rows) == detailsBatch
 }
 
-// fetchSourceDetails fetches one source's titles in turn, backing off as failures add up; false if it gave up.
+// fetchSourceDetails fetches one source's titles, backing off on failures; false if it gave up.
 func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedClient, ids []int64) bool {
 	failures := 0
 	for i, id := range ids {
@@ -132,7 +131,7 @@ func (s *Syncer) fetchSourceDetails(ctx context.Context, sc *sandbox.SupervisedC
 	return true
 }
 
-// fetchListedDetails skips the cover download, since nobody has looked at the title yet.
+// fetchListedDetails skips the cover, since nobody has looked at the title yet.
 func (s *Syncer) fetchListedDetails(ctx context.Context, sc *sandbox.SupervisedClient, id int64) error {
 	m, err := s.q.GetMedia(ctx, id)
 	if err != nil || m.DetailsFetchedAt.Valid || !m.ExtensionID.Valid {

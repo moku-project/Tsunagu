@@ -12,7 +12,7 @@ import com.googlecode.d2j.visitors.DexCodeVisitor
 import com.googlecode.d2j.visitors.DexFileVisitor
 import com.googlecode.d2j.visitors.DexMethodVisitor
 
-// R8 can leave `new T` calling a superclass's constructor; dex2jar would then lose T, so this keeps it.
+// R8 can leave `new T` calling a superclass constructor; dex2jar would lose T, so keep it.
 internal class NewInstanceOwners(private val reader: BaseDexFileReader) : BaseDexFileReader by reader {
     override fun accept(dv: DexFileVisitor) = reader.accept(Files(dv))
 
@@ -34,7 +34,7 @@ internal class NewInstanceOwners(private val reader: BaseDexFileReader) : BaseDe
         override fun visitCode(): DexCodeVisitor? = super.visitCode()?.let(::Code)
     }
 
-    // A register holds what new-instance made until anything else names it or control can arrive from elsewhere.
+    // A register holds new-instance's result until anything else names it or control arrives elsewhere.
     private class Code(cv: DexCodeVisitor) : DexCodeVisitor(cv) {
         private val created = HashMap<Int, String>()
 

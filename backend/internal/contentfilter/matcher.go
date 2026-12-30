@@ -64,7 +64,7 @@ var alias = map[string]string{
 
 func norm(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// vocab is a name as the server's tag vocabulary spells it, so a rule and a title's genres meet on one spelling.
+// vocab spells a name as the tag vocabulary does, so rules and genres match.
 func vocab(s string) string {
 	if t, ok := tagvocab.Canonical(s); ok {
 		return norm(t.Name)

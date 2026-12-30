@@ -120,7 +120,6 @@ type ListChapterAutomationStateRow struct {
 	IsPending    int64 `json:"is_pending"`
 }
 
-// Chapters in reading order with what automation needs to know about each.
 func (q *Queries) ListChapterAutomationState(ctx context.Context, mediaID int64) ([]ListChapterAutomationStateRow, error) {
 	rows, err := q.db.QueryContext(ctx, listChapterAutomationState, mediaID)
 	if err != nil {

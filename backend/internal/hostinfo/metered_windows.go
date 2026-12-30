@@ -41,7 +41,7 @@ type costManagerVtbl struct {
 	GetCost, GetDataPlanStatus, SetDestinationAddresses uintptr
 }
 
-// isMetered asks the Network List Manager, which Windows also uses for its own metered-connection setting.
+// isMetered asks the Network List Manager, which backs Windows's own metered setting.
 func isMetered() (bool, bool) {
 	// COM is set up per thread.
 	runtime.LockOSThread()

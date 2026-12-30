@@ -17,13 +17,13 @@ import (
 	_ "golang.org/x/image/webp"
 )
 
-// ThumbWidths are the widths a cover can be resized to; requests snap up to one, so each cover has a few cached sizes at most.
+// ThumbWidths are the resize widths; requests snap up to one, so each cover has few cached sizes.
 var ThumbWidths = []int{128, 256, 384, 512, 768}
 
-// maxThumbPixels caps what is decoded to resize; anything bigger is served as it is.
+// maxThumbPixels caps what is decoded to resize; bigger images are served as is.
 const maxThumbPixels = 40_000_000
 
-// thumbSlots bounds how many covers are decoded at once, since each holds its full bitmap in memory.
+// thumbSlots bounds concurrent decodes, since each holds its full bitmap.
 var thumbSlots = make(chan struct{}, max(2, runtime.NumCPU()/2))
 
 // SnapWidth returns the smallest thumbnail width of at least w, or 0 for full size.
@@ -39,7 +39,7 @@ func SnapWidth(w int) int {
 	return 0
 }
 
-// Thumbnail returns a copy of src at most width pixels wide, saved beside src; it returns src when src is narrow enough or can't be resized.
+// Thumbnail returns src at most width wide, saved beside src; src itself when narrow enough or unresizable.
 func Thumbnail(src string, width int) (string, error) {
 	srcInfo, err := os.Stat(src)
 	if err != nil {
@@ -92,7 +92,6 @@ func Thumbnail(src string, width int) (string, error) {
 	return path, nil
 }
 
-// freshThumb finds a thumbnail made since src was last written.
 func freshThumb(base string, src os.FileInfo) (string, bool) {
 	for _, ext := range []string{".jpg", ".png"} {
 		p := base + ext

@@ -30,7 +30,7 @@ func TestControl(t *testing.T) {
 	}
 }
 
-// A public URL that redirects to an internal one must not be followed there.
+// A public URL redirecting to an internal one must not be followed.
 func TestTransportBlocksInternalTargets(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer srv.Close()

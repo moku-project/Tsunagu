@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// Limiter spaces requests at least gap apart.
 type Limiter struct {
 	gap time.Duration
 
@@ -16,7 +15,6 @@ type Limiter struct {
 
 func New(gap time.Duration) *Limiter { return &Limiter{gap: gap} }
 
-// Wait blocks until a request may be sent, or ctx ends.
 func (l *Limiter) Wait(ctx context.Context) error {
 	for {
 		l.mu.Lock()
@@ -39,7 +37,6 @@ func (l *Limiter) Wait(ctx context.Context) error {
 	}
 }
 
-// Backoff holds every request until retryAfterSeconds from now.
 func (l *Limiter) Backoff(retryAfterSeconds int) {
 	if retryAfterSeconds <= 0 {
 		retryAfterSeconds = 60
@@ -52,5 +49,5 @@ func (l *Limiter) Backoff(retryAfterSeconds int) {
 	l.mu.Unlock()
 }
 
-// AniList is shared by every call to AniList, from matching and tracking alike.
+// AniList is shared by matching and tracking alike.
 var AniList = New(3 * time.Second)

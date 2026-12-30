@@ -18,12 +18,10 @@ import (
 )
 
 const (
-	// maxDownload is how long a download may take; a slower connection is left alone.
+	// maxDownload is the longest a download may take; slower connections are left alone.
 	maxDownload = 5 * time.Minute
-	// probeTime is how long a download runs before its speed is judged.
-	probeTime = 10 * time.Second
-	// checkEvery is how often a running download checks the connection.
-	checkEvery = 2 * time.Second
+	probeTime   = 10 * time.Second
+	checkEvery  = 2 * time.Second
 )
 
 var (
@@ -32,19 +30,17 @@ var (
 	errNoSpace = errors.New("there isn't enough free disk space")
 )
 
-// watch says what a download gives up on.
 type watch struct {
 	metered bool
 	speed   bool
 }
 
-// guard stops a download once the connection turns metered, or when it's too slow to finish within maxDownload.
+// guard stops a download once the connection turns metered or it can't finish within maxDownload.
 type guard struct {
-	r    io.Reader
-	w    watch
-	size int64
-	read int64
-	// got counts the bytes read for the importer's progress.
+	r         io.Reader
+	w         watch
+	size      int64
+	read      int64
 	got       *atomic.Int64
 	start     time.Time
 	lastCheck time.Time
@@ -80,7 +76,7 @@ func (g *guard) check(now time.Time) error {
 	return nil
 }
 
-// fetch hands the file to unpack as it streams in, and checks its sum once all of it has gone through.
+// fetch streams the file into unpack and checks its sum at the end.
 func fetch(ctx context.Context, client *http.Client, f metadata.File, w watch, got *atomic.Int64, unpack func(io.Reader) (metadata.Dump, error)) (metadata.Dump, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
 	if err != nil {
@@ -112,7 +108,7 @@ func fetch(ctx context.Context, client *http.Client, f metadata.File, w watch, g
 	return d, nil
 }
 
-// meteredNow reports whether to treat the connection as metered. Android can't tell this server, so there it's assumed.
+// meteredNow: Android can't tell this server, so it's assumed metered there.
 func meteredNow() bool {
 	m, known := hostinfo.Metered()
 	return m || (!known && runtime.GOOS == "android")

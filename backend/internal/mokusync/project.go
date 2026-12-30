@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// position is the chapter's resume point: progress through it, plus video time for episodes.
+// position is the resume point: progress, plus video time for episodes.
 type position struct {
 	Progress float64  `json:"p"`
 	Seconds  *float64 `json:"s,omitempty"`
@@ -28,7 +28,6 @@ func mustJSON(v any) json.RawMessage {
 	return b
 }
 
-// readChapter returns the chapter's synced fields as register values.
 func readChapter(ctx context.Context, q querier, key string) (map[string]json.RawMessage, bool, error) {
 	chapterID, mediaID, ok, err := resolveChapter(ctx, q, key)
 	if err != nil || !ok {
@@ -104,7 +103,7 @@ func customFolders(ctx context.Context, q querier) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// Merges point at a smaller ID so the chain ends; the cap guards corrupt data.
+// Merges point at a smaller ID so chains end; the cap guards corrupt data.
 func canonicalFolder(ctx context.Context, q querier, syncID string) (string, error) {
 	for range 32 {
 		v, _, ok, err := register(ctx, q, KindFolder, syncID, "merged_into")
@@ -123,7 +122,6 @@ func canonicalFolder(ctx context.Context, q querier, syncID string) (string, err
 	return syncID, nil
 }
 
-// folderAliases lists canon and every live folder merged into it, canon first.
 func folderAliases(ctx context.Context, q querier, canon string) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT m.key FROM sync_registers m WHERE m.kind = 'folder' AND m.field = 'merged_into'
 		AND NOT EXISTS (SELECT 1 FROM sync_registers d WHERE d.kind = 'folder' AND d.key = m.key AND d.field = 'deleted' AND d.value = 'true')
@@ -191,7 +189,7 @@ func folderDeleted(ctx context.Context, q querier, key string) (bool, error) {
 	return ok && string(v) == "true", err
 }
 
-// projectTitleFolders works per title, not per folder, so the result is right however merges and deletions arrive.
+// projectTitleFolders works per title, so the result holds however merges and deletes arrive.
 func projectTitleFolders(ctx context.Context, tx *sql.Tx, element string) (bool, error) {
 	mediaID, ok, err := resolveMedia(ctx, tx, element)
 	if err != nil || !ok {
@@ -304,7 +302,7 @@ func register(ctx context.Context, q querier, kind, key, field string) (json.Raw
 	return json.RawMessage(v), clock, err == nil, err
 }
 
-// clockTime renders a clock's wall time the way SQLite's CURRENT_TIMESTAMP does.
+// clockTime renders wall time like SQLite's CURRENT_TIMESTAMP.
 func clockTime(clock string) string {
 	c, err := ParseClock(clock)
 	if err != nil {
@@ -326,7 +324,7 @@ func (e *Engine) project(ctx context.Context, tx *sql.Tx, t target) error {
 	return err
 }
 
-// projectTarget reports false when the row the value belongs on doesn't exist here yet.
+// projectTarget reports false when the value's row doesn't exist here yet.
 func (e *Engine) projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	switch t.kind {
 	case KindChapter:
@@ -341,7 +339,7 @@ func (e *Engine) projectTarget(ctx context.Context, tx *sql.Tx, t target) (bool,
 			return false, err
 		}
 		if in {
-			// Date added is the oldest add still standing, so it matches on every device.
+			// Date added is the oldest standing add, so it matches on every device.
 			var first string
 			if err := tx.QueryRowContext(ctx, `SELECT MIN(clock) FROM sync_set_adds WHERE kind = ? AND key = ? AND element = ?`,
 				KindLibrary, t.key, t.field).Scan(&first); err != nil {
@@ -379,7 +377,7 @@ func projectChapter(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	if err != nil || !ok {
 		return err == nil, err
 	}
-	// History orders by updated_at, so it carries when the read happened, not when it arrived.
+	// History orders by updated_at, so it carries when the read happened.
 	at := clockTime(clock)
 	switch t.field {
 	case "completed":
@@ -455,7 +453,7 @@ func (e *Engine) projectFolder(ctx context.Context, tx *sql.Tx, syncID string) (
 		return false, err
 	}
 	if !exists {
-		// System folders exist everywhere already; a custom one needs its name before it can be created.
+		// System folders exist everywhere; a custom one needs its name before creation.
 		if strings.HasPrefix(syncID, "sys:") || vals["name"] == nil {
 			return false, nil
 		}
@@ -466,7 +464,7 @@ func (e *Engine) projectFolder(ctx context.Context, tx *sql.Tx, syncID string) (
 		if _, err := tx.ExecContext(ctx, `INSERT INTO folders (name, kind, sync_id) VALUES (?, 'custom', ?)`, name, syncID); err != nil {
 			return false, fmt.Errorf("create folder: %w", err)
 		}
-		// Memberships that arrived before the folder, here or in folders merged into it, apply now.
+		// Memberships that arrived before the folder, or its merged folders, apply now.
 		if err := e.projectAllMembers(ctx, tx); err != nil {
 			return false, err
 		}

@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
 
 object NovelPluginLoader {
 
-    // Built once, so every context evaluates the same source and the engine parses it once.
+    // Built once, so every context shares one parsed source.
     private val glue: List<Source> by lazy {
         listOf(
             "promise-wrap.js" to PROMISE_WRAP_GLUE,

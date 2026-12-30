@@ -16,7 +16,6 @@ var migrationFS embed.FS
 
 type migration struct{ name, sql string }
 
-// migrations apply in file-name order, the order fs.ReadDir returns them in.
 var migrations = loadMigrations()
 
 func loadMigrations() []migration {
@@ -124,7 +123,7 @@ func migrate(conn *sql.DB) error {
 	return nil
 }
 
-// migrateRebuild toggles foreign keys outside the transaction; SQLite ignores it inside one.
+// migrateRebuild toggles foreign keys outside the transaction; SQLite ignores it inside.
 func migrateRebuild(conn *sql.DB, name, script string) (err error) {
 	ctx := context.Background()
 	c, err := conn.Conn(ctx)
@@ -178,12 +177,11 @@ func migrateRebuild(conn *sql.DB, name, script string) (err error) {
 	return nil
 }
 
-// OpenRaw opens a database without migrating it, for inspecting one this server didn't create.
+// OpenRaw opens a database without migrating it.
 func OpenRaw(path string) (*sql.DB, error) {
 	return sql.Open(driverName, path)
 }
 
-// KnownMigration reports whether this build has the named migration.
 func KnownMigration(name string) bool {
 	for _, m := range migrations {
 		if m.name == name {

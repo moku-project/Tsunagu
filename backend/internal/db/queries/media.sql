@@ -1,5 +1,5 @@
 -- name: InsertSourceMedia :one
--- A new title from its first source; sync_key is set here because the library trigger reads it on insert.
+-- sync_key is set here because the library trigger reads it on insert.
 INSERT INTO media (
     extension_id, extension_name, external_id, content_type, title, cover_path,
     status, author, artist, details_fetched_at, sync_key
@@ -34,7 +34,7 @@ RETURNING *;
 SELECT * FROM media WHERE id = ?;
 
 -- name: GetMediaBySource :one
--- The title a source's entry belongs to, whether or not it is the title's active source.
+-- Whether or not it's the title's active source.
 SELECT m.* FROM media m JOIN media_sources s ON s.media_id = m.id
 WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ?;
 
@@ -136,7 +136,7 @@ DELETE FROM media WHERE id = ?;
 UPDATE media SET title = ?, external_id = ? WHERE id = ? RETURNING *;
 
 -- name: PruneBrowsedMedia :many
--- Titles that were only ever browsed: outside the library, nothing recorded against them, untouched for 30 days.
+-- Only ever browsed: outside the library, nothing recorded, untouched for 30 days.
 DELETE FROM media WHERE id IN (
     SELECT m.id FROM media m
     WHERE m.added_at IS NULL
@@ -145,7 +145,7 @@ DELETE FROM media WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM reading_sessions x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM tracker_links x WHERE x.media_id = m.id)
-      -- Browsed titles are matched automatically too, so only a match picked by hand counts as something recorded.
+      -- Browsed titles are auto-matched too, so only a manual match counts.
       AND NOT EXISTS (SELECT 1 FROM metadata_links x WHERE x.media_id = m.id AND x.locked = 1)
       AND NOT EXISTS (SELECT 1 FROM media_folders x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM media_automation x WHERE x.media_id = m.id)
@@ -160,11 +160,10 @@ DELETE FROM media WHERE id IN (
 RETURNING id;
 
 -- name: SetResolvedDetails :exec
--- description is a provider's, null when the active source's applies.
 UPDATE media SET description = ?, status = ?, author = ?, artist = ?, start_year = ? WHERE id = ?;
 
 -- name: ListDescriptionsByMediaIDs :many
--- A title's description: a provider's, else its active source's.
+-- A provider's description, else the active source's.
 SELECT m.id, CAST(COALESCE(m.description,
     (SELECT s.description FROM media_sources s WHERE s.media_id = m.id ORDER BY s.priority, s.id LIMIT 1), '') AS TEXT) AS description
 FROM media m WHERE m.id IN (sqlc.slice(ids));
@@ -173,7 +172,7 @@ FROM media m WHERE m.id IN (sqlc.slice(ids));
 SELECT id FROM media ORDER BY id;
 
 -- name: ListMediaNeedingDetails :many
--- Titles a source listed but nobody opened, newest first, skipping any tried in the last day.
+-- Listed but never opened, newest first, skipping any tried in the last day.
 SELECT id, extension_id FROM media
 WHERE details_fetched_at IS NULL AND extension_id IS NOT NULL AND extension_removed_at IS NULL
   AND (details_attempted_at IS NULL OR details_attempted_at < datetime('now', '-1 day'))

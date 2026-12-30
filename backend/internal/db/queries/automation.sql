@@ -73,7 +73,6 @@ SELECT EXISTS (
 ) AS in_folder;
 
 -- name: ListChapterAutomationState :many
--- Chapters in reading order with what automation needs to know about each.
 SELECT
     c.id,
     CAST(EXISTS (

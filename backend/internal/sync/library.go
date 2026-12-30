@@ -12,7 +12,7 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// chapterUnread holds for chapter c when no copy of its number, from any scanlator, is read; matches CountUnreadChaptersByMediaIDs.
+// chapterUnread: no copy of c's number from any scanlator is read; matches CountUnreadChaptersByMediaIDs.
 const chapterUnread = `NOT EXISTS (SELECT 1 FROM reading_progress rp WHERE rp.chapter_id = c.id AND rp.completed = TRUE)
 	AND (c.number IS NULL OR c.number <= 0 OR NOT EXISTS (
 	SELECT 1 FROM chapters r JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
@@ -33,7 +33,7 @@ type LibraryQuery struct {
 	Limit          int
 	Offset         int
 
-	// GenreNames match a genre or a tag ignoring case; all of them unless AnyGenre.
+	// GenreNames match a genre or tag ignoring case; all of them unless AnyGenre.
 	GenreNames []string
 	AnyGenre   bool
 	// Statuses are matched by their stored spelling, so ON_HIATUS finds Hiatus.
@@ -57,7 +57,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		args = append(args, q.ContentType)
 	}
 	if q.Search != "" {
-		// Any name the title goes by matches, in any script, ignoring accents and punctuation.
+		// Any of the title's names matches, in any script, ignoring accents and punctuation.
 		cond := "m.title LIKE '%' || ? || '%'"
 		args = append(args, q.Search)
 		if n := titlematch.Normalize(q.Search); n != "" {
@@ -81,7 +81,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		args = append(args, a...)
 	}
 	if len(q.GenreNames) > 0 {
-		// One source calls Isekai a genre and another a tag, so a pick finds either.
+		// Sources disagree on genre vs tag (Isekai), so a pick finds either.
 		const hasGenre = "(EXISTS (SELECT 1 FROM media_genres mg JOIN genres g ON g.id = mg.genre_id WHERE mg.media_id = m.id AND g.name COLLATE NOCASE IN (%[1]s))" +
 			" OR EXISTS (SELECT 1 FROM media_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.media_id = m.id AND t.name COLLATE NOCASE IN (%[1]s)))"
 		if q.AnyGenre {
@@ -118,7 +118,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		where = append(where, `EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id AND c.bookmarked)`)
 	}
 	if q.DownloadedOnly {
-		// IN, not a correlated EXISTS: the finished downloads are listed once instead of once per title.
+		// IN, not a correlated EXISTS: finished downloads are listed once, not per title.
 		where = append(where, `m.id IN (
 			SELECT c.media_id FROM downloads d JOIN chapters c ON c.id = d.chapter_id WHERE d.status = 'done')`)
 	}
@@ -205,7 +205,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	return ordered, total, nil
 }
 
-// PruneBrowsed deletes titles that were only ever browsed, with their cached covers, so browsing doesn't grow the database for good.
+// PruneBrowsed deletes only-browsed titles and their covers, so browsing doesn't grow the database.
 func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
 	total := 0
 	for {
@@ -228,7 +228,6 @@ func (s *Syncer) PruneBrowsed(ctx context.Context) (int, error) {
 	}
 }
 
-// hasAll matches titles linked to every one of ids in table.
 func hasAll(table, col string, ids []int64) (string, []any) {
 	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
 	args := make([]any, 0, len(ids)+1)
@@ -243,9 +242,9 @@ type TagCount struct {
 	Count int
 }
 
-// TitleTags counts the stored titles the content filter shows under each genre or tag, most first; search keeps names containing it.
+// TitleTags counts visible stored titles per genre or tag, most first; search filters names.
 func (s *Syncer) TitleTags(ctx context.Context, contentType, search string, filterRank, limit int) ([]TagCount, error) {
-	// A title never lists a name both as a genre and as a tag, so the two counts add up.
+	// A title never lists a name as both genre and tag, so the counts add up.
 	const shown = `(?1 = '' OR m.content_type = ?1) AND (?2 = '' OR name LIKE '%' || ?2 || '%')
 		AND (?3 = 0 OR m.content_block_rank IS NULL OR m.content_block_rank > ?3)`
 	rows, err := s.db.QueryContext(ctx, `SELECT name, SUM(n) AS total FROM (

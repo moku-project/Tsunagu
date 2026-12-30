@@ -1,4 +1,4 @@
-// Package mangabaka is MangaBaka: comics and novels, looked up one at a time and downloaded in bulk every month.
+// Package mangabaka is MangaBaka: comics and novels, looked up singly and downloaded monthly.
 package mangabaka
 
 import (
@@ -7,7 +7,6 @@ import (
 	"tsunagu/backend/internal/metadata"
 )
 
-// Key is the name MangaBaka matches are stored under.
 const Key = "mangabaka"
 
 func Source() metadata.Source {
@@ -22,7 +21,7 @@ func Source() metadata.Source {
 		PartialSearch: true,
 		Download:      download{},
 		Optional:      true,
-		// About 200 MB a month is too much for a phone.
+		// About 200 MB a month, too much for a phone.
 		OnByDefault: runtime.GOOS != "android",
 	}
 }

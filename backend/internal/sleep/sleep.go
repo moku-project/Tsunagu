@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// For waits d, and reports false if ctx ended first.
+// For waits d, reporting false if ctx ended first.
 func For(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()

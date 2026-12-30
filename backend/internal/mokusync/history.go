@@ -7,13 +7,13 @@ import (
 	"errors"
 )
 
-// Reading history kinds. Sessions are immutable apart from being hidden; imported days are fixed totals.
+// Sessions are immutable apart from hiding; imported days are fixed totals.
 const (
 	KindSession    = "session"     // key: session ID; field "data"
 	KindReadingDay = "reading_day" // key: importing device and local date; field "totals"
 )
 
-// sessionValue names its title and chapters by key, so the session lands on the right rows on every device.
+// sessionValue names its title and chapters by key, so it lands on the right rows everywhere.
 type sessionValue struct {
 	Media     string `json:"media"`
 	Start     string `json:"start,omitempty"`
@@ -41,7 +41,7 @@ func (e *Engine) captureSession(ctx context.Context, tx *sql.Tx, id string, wall
 	if errors.Is(err, sql.ErrNoRows) {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM reading_sessions WHERE id = ?)`, id).Scan(&exists); err != nil || exists {
-			// Titles from the local source have no key other devices could resolve.
+			// Local-source titles have no key other devices could resolve.
 			return 0, err
 		}
 		return e.clearRegister(ctx, tx, KindSession, id, "data", wall)
@@ -49,7 +49,7 @@ func (e *Engine) captureSession(ctx context.Context, tx *sql.Tx, id string, wall
 	if err != nil {
 		return 0, err
 	}
-	// A chapter this device never fetched keeps the key another device sent, instead of losing it on a later edit.
+	// An unfetched chapter keeps the sent key instead of losing it on a later edit.
 	if old, _, ok, err := register(ctx, tx, KindSession, id, "data"); err != nil {
 		return 0, err
 	} else if ok {
@@ -83,7 +83,7 @@ func (e *Engine) captureReadingDay(ctx context.Context, tx *sql.Tx, key string, 
 	return e.emitSet(ctx, tx, KindReadingDay, key, "totals", mustJSON(totals), wall)
 }
 
-// clearRegister records a deletion, only for something that was ever synced.
+// clearRegister records a deletion, only for something ever synced.
 func (e *Engine) clearRegister(ctx context.Context, tx *sql.Tx, kind, key, field string, wall int64) (int, error) {
 	if _, _, ok, err := register(ctx, tx, kind, key, field); err != nil || !ok {
 		return 0, err
@@ -91,7 +91,7 @@ func (e *Engine) clearRegister(ctx context.Context, tx *sql.Tx, kind, key, field
 	return e.emitSet(ctx, tx, kind, key, field, jsonNull, wall)
 }
 
-// projectSession writes a synced session; it stays pending until its title, and any chapters it names, exist here.
+// projectSession stays pending until its title and chapters exist here.
 func projectSession(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
 	raw, _, ok, err := register(ctx, tx, KindSession, id, "data")
 	if err != nil || !ok {

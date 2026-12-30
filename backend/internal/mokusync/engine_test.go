@@ -31,7 +31,7 @@ func TestCaptureTurnsLocalWritesIntoOps(t *testing.T) {
 }
 
 func TestLibraryFromBeforeSyncIsSentOnFirstPairing(t *testing.T) {
-	// Build a library with sync's tables in place but before the engine has ever started.
+	// A library with sync's tables, before the engine ever started.
 	conn, err := db.Open(filepath.Join(t.TempDir(), "old.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func TestLibraryFromBeforeSyncIsSentOnFirstPairing(t *testing.T) {
 	old.setBookmark(2, 3, true)
 	id := old.createFolder("Shelf")
 	old.setInFolder(id, 2, true)
-	// Drop what the triggers saw, so only the start-up snapshot can carry this library.
+	// Drop what the triggers saw, so only the startup snapshot carries this library.
 	old.exec(`DELETE FROM sync_dirty`)
 
 	e, err := Open(old.ctx, conn)
@@ -201,7 +201,7 @@ func TestFoldersSyncByIDNotName(t *testing.T) {
 		t.Fatalf("libraries differ after folder create:\n%s", d)
 	}
 
-	// Renamed differently on both before they talk: the later rename wins on both.
+	// Renamed differently on both before syncing: the later rename wins.
 	a.wall += 10
 	a.renameFolder(id, "Reading now")
 	a.capture()
@@ -255,7 +255,7 @@ func TestSameNameFoldersMergeWhenTheyMeet(t *testing.T) {
 		}
 	}
 
-	// Removing a title from the merged folder removes it from the folder that merged in, too.
+	// Removing from the merged folder removes from the folder merged in too.
 	b.setInFolder(winner, 1, false)
 	b.setInFolder(winner, 0, false)
 	b.capture()
@@ -353,7 +353,7 @@ func TestSupersededOpsArePruned(t *testing.T) {
 		a.setPosition(0, 0, float64(i)/100)
 		a.capture()
 	}
-	// One completed and one position op survive; the 49 older positions can never win again.
+	// One completed and one position op survive; the 49 older positions can't win.
 	if got := a.opCount(); got != 2 {
 		t.Fatalf("op log holds %d ops, want 2", got)
 	}
@@ -361,7 +361,7 @@ func TestSupersededOpsArePruned(t *testing.T) {
 	a.capture()
 	a.setInLibrary(0, false)
 	a.capture()
-	// The add is gone; the remove stays as the tombstone, and the title info stays for a later re-add.
+	// The add is gone; the remove stays as tombstone, and the title info for a re-add.
 	if got := a.opCount(); got != 4 {
 		t.Fatalf("op log holds %d ops after add and remove, want 4", got)
 	}
@@ -375,7 +375,7 @@ func TestSlowClockStillOrdersAfterWhatItHasSeen(t *testing.T) {
 	a.capture()
 	a.syncWith(b)
 
-	// b reads afterwards with its own, slower clock. Having seen a's edit, its stamp still comes later.
+	// b reads later with a slower clock; having seen a's edit, its stamp still comes later.
 	b.wall += 1000
 	b.setPosition(0, 0, 0.1)
 	b.capture()

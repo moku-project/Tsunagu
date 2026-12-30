@@ -21,7 +21,7 @@ import (
 
 type Manager struct {
 	q *sqlcgen.Queries
-	// sv picks which of a title's sources a chapter is downloaded from.
+	// sv picks which source a chapter is downloaded from.
 	sv       *titles.Serving
 	db       *sql.DB // for transactions; see SetDB
 	sc       *sandbox.SupervisedClient
@@ -129,7 +129,6 @@ func (m *Manager) drain() {
 	}
 }
 
-// processOne runs the next queued job, if any, and reports whether it took one.
 func (m *Manager) processOne() bool {
 	m.moveMu.RLock()
 	defer m.moveMu.RUnlock()
@@ -301,7 +300,7 @@ type runningJob struct {
 	requeue bool // interrupted by a downloads move: back to the queue, not failed
 }
 
-// Cancel stops the chapter's job and waits for its cleanup, so a re-enqueue right after isn't deleted by the old worker.
+// Cancel waits for cleanup so a re-enqueue right after isn't deleted by the old worker.
 func (m *Manager) Cancel(ctx context.Context, chapterID int64) error {
 	m.runningMu.Lock()
 	run, ok := m.running[chapterID]
@@ -467,7 +466,7 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 		return fmt.Errorf("unsupported content type for delete: %s", contentType)
 	}
 
-	// Otherwise the history row stays "done" and downloadedCount stays stale after the files are gone.
+	// Otherwise history stays "done" and downloadedCount goes stale.
 	if err := m.q.DeleteDownloadByChapter(ctx, chapterID); err != nil {
 		log.Printf("download: failed clearing job row for chapter %d: %v", chapterID, err)
 	}
@@ -475,7 +474,6 @@ func (m *Manager) DeleteChapterFiles(ctx context.Context, chapterID int64) error
 	return nil
 }
 
-// removeFile deletes a chapter's single downloaded file, given the lookup of its row, and then the row.
 func (m *Manager) removeFile(kind string, path sql.NullString, lookupErr error, dropRow func() error) error {
 	if errors.Is(lookupErr, sql.ErrNoRows) {
 		return nil
@@ -495,7 +493,6 @@ func (m *Manager) removeFile(kind string, path sql.NullString, lookupErr error, 
 	return nil
 }
 
-// discardPartial removes only the job's staging folder and unfinished archive.
 func (m *Manager) discardPartial(chapterID int64) {
 	dctx, err := m.serving().Current(context.Background(), chapterID)
 	if err != nil {
@@ -505,7 +502,6 @@ func (m *Manager) discardPartial(chapterID int64) {
 	m.discardPartialAt(dctx)
 }
 
-// discardPartialAt is discardPartial for a chapter whose fetch is already known.
 func (m *Manager) discardPartialAt(dctx sqlcgen.GetChapterDownloadContextRow) {
 	dir := m.buildChapterDir(dctx)
 	if err := os.RemoveAll(stagingDir(dir)); err != nil {
@@ -515,7 +511,6 @@ func (m *Manager) discardPartialAt(dctx sqlcgen.GetChapterDownloadContextRow) {
 	m.removeEmptyDirs(filepath.Dir(dir))
 }
 
-// hasLocalContent reports whether the chapter has downloaded files on record.
 func (m *Manager) hasLocalContent(ctx context.Context, chapterID int64, contentType string) (bool, error) {
 	switch contentType {
 	case contenttype.Manga:
@@ -545,7 +540,6 @@ func (m *Manager) hasLocalContent(ctx context.Context, chapterID int64, contentT
 	return false, nil
 }
 
-// SetServing shares the server's record of which source serves each chapter.
 func (m *Manager) SetServing(sv *titles.Serving) { m.sv = sv }
 
 func (m *Manager) serving() *titles.Serving {

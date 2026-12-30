@@ -9,7 +9,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// merge folds title from into title into; Store.Merge and MergeTx run it in a transaction.
+// merge folds from into into; Store.Merge and MergeTx wrap it in a transaction.
 func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force bool) error {
 	q := sqlcgen.New(tx)
 	if intoID == fromID {
@@ -49,7 +49,7 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 		}
 		return nil
 	}
-	// The merged title's progress rows are all on its own chapters, so they move as they are.
+	// The merged title's progress is all on its own chapters, so it moves as is.
 	if err := exec("progress", `UPDATE reading_progress SET media_id = ? WHERE media_id = ?`, intoID, fromID); err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 	}
 	steps := []struct{ what, query string }{
 		{"folders", `INSERT OR IGNORE INTO media_folders (media_id, folder_id) SELECT ?, folder_id FROM media_folders WHERE media_id = ?`},
-		// A provider's record and tags go with its match, so they move only where into has no match of its own.
+		// A provider's record and tags go with its match, so they move only where into has none.
 		{"metadata records", `UPDATE metadata_records SET media_id = ?1 WHERE media_id = ?2
 			AND provider NOT IN (SELECT provider FROM metadata_links WHERE media_id = ?1)`},
 		{"metadata tags", `UPDATE metadata_tags SET media_id = ?1 WHERE media_id = ?2
@@ -71,7 +71,7 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 		{"metadata names", `DELETE FROM media_titles WHERE media_id = ?2 AND origin = 'metadata'
 			AND provider IN (SELECT provider FROM metadata_links WHERE media_id = ?1)`},
 		{"names", `UPDATE media_titles SET media_id = ?1 WHERE media_id = ?2`},
-		// Where both have one, into's link to a tracker, metadata match or automation rules wins.
+		// Where both have one, into's tracker link, match or automation rules win.
 		{"trackers", `UPDATE OR IGNORE tracker_links SET media_id = ? WHERE media_id = ?`},
 		{"metadata", `UPDATE OR IGNORE metadata_links SET media_id = ? WHERE media_id = ?`},
 		{"dismissed metadata", `UPDATE OR IGNORE metadata_dismissed SET media_id = ? WHERE media_id = ?`},
@@ -83,7 +83,7 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 			return err
 		}
 	}
-	// A match picked by hand outweighs an unlink, and an unlink outweighs an automatic match.
+	// Manual match beats unlink, and unlink beats an automatic match.
 	if err := exec("unlinks", `DELETE FROM metadata_dismissed WHERE media_id = ?1
 		AND provider IN (SELECT provider FROM metadata_links WHERE media_id = ?1 AND locked = 1)`, intoID); err != nil {
 		return err
@@ -97,7 +97,7 @@ func merge(ctx context.Context, tx sqlcgen.DBTX, intoID, fromID int64, force boo
 			return fmt.Errorf("drop the unlinked %s match: %w", p, err)
 		}
 	}
-	// In the library if either was, since the earlier of the two dates; last viewed is the later.
+	// In the library if either was, since the earlier date; last viewed is the later.
 	if err := exec("library state", `UPDATE media SET
 			added_at = CASE
 				WHEN added_at IS NULL THEN (SELECT f.added_at FROM media f WHERE f.id = ?1)

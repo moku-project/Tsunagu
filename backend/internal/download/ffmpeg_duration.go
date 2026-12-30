@@ -10,7 +10,7 @@ import (
 
 var ffmpegDurationRe = regexp.MustCompile(`Duration: (\d+):(\d{2}):(\d{2}(?:\.\d+)?)`)
 
-// ffmpegStderr keeps stderr for errors and reads the input duration, so progress is out_time/duration.
+// ffmpegStderr keeps stderr for errors and reads the duration, so progress is out_time/duration.
 type ffmpegStderr struct {
 	mu         sync.Mutex
 	buf        bytes.Buffer
@@ -53,7 +53,7 @@ func parseFfmpegDurationMs(out []byte) int64 {
 	return h*3_600_000 + mins*60_000 + int64(sec*1000)
 }
 
-// ffmpegProgress maps ffmpeg's position onto the job's range, guessing from bytes written without a duration.
+// ffmpegProgress maps ffmpeg's position onto the job's range, guessing from bytes without a duration.
 func ffmpegProgress(outTimeUs, durationMs, totalSize int64) float64 {
 	if durationMs > 0 && outTimeUs > 0 {
 		return min(max(float64(outTimeUs/1000)/float64(durationMs), 0.01), 0.99)

@@ -147,7 +147,7 @@ func (h *ContentHandler) streamDASHManifest(w http.ResponseWriter, r *http.Reque
 	writeDASHManifest(w, r, rewriteDASHManifest(body, resp.Request.URL, headers))
 }
 
-// writeDASHManifest serves the proxied manifest, or HLS playlists built from it when the player asks for format=hls.
+// writeDASHManifest serves the proxied manifest, or HLS playlists for format=hls.
 func writeDASHManifest(w http.ResponseWriter, r *http.Request, manifest []byte) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.URL.Query().Get("format") == "hls" {

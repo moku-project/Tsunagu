@@ -49,10 +49,9 @@ func Import(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup) (ImportR
 	return importWith(ctx, b, func(fn func(*sqlcgen.Queries) error) error { return fn(q) })
 }
 
-// importBatch is how many titles ImportDB commits at a time.
 const importBatch = 25
 
-// ImportDB imports in batched transactions so no title is left half imported.
+// ImportDB commits in batches so no title is left half imported.
 func ImportDB(ctx context.Context, db *sql.DB, b *mihonpb.Backup) (ImportResult, error) {
 	q := sqlcgen.New(db)
 	return importWith(ctx, b, func(fn func(*sqlcgen.Queries) error) error {
@@ -129,7 +128,7 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 		accountByType[a.TrackerType] = a
 	}
 
-	// A title names its categories by their order, as Mihon restores them.
+	// Categories are named by order, as Mihon restores them.
 	catFolderID := make(map[int64]int64, len(b.Categories))
 	for _, c := range b.Categories {
 		existing, err := q.GetCustomFolderByName(ctx, c.Name)
@@ -188,7 +187,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			res.Warnings = append(res.Warnings, fmt.Sprintf("skipped %q: source %s isn't installed", bm.Title, source))
 			return nil
 		}
-		// A language the backup reads from is one to browse too.
+		// Languages the backup reads from are browsed too.
 		if !ext.Enabled {
 			if err := q.EnableExtension(ctx, ext.ID); err != nil {
 				return err
@@ -197,7 +196,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			lk.extBySourceID[bm.Source] = ext
 		}
 
-		// An entry that is already a source of a title (even a fallback one) lands on that title.
+		// An entry already a source of a title (even a fallback) lands on that title.
 		m, src, err := titles.ForSource(ctx, q, titles.Listing{
 			Extension:   ext,
 			ExternalID:  bm.Url,

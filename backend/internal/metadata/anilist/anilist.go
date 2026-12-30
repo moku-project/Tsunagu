@@ -26,7 +26,7 @@ const (
 
 type api struct{ http *http.Client }
 
-// Source is AniList: every kind of title, looked up one at a time, and the entries other sources tie theirs to.
+// Source is AniList: every kind, looked up one at a time; other sources tie their entries to it.
 func Source() metadata.Source {
 	return metadata.Source{
 		Key:      metadata.AniList,
@@ -81,7 +81,7 @@ func (a *api) query(ctx context.Context, doc string, vars map[string]any, out an
 		}
 		if len(env.Errors) > 0 {
 			msg := env.Errors[0].Message
-			// AniList sometimes rate-limits with a 200 and a GraphQL error instead of a 429.
+			// AniList sometimes rate-limits with a 200 and a GraphQL error.
 			if strings.Contains(strings.ToLower(msg), "too many requests") {
 				n, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
 				ratelimit.AniList.Backoff(n)

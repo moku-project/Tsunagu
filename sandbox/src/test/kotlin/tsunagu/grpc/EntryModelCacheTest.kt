@@ -15,7 +15,7 @@ class EntryModelCacheTest {
         memo = JsonObject(mapOf("mangaPath" to JsonPrimitive(series)))
     }
 
-    // LHTranslation-style: the same bare chapter url in two series, told apart only by memo.
+    // LHTranslation-style: one bare chapter url in two series, told apart only by memo.
     @Test
     fun sameChapterUrlInTwoSeriesStaysApart() {
         MemoStore.baseDir = Files.createTempDirectory("memo").toFile().also { it.deleteOnExit() }

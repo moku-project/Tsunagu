@@ -49,8 +49,7 @@ func TestRelate(t *testing.T) {
 	}
 }
 
-// A destination file of the same size but different content used to count as
-// already copied; deleting the source then lost the only good copy.
+// A same-size destination with different content isn't already copied.
 func TestCopyTreeRecopiesSameSizeDifferentContent(t *testing.T) {
 	tmp := t.TempDir()
 	src := filepath.Join(tmp, "src")

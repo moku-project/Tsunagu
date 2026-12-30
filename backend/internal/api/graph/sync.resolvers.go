@@ -69,7 +69,7 @@ func (r *mutationResolver) SyncNow(ctx context.Context) (*model.SyncStatus, erro
 }
 
 func (r *mutationResolver) AllowSyncFirewall(ctx context.Context) (*model.SyncStatus, error) {
-	// The admin prompt waits on the user, so a client giving up on the request mustn't kill it.
+	// The admin prompt waits on the user, so a client giving up mustn't kill it.
 	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
 	defer cancel()
 	if err := r.Ms.AllowFirewall(actx); err != nil && !errors.Is(err, mokusync.ErrFirewallCancelled) {

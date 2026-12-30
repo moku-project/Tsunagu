@@ -86,7 +86,7 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
                 if (a.reported) {
                     logger.warn { "extension ${a.extensionId} finished ${a.method} long after it was abandoned" }
                 }
-                // Don't leave our interrupt on a pooled thread for the next call to trip over.
+                // Don't leave our interrupt on a pooled thread for the next call.
                 Thread.interrupted()
             }
         }
@@ -98,7 +98,7 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
                 val since = now - a.cancelledAt
                 if (since < graceNanos) continue
                 val cpu = cpuNanos(a.thread)
-                // Mostly on-CPU since it was abandoned: still spinning, not waiting on the network.
+                // Mostly on-CPU since abandoned: still spinning, not waiting on the network.
                 val burning = a.cpuAtCancel >= 0 && cpu >= 0 && cpu - a.cpuAtCancel >= since / 2
                 if (!burning) continue
                 val runaway = Runaway(a.method, a.extensionId, since, stackOf(a.thread))

@@ -16,7 +16,7 @@ import (
 	"golang.org/x/net/ipv4"
 )
 
-// Just enough mDNS (RFC 6762) and DNS-SD (RFC 6763) to advertise _moku._tcp and find other instances.
+// Just enough mDNS (RFC 6762) and DNS-SD (RFC 6763) to advertise and find _moku._tcp.
 const (
 	serviceName  = "_moku._tcp.local."
 	servicesMeta = "_services._dns-sd._udp.local."
@@ -30,7 +30,7 @@ var mdnsGroup = &net.UDPAddr{IP: net.IPv4(224, 0, 0, 251), Port: 5353}
 type Nearby struct {
 	Node string `json:"node"`
 	Name string `json:"name"`
-	// Address is the best of Addresses, every address it advertised, ranked by how likely this device reaches it.
+	// Address is the best of Addresses, ranked by how likely this device reaches it.
 	Address   string   `json:"address"`
 	Addresses []string `json:"addresses,omitempty"`
 }
@@ -40,7 +40,7 @@ type advert struct {
 	port                       uint16
 }
 
-// Node ID suffix stops same-named devices overwriting each other in DNS-SD.
+// The node ID suffix stops same-named devices overwriting each other in DNS-SD.
 func newAdvert(node, name string, port int) advert {
 	label := strings.TrimSpace(strings.ReplaceAll(name, ".", " "))
 	if label == "" {
@@ -171,7 +171,7 @@ func (ad advert) records(b *dnsmessage.Builder, set map[record]bool, ips [][4]by
 			t = min(t, 10)
 		}
 		class := dnsmessage.ClassINET
-		// Unique records tell caches to drop older copies; a legacy resolver wouldn't understand the bit.
+		// Unique records tell caches to drop older copies; legacy resolvers don't understand the bit.
 		if unique && !legacy {
 			class |= cacheFlush
 		}
@@ -230,7 +230,7 @@ func multicastInterfaces() []net.Interface {
 	return out
 }
 
-// interfaceIPv4s lists the addresses to advertise on ifi, or on every interface when it's nil, best first.
+// interfaceIPv4s lists ifi's addresses, or every interface's when nil, best first.
 func interfaceIPv4s(ifi *net.Interface) [][4]byte {
 	var out [][4]byte
 	for _, a := range rankedLocal(ifi) {
@@ -239,7 +239,7 @@ func interfaceIPv4s(ifi *net.Interface) [][4]byte {
 	return out
 }
 
-// interfaceFor is the joined interface on the querier's subnet, for when the OS can't say where a query arrived.
+// interfaceFor is the joined interface on the querier's subnet, when the OS can't say.
 func interfaceFor(src net.IP, joined []net.Interface) *net.Interface {
 	var addrs []localAddr
 	for i := range joined {
@@ -257,7 +257,6 @@ func interfaceFor(src net.IP, joined []net.Interface) *net.Interface {
 	return nil
 }
 
-// bestInterface is the joined interface holding this machine's best-ranked address, or nil.
 func bestInterface(joined []net.Interface) *net.Interface {
 	for _, a := range rankedLocal(nil) {
 		for i := range joined {
@@ -269,9 +268,9 @@ func bestInterface(joined []net.Interface) *net.Interface {
 	return nil
 }
 
-// Advertise answers mDNS queries for this instance's sync port until ctx ends, then says goodbye.
+// Advertise answers mDNS queries until ctx ends, then says goodbye.
 func (e *Engine) Advertise(ctx context.Context, port int) error {
-	// An unnamed device stays off the network, so nobody sees it under a placeholder.
+	// An unnamed device stays off the network.
 	for {
 		renamed := e.renamed.wait()
 		if e.Named() {
@@ -317,7 +316,7 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 	ad := newAdvert(e.node, e.Name(), port)
 	current.Store(&ad)
 
-	// The outgoing interface is a socket option, so choosing it and writing mustn't interleave with another send.
+	// The outgoing interface is a socket option, so choosing it and writing mustn't interleave.
 	var wmu sync.Mutex
 	send := func(msg func(ips [][4]byte) []byte, to []net.Interface) {
 		wmu.Lock()
@@ -353,7 +352,7 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 			if cm != nil && cm.IfIndex != 0 {
 				ifi, _ = net.InterfaceByIndex(cm.IfIndex)
 			}
-			// Most mDNS traffic asks about other services; skip it before looking up interfaces and routes.
+			// Most mDNS traffic is about other services; skip it early.
 			if current.Load().answer(buf[:n], nil, false) == nil {
 				continue
 			}
@@ -365,7 +364,7 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 			answer := func(ips [][4]byte) []byte { return ad.answer(query, ips, false) }
 			switch {
 			case src.Port != mdnsGroup.Port:
-				// A one-shot querier gets a single unicast reply; off every known subnet, the best interface is the guess.
+				// A one-shot querier gets one unicast reply; off every known subnet, the best interface is the guess.
 				if ifi == nil {
 					ifi = bestInterface(interfaces())
 				}
@@ -378,7 +377,7 @@ func (e *Engine) Advertise(ctx context.Context, port int) error {
 			case ifi != nil:
 				send(answer, []net.Interface{*ifi})
 			default:
-				// Unknown network: answer on each interface with that interface's own addresses.
+				// Unknown network: answer on each interface with its own addresses.
 				send(answer, interfaces())
 			}
 		}
@@ -436,7 +435,7 @@ func newBrowseState() *browseState {
 	return &browseState{instances: map[string]bool{}, srv: map[string]dnsmessage.SRVResource{}, txt: map[string][]string{}, a: map[string][][4]byte{}}
 }
 
-// add reads every record in a response; answers and additionals carry the same kinds of records.
+// add reads every record; answers and additionals carry the same kinds.
 func (s *browseState) add(msg []byte) {
 	var p dnsmessage.Parser
 	h, err := p.Start(msg)
@@ -483,7 +482,7 @@ func (s *browseState) add(msg []byte) {
 				if err != nil {
 					return
 				}
-				// The same answer can arrive on both browse sockets, or once per interface.
+				// The same answer can arrive on both sockets, or once per interface.
 				if !slices.Contains(s.a[name], r.A) {
 					s.a[name] = append(s.a[name], r.A)
 				}
@@ -531,7 +530,7 @@ func (s *browseState) found(self string) []Nearby {
 	return out
 }
 
-// Browse asks the local network for instances advertising _moku._tcp, listening for wait.
+// Browse asks the LAN for _moku._tcp instances, listening for wait.
 func Browse(ctx context.Context, wait time.Duration, self string) ([]Nearby, error) {
 	c, err := net.ListenUDP("udp4", &net.UDPAddr{})
 	if err != nil {
@@ -571,7 +570,7 @@ func Browse(ctx context.Context, wait time.Duration, self string) ([]Nearby, err
 	if err := query(); err != nil {
 		return nil, err
 	}
-	// Multicast is easily dropped on Wi-Fi, so ask once more partway through.
+	// Wi-Fi drops multicast easily, so ask once more partway through.
 	retry := time.AfterFunc(wait/3, func() { _ = query() })
 	defer retry.Stop()
 	deadline := time.Now().Add(wait)
@@ -610,7 +609,7 @@ func Browse(ctx context.Context, wait time.Duration, self string) ([]Nearby, err
 	return s.found(self), ctx.Err()
 }
 
-// ServiceInstance is the DNS-SD instance name this device announces, for apps that publish it themselves.
+// ServiceInstance is this device's DNS-SD name, for apps that publish it themselves.
 func (e *Engine) ServiceInstance() string {
 	return strings.TrimSuffix(newAdvert(e.node, e.Name(), 0).instance, "."+serviceName)
 }

@@ -9,15 +9,14 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// SuggestScore is how alike two titles' names must be to suggest them as duplicates.
+// SuggestScore is the name similarity needed to suggest duplicates.
 const SuggestScore = 0.85
 
-// Duplicate is a library title that looks like the same work as the one asked about.
 type Duplicate struct {
 	MediaID int64
-	// Certain is set when both titles are matched to the same metadata entry.
+	// Certain: both titles match the same metadata entry.
 	Certain bool
-	// Score is how alike their closest names are, from 0 to 1.
+	// Score is how alike their closest names are, 0 to 1.
 	Score float64
 }
 
@@ -111,7 +110,6 @@ func distinctNormalized(names []sqlcgen.MediaTitle) []string {
 	return out
 }
 
-// DuplicatePair is two library titles that look like the same work.
 type DuplicatePair struct {
 	A, B    int64
 	Certain bool
@@ -129,7 +127,7 @@ func LibraryDuplicates(ctx context.Context, q *sqlcgen.Queries, limit int) ([]Du
 	return out, nil
 }
 
-// DismissDuplicate records that two titles aren't the same work, so they aren't suggested again.
+// DismissDuplicate records two titles aren't the same work, so they aren't suggested again.
 func DismissDuplicate(ctx context.Context, q *sqlcgen.Queries, a, b int64) error {
 	if a == b {
 		return ErrSameTitle

@@ -75,10 +75,10 @@ func (m *Manager) unavailableMessage() string {
 
 func serveFile(w http.ResponseWriter, r *http.Request, files fs.FS, name string) {
 	if strings.HasPrefix(name, "_app/immutable/") {
-		// Content-hashed by the build, so a changed file always has a new name.
+		// Content-hashed, so a changed file always has a new name.
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
-		// index.html and friends point at the current hashed files; revalidate so updates show up.
+		// index.html and friends point at current hashed files; revalidate so updates show.
 		w.Header().Set("Cache-Control", "no-cache")
 	}
 	http.ServeFileFS(w, r, files, name)

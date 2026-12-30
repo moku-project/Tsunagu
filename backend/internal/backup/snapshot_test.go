@@ -19,8 +19,7 @@ func touch(t *testing.T, dir, name string) {
 
 func snapName(at time.Time) string { return snapshotPrefix + at.Format(snapshotLayout) + ".db" }
 
-// The restore's undo copy is a .db in the same folder; pruning used to count
-// it as an old snapshot and delete it.
+// Pruning must not delete the restore's undo copy.
 func TestPruneSnapshotsKeepsRestoreUndo(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
@@ -62,9 +61,7 @@ func TestSnapshotDue(t *testing.T) {
 	}
 }
 
-// A desktop or phone server rarely runs 24 hours straight, so a timer
-// started at boot never fired. The schedule now snapshots at startup when one
-// is due.
+// A server rarely up 24h straight still snapshots: at startup when one is due.
 func TestRunScheduledSnapshotsAtStartup(t *testing.T) {
 	tmp := t.TempDir()
 	conn, err := db.Open(filepath.Join(tmp, "t.db"))

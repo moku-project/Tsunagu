@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// openAt builds a database migrated up to (and including) the named migration.
+// openAt migrates a database up to and including the named migration.
 func openAt(t *testing.T, path, last string) *sql.DB {
 	t.Helper()
 	conn, err := sql.Open(driverName, path+dsnPragmas)
@@ -107,7 +107,7 @@ func TestTitleSourcesMigrationKeepsEverything(t *testing.T) {
 	if !scalar[bool](t, db, `SELECT bookmarked FROM chapters WHERE id = 11`) {
 		t.Errorf("bookmark lost")
 	}
-	// Foreign keys are back on: deleting the title still cascades to its chapters and sources.
+	// Foreign keys are back on: deleting the title still cascades.
 	mustExec(t, db, `DELETE FROM downloads`)
 	mustExec(t, db, `DELETE FROM media WHERE id = 1`)
 	if n := scalar[int](t, db, `SELECT COUNT(*) FROM chapters WHERE media_id = 1`); n != 0 {
@@ -124,7 +124,7 @@ func TestTitleSourcesKeepReadingStatePerChapter(t *testing.T) {
 	mustExec(t, db, `INSERT INTO media (id, extension_name, external_id, content_type, title) VALUES (1, 'A', '/t', 'manga', 'T')`)
 	mustExec(t, db, `INSERT INTO media_sources (id, media_id, package_name, external_id, priority) VALUES (1, 1, 'a', '/t', 0), (2, 1, 'b', '/x', 1)`)
 	mustExec(t, db, `INSERT INTO chapters (id, media_id, source_id, external_id, number) VALUES (1, 1, 1, '/c5', 5), (2, 1, 2, '/b5', 5)`)
-	// Sources number chapters their own way: chapter 5 on one isn't chapter 5 on another.
+	// Sources number chapters their own way.
 	mustExec(t, db, `INSERT INTO reading_progress (media_id, chapter_id, progress, completed) VALUES (1, 2, 1, 1)`)
 	mustExec(t, db, `UPDATE chapters SET bookmarked = 1 WHERE id = 2`)
 	if n := scalar[int](t, db, `SELECT COUNT(*) FROM reading_progress WHERE chapter_id = 1`); n != 0 {
@@ -135,7 +135,7 @@ func TestTitleSourcesKeepReadingStatePerChapter(t *testing.T) {
 	}
 }
 
-// TestTitleSourcesMigrationOnCopy migrates a copy of a real database: TSUNAGU_MIGRATE_COPY=/path/to/tsunagu.db.
+// Migrates a real database copy: TSUNAGU_MIGRATE_COPY=/path/to/tsunagu.db.
 func TestTitleSourcesMigrationOnCopy(t *testing.T) {
 	src := os.Getenv("TSUNAGU_MIGRATE_COPY")
 	if src == "" {

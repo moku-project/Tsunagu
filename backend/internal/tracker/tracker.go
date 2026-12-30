@@ -111,7 +111,6 @@ type Service interface {
 	Name() string
 	Configured() bool
 	IconURL() string
-	// ContentTypes are the kinds of title it keeps lists of.
 	ContentTypes() []string
 
 	AuthURL() string
@@ -129,7 +128,7 @@ type Service interface {
 	ScoreOptions(a Auth) []string
 }
 
-// LibraryLister lists the user's whole library for import; no statuses means all.
+// LibraryLister lists the whole library for import; no statuses means all.
 type LibraryLister interface {
 	ListLibrary(ctx context.Context, a Auth, contentType string, statuses []Status) ([]LibraryEntry, error)
 }

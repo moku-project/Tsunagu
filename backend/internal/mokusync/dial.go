@@ -49,7 +49,6 @@ func peerAddresses(address string, extra []string) ([]string, error) {
 	return out, nil
 }
 
-// probe asks the sync listener at address who it is.
 func probe(ctx context.Context, client *http.Client, address string) (string, error) {
 	if client == nil {
 		client = defaultClient
@@ -115,7 +114,7 @@ func reach(ctx context.Context, client *http.Client, addresses []string, node st
 				return addresses[r.i], nil
 			}
 			errs[r.i] = r.err
-			// A failure frees its turn: start the next address now instead of waiting out the stagger.
+			// A failure frees its turn: start the next address now.
 			if next < len(addresses) {
 				timer.Reset(0)
 			} else if pending == 0 {
@@ -127,7 +126,7 @@ func reach(ctx context.Context, client *http.Client, addresses []string, node st
 	}
 }
 
-// unreachableError explains a failed connection in terms of what to check, keeping the cause for errors.Is.
+// unreachableError says what to check, keeping the cause for errors.Is.
 type unreachableError struct {
 	msg string
 	err error
@@ -146,7 +145,7 @@ func unreachableAll(addresses []string, errs []error) error {
 			other = err
 		}
 	}
-	// A specific answer beats a list of timeouts: it says something actually answered.
+	// A specific answer beats a list of timeouts.
 	if other != nil {
 		return other
 	}
@@ -199,7 +198,6 @@ func isTimeout(err error, text string) bool {
 		strings.Contains(text, "timed out") || strings.Contains(text, "did not properly respond")
 }
 
-// hostPort is the host:port part of an address or URL, for messages.
 func hostPort(address string) string {
 	if u, err := url.Parse(address); err == nil && u.Host != "" {
 		return u.Host
@@ -207,7 +205,6 @@ func hostPort(address string) string {
 	return address
 }
 
-// portOf is the port an address dials, for telling people which one to open.
 func portOf(address string) string {
 	u, err := url.Parse(address)
 	if err != nil || u.Host == "" {

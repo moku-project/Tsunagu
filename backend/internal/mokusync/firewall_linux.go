@@ -11,10 +11,9 @@ import (
 	"strings"
 )
 
-// nixosOpenPorts lists the ports the programs.moku NixOS module opened.
 const nixosOpenPorts = "/etc/moku/sync-firewall"
 
-// ufw's rules aren't readable without root, so a successful Allow is remembered instead.
+// ufw rules need root to read, so a successful Allow is remembered.
 const keyUfwAllowed = "sync_firewall_ufw_port"
 
 func (e *Engine) checkFirewall(ctx context.Context, port int) FirewallStatus {

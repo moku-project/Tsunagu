@@ -13,10 +13,8 @@ import (
 
 type Fetch = sqlcgen.GetChapterDownloadContextRow
 
-// ErrNoSource means no source of the chapter's title can be asked for it.
 var ErrNoSource = errors.New("no installed source has this chapter")
 
-// Serving decides which source a chapter is fetched from.
 type Serving struct {
 	q        *sqlcgen.Queries
 	mu       sync.Mutex
@@ -29,9 +27,9 @@ type served struct {
 }
 
 const (
-	// servedFor is how long a chapter keeps coming from the source that served it instead of its own.
+	// servedFor is how long a chapter keeps coming from the fallback that served it.
 	servedFor = 30 * time.Minute
-	// maxFallbacks bounds what Serving remembers; past it, it starts over.
+	// maxFallbacks bounds Serving's memory; past it, it starts over.
 	maxFallbacks = 1024
 )
 
@@ -71,7 +69,7 @@ func (s *Serving) forget(chapterID int64) {
 	s.mu.Unlock()
 }
 
-// own is how to fetch a chapter from its own source; ok is false when that source has no extension.
+// own fetches a chapter from its own source; ok is false without an extension.
 func (s *Serving) own(ctx context.Context, chapterID int64) (Fetch, bool, error) {
 	f, err := s.q.GetChapterDownloadContext(ctx, chapterID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -128,7 +126,7 @@ func (s *Serving) Candidates(ctx context.Context, chapterID int64) ([]Fetch, err
 	if len(out) == 0 {
 		return nil, fmt.Errorf("chapter %d: %w", chapterID, ErrNoSource)
 	}
-	// The remembered source is also the chapter's own or one of its alternates; each is tried once.
+	// The remembered source may be the chapter's own or an alternate; each is tried once.
 	seen := make(map[[3]string]bool, len(out))
 	uniq := out[:0]
 	for _, f := range out {
@@ -141,7 +139,7 @@ func (s *Serving) Candidates(ctx context.Context, chapterID int64) ([]Fetch, err
 	return uniq, nil
 }
 
-// Current is how a chapter is being fetched now: the source serving it instead of its own, else its own.
+// Current is the fallback serving a chapter, else its own source.
 func (s *Serving) Current(ctx context.Context, chapterID int64) (Fetch, error) {
 	if f, ok := s.remembered(chapterID); ok {
 		return f, nil
@@ -153,7 +151,7 @@ func (s *Serving) Current(ctx context.Context, chapterID int64) (Fetch, error) {
 	return c[0], nil
 }
 
-// Worked records the way a chapter was fetched, for a caller that went through Candidates itself.
+// Worked records how a chapter was fetched, for callers that walked Candidates themselves.
 func (s *Serving) Worked(chapterID int64, f Fetch) {
 	if own, ok, err := s.own(context.Background(), chapterID); err == nil && ok && own == f {
 		s.forget(chapterID)

@@ -23,7 +23,7 @@ SELECT CAST(COALESCE(MAX(priority) + 1, 0) AS INTEGER) AS next FROM media_source
 UPDATE media_sources SET priority = ? WHERE id = ?;
 
 -- name: UpdateMediaSourceListing :one
--- What the source says about its entry; fields a listing leaves out keep what was there.
+-- Fields a listing leaves out keep their value.
 UPDATE media_sources SET
     extension_name = sqlc.arg(extension_name),
     title       = COALESCE(NULLIF(sqlc.arg(title), ''), title),
@@ -66,7 +66,7 @@ SELECT CAST(EXISTS (SELECT 1 FROM media WHERE sync_key = sqlc.arg(key))
     OR EXISTS (SELECT 1 FROM media_sync_aliases a WHERE a.key = sqlc.arg(key)) AS BOOLEAN) AS taken;
 
 -- name: ListSourcesOfTitles :many
--- Every source of the given titles in order, with its extension's install state and chapter count.
+-- With each extension's install state and chapter count.
 SELECT sqlc.embed(s),
     CAST(COALESCE(e.installed, FALSE) AS BOOLEAN) AS available,
     CAST((SELECT COUNT(*) FROM chapters c WHERE c.source_id = s.id) AS INTEGER) AS chapter_count

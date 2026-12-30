@@ -112,7 +112,6 @@ func TestImportLeavesTitlesChangedMeanwhileAlone(t *testing.T) {
 	`); err != nil {
 		t.Fatal(err)
 	}
-	// What the import read before anyone changed anything.
 	ours := map[int64]*title{1: {id: 1}, 2: {id: 2}, 3: {id: 3, stored: "10", current: 10}, 4: {id: 4}, 5: {id: 5}}
 	chosen := map[int64]choice{1: {entry: 10, confidence: 0.95}, 2: {entry: 10, confidence: 0.95}, 4: {entry: 10, confidence: 0.95}, 5: {entry: 10, confidence: 0.95}}
 	matches := map[int64]metadata.Candidate{10: {Provider: "test", ProviderID: "10", PrimaryTitle: "Ten"}}

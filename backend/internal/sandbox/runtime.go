@@ -90,7 +90,7 @@ func locateSandboxJar(exeDir, jarRelPath string) string {
 
 	if repoRoot := findRepoRoot(); repoRoot != "" {
 		matches, err := filepath.Glob(filepath.Join(repoRoot, "sandbox", "build", "libs", "sandbox-*-all.jar"))
-		// Old versions linger in build/libs after a version bump; take the newest.
+		// Old versions linger in build/libs after a bump; take the newest.
 		var newest string
 		var newestMod time.Time
 		for _, m := range matches {

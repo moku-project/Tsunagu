@@ -9,7 +9,7 @@ import (
 )
 
 type SyncDiscovery interface {
-	// Returns a JSON array of {"node","name","address"}, address "http://ip:port".
+	// A JSON array of {"node","name","address"}, address "http://ip:port".
 	Browse(waitMillis int64) (string, error)
 }
 

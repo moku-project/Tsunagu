@@ -7,7 +7,6 @@ import (
 	"errors"
 )
 
-// Elsewhere the firewall is left to the user.
 func (e *Engine) checkFirewall(context.Context, int) FirewallStatus { return FirewallStatus{} }
 
 func (e *Engine) allowFirewall(context.Context, int) error {

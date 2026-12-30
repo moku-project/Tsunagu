@@ -34,7 +34,7 @@ func (m *Manager) maxRead(ctx context.Context, mediaID int64) (float64, error) {
 	return best, nil
 }
 
-// Keep existing dates: stamping today would overwrite real history on the tracker.
+// Keep existing dates: stamping today would overwrite real tracker history.
 func advanceStatus(t *Track) {
 	now := time.Now()
 	if t.Status == StatusPlanToRead || t.Status == 0 {

@@ -40,7 +40,7 @@ ORDER BY confidence DESC LIMIT 1;
 DELETE FROM metadata_links WHERE media_id = ? AND provider = ?;
 
 -- name: ListMediaToBackfill :many
--- Titles a source should look up in the background: the library first, then browsed titles of the kinds asked for, newest first.
+-- Library first, then browsed titles of the asked kinds, newest first.
 SELECT m.id, CAST(m.added_at IS NOT NULL AS INTEGER) AS in_library
 FROM media m
 WHERE m.content_type IN (SELECT value FROM json_each(sqlc.arg(covers)))
@@ -79,7 +79,7 @@ ON CONFLICT(media_id, provider) DO UPDATE SET
     fetched_at  = CURRENT_TIMESTAMP;
 
 -- name: TiedAniListID :one
--- The AniList entry another provider's match ties a title to; empty when none does.
+-- The AniList entry another provider's match ties a title to.
 SELECT CAST(COALESCE((SELECT anilist_id FROM metadata_records
     WHERE media_id = sqlc.arg(media_id) AND provider != sqlc.arg(anilist) AND anilist_id != '' LIMIT 1), '') AS TEXT);
 
@@ -93,7 +93,7 @@ SELECT * FROM metadata_records WHERE media_id = ?;
 DELETE FROM metadata_tags WHERE media_id = ? AND provider = ?;
 
 -- name: AddMetadataTag :exec
--- A name listed twice keeps its strongest role and weight.
+-- A duplicate name keeps its strongest role and weight.
 INSERT INTO metadata_tags (media_id, provider, name, role, weight, spoiler)
 VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, provider, name) DO UPDATE SET
@@ -112,13 +112,13 @@ WHERE id = sqlc.arg(id)
   AND (cover_override IS NULL OR cover_override = '');
 
 -- name: ListMediaToMatch :many
--- Every title a source's download covers, browsed ones too, so genre search finds them.
+-- Every title a source's download covers, browsed ones too, for genre search.
 SELECT m.id, m.title, m.content_type,
     CAST(COALESCE((SELECT l.provider_id FROM metadata_links l WHERE l.media_id = m.id AND l.provider = sqlc.arg(anilist)), '') AS TEXT) AS anilist_id,
     CAST(COALESCE(l.provider_id, '') AS TEXT) AS provider_id,
     CAST(COALESCE(l.locked, 0) AS INTEGER) AS locked,
     CAST(COALESCE(l.confidence, 0) AS REAL) AS confidence,
-    -- Who its sources and AniList say made it, to catch a name shared by an unrelated work.
+    -- Who its sources and AniList credit, to catch a name shared by an unrelated work.
     CAST(COALESCE((SELECT group_concat(x, char(10)) FROM (
         SELECT s.author AS x FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
@@ -160,7 +160,7 @@ UPDATE media SET cover_path = NULL
 WHERE id = sqlc.arg(id) AND cover_path = CAST(sqlc.arg(cover_path) AS TEXT) AND CAST(sqlc.arg(cover_path) AS TEXT) != '';
 
 -- name: ListMetadataProviders :many
--- Every provider anything is stored under, to find those no longer on the server's list.
+-- To find providers no longer on the server's list.
 SELECT l.provider FROM metadata_links l
 UNION SELECT r.provider FROM metadata_records r
 UNION SELECT g.provider FROM metadata_tags g
@@ -181,7 +181,7 @@ DELETE FROM metadata_dismissed WHERE provider = ?;
 DELETE FROM metadata_misses WHERE provider = ?;
 
 -- name: ListUnlinkedAutomaticMatches :many
--- Providers a title has an automatic match with and was also unlinked from, as happens when two titles merge.
+-- Providers with an automatic match that the title was also unlinked from, as after a merge.
 SELECT l.provider FROM metadata_links l
 JOIN metadata_dismissed d ON d.media_id = l.media_id AND d.provider = l.provider
 WHERE l.media_id = ? AND l.locked = 0;

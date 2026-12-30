@@ -8,7 +8,7 @@ import (
 	"sort"
 )
 
-// KindTitle carries what a device without the title's extension needs to show it and find that extension.
+// KindTitle carries what a device lacking the extension needs to show the title and find it.
 const KindTitle = "title" // key: media key; field "info"
 
 type titleInfo struct {
@@ -23,7 +23,7 @@ type extensionInfo struct {
 	Repository  string `json:"repository,omitempty"`
 }
 
-// captureTitleInfo shares a title's info when it joins the library and clears it once it has left everywhere.
+// captureTitleInfo shares title info on library join and clears it once it left everywhere.
 func (e *Engine) captureTitleInfo(ctx context.Context, tx *sql.Tx, mediaKey string, added bool, wall int64) (int, error) {
 	if !added {
 		if in, err := present(ctx, tx, KindLibrary, "", mediaKey); err != nil || in {
@@ -65,9 +65,9 @@ type MissingExtension struct {
 	Name        string `json:"name"`
 	Lang        string `json:"lang"`
 	ContentType string `json:"contentType"`
-	// Repository is where a paired device installed it from; empty when nobody said.
+	// Repository a paired device installed it from; empty when unknown.
 	Repository string `json:"repository"`
-	// Available means this device already lists the extension, so installing needs no new repository.
+	// Available means this device lists the extension, so no new repository is needed.
 	Available bool     `json:"available"`
 	Titles    int      `json:"titles"`
 	Examples  []string `json:"examples"`
@@ -75,7 +75,7 @@ type MissingExtension struct {
 
 const missingExamples = 3
 
-// MissingExtensions groups library titles that can't be fetched here because their extension isn't installed.
+// MissingExtensions groups library titles whose extension isn't installed here.
 func (e *Engine) MissingExtensions(ctx context.Context) ([]MissingExtension, error) {
 	installed, known, err := localExtensions(ctx, e.db)
 	if err != nil {
@@ -138,7 +138,7 @@ func (e *Engine) MissingExtensions(ctx context.Context) ([]MissingExtension, err
 	return out, nil
 }
 
-// ExtensionRepository is the repository a paired device installed pkg from, or "" when none said.
+// ExtensionRepository is where a paired device installed pkg from, or "".
 func (e *Engine) ExtensionRepository(ctx context.Context, pkg string) (string, error) {
 	rows, err := e.db.QueryContext(ctx, `SELECT value FROM sync_registers WHERE kind = ? AND key > ? AND key < ? ORDER BY clock DESC`,
 		KindTitle, pkg+KeySep, pkg+KeySep+"\U0010FFFF")
@@ -159,7 +159,7 @@ func (e *Engine) ExtensionRepository(ctx context.Context, pkg string) (string, e
 	return "", rows.Err()
 }
 
-// ExtensionsChanged retries titles that were waiting on an extension, on the runner's next pass.
+// ExtensionsChanged retries titles waiting on an extension on the runner's next pass.
 func (e *Engine) ExtensionsChanged() {
 	e.resolve.mu.Lock()
 	clear(e.resolve.failed)

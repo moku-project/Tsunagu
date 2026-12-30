@@ -189,7 +189,7 @@ func TestRunnerFollowsAPeerToItsNewAddress(t *testing.T) {
 	}
 }
 
-// Real multicast needs a LAN interface, so it only runs when asked: MOKU_SYNC_MDNS=1.
+// Real multicast needs a LAN interface: MOKU_SYNC_MDNS=1.
 func TestAdvertiseAndBrowseOnTheLAN(t *testing.T) {
 	if os.Getenv("MOKU_SYNC_MDNS") == "" {
 		t.Skip("set MOKU_SYNC_MDNS=1 to use the real network")

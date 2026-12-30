@@ -11,7 +11,7 @@ import (
 
 const pruneBatch = 200
 
-// RecordOrder records the order the sources' details win in; titles can't be resolved before it.
+// RecordOrder records the order details win in; titles can't resolve before it.
 func (m *Manager) RecordOrder(ctx context.Context) error {
 	order := make([]string, len(m.sources))
 	for i, s := range m.sources {
@@ -20,7 +20,7 @@ func (m *Manager) RecordOrder(ctx context.Context) error {
 	return titles.SetProviderOrder(ctx, m.q, order)
 }
 
-// Prune drops what sources no longer on the server's list stored, and reports whether it dropped anything.
+// Prune drops data from sources no longer listed, reporting whether it dropped any.
 func (m *Manager) Prune(ctx context.Context) (bool, error) {
 	stored, err := m.q.ListMetadataProviders(ctx)
 	if err != nil {

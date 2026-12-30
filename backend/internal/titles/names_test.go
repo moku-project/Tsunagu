@@ -11,7 +11,6 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// names lists a title's recorded names, sorted.
 func (f *fixture) names(mediaID int64) []string {
 	f.t.Helper()
 	rows, err := f.q.ListTitleNames(f.ctx, mediaID)
@@ -56,13 +55,13 @@ func TestEverySourceNameIsRecorded(t *testing.T) {
 	}
 	same(t, "after attach", f.names(m.ID), []string{"Na Honjaman Level Up", "Solo Leveling"})
 
-	// A source renaming its entry replaces that source's name, not the other's.
+	// A source renaming its entry replaces only that source's name.
 	if _, _, err := f.store.ForSource(f.ctx, f.listing("src.a", "/a", "Solo Leveling (Webtoon)")); err != nil {
 		t.Fatal(err)
 	}
 	same(t, "after rename", f.names(m.ID), []string{"Na Honjaman Level Up", "Solo Leveling (Webtoon)"})
 
-	// The name goes with its source when it is removed.
+	// The name goes when its source is removed.
 	if _, err := f.store.Remove(f.ctx, a.ID, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +98,7 @@ func TestMergeKeepsBothSidesNames(t *testing.T) {
 	if err := f.store.Merge(f.ctx, into.ID, from.ID, false); err != nil {
 		t.Fatal(err)
 	}
-	// into's match wins, so from's match's names go with it; both sources' names stay.
+	// into's match wins, so from's match names go; both sources' names stay.
 	same(t, "merged", f.names(into.ID), []string{"Attack on Titan", "Shingeki no Kyojin", "進撃の巨人"})
 }
 

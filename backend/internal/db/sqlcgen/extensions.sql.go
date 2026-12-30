@@ -245,7 +245,7 @@ WHERE package_name = ?1 OR substr(package_name, 1, length(?1) + 1) = ?1 || '#'
 ORDER BY instr(package_name, '#') > 0, lang, name
 `
 
-// An extension's own row first, then one per further language it offers.
+// An extension's own row first, then one per further language.
 func (q *Queries) ListExtensionSources(ctx context.Context, packageName string) ([]Extension, error) {
 	rows, err := q.db.QueryContext(ctx, listExtensionSources, packageName)
 	if err != nil {
@@ -602,7 +602,6 @@ type MoveInstalledExtensionsParams struct {
 	FromRepo int64 `json:"from_repo"`
 }
 
-// Installed extensions outlive the repo they came from.
 func (q *Queries) MoveInstalledExtensions(ctx context.Context, arg MoveInstalledExtensionsParams) error {
 	_, err := q.db.ExecContext(ctx, moveInstalledExtensions, arg.ToRepo, arg.FromRepo)
 	return err
@@ -737,7 +736,7 @@ type UninstallExtensionLanguagesParams struct {
 	Keep        interface{} `json:"keep"`
 }
 
-// Languages of an extension it no longer offers, or all of them once it's uninstalled.
+// Languages an extension no longer offers, or all once it's uninstalled.
 func (q *Queries) UninstallExtensionLanguages(ctx context.Context, arg UninstallExtensionLanguagesParams) error {
 	_, err := q.db.ExecContext(ctx, uninstallExtensionLanguages, arg.PackageName, arg.Keep)
 	return err
@@ -902,7 +901,7 @@ type UpsertExtensionLanguageParams struct {
 	ExtensionID    int64  `json:"extension_id"`
 }
 
-// A further language starts switched off; the extension's own row decides everything else.
+// Further languages start off; the extension's own row decides everything else.
 func (q *Queries) UpsertExtensionLanguage(ctx context.Context, arg UpsertExtensionLanguageParams) error {
 	_, err := q.db.ExecContext(ctx, upsertExtensionLanguage,
 		arg.PackageName,

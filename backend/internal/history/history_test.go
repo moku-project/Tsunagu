@@ -48,7 +48,7 @@ func TestHistoryAndStats(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Three days in a row; the last session ends at 00:30 local time, which is still the previous day in UTC.
+	// Three days in a row; the last session ends at 00:30 local, still the previous day in UTC.
 	record(Session{ID: "s1", MediaID: 1, StartChapterID: ptr(10), EndChapterID: ptr(11), StartedAt: at("2026-11-10 20:00"), EndedAt: at("2026-11-10 20:30"), DurationMs: 30 * 60_000, Chapters: 2})
 	record(Session{ID: "s2", MediaID: 2, StartChapterID: ptr(20), EndChapterID: ptr(10), StartedAt: at("2026-11-11 20:00"), EndedAt: at("2026-11-11 23:00"), DurationMs: 3 * 3600_000, Chapters: 1})
 	record(Session{ID: "s3", MediaID: 1, StartedAt: at("2026-11-12 00:10"), EndedAt: at("2026-11-12 00:30"), DurationMs: 20 * 60_000, Chapters: 1})
@@ -103,7 +103,7 @@ func TestImportKeepsOldStatsWithoutCountingTwice(t *testing.T) {
 		{ID: "old1", MediaID: 1, StartedAt: at("2026-10-01 10:00"), EndedAt: at("2026-10-01 10:30"), DurationMs: 30 * 60_000, Chapters: 2},
 		{ID: "gone", MediaID: 42, StartedAt: at("2026-10-01 11:00"), EndedAt: at("2026-10-01 11:30"), DurationMs: 30 * 60_000},
 	}
-	// The app's own totals cover more than its capped session list did.
+	// The app's totals cover more than its capped session list.
 	days := []Day{{Date: "2026-09-30", Seconds: 600, Chapters: 1}, {Date: "2026-10-01", Seconds: 3600, Chapters: 3}}
 	imported, skipped, err := Import(ctx, conn, "moku-desktop", sessions, days)
 	if err != nil || imported != 1 || skipped != 1 {

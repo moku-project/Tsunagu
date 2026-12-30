@@ -14,7 +14,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 )
 
-// must exceed the sandbox's own 100s OkHttp call timeout
+// Must exceed the sandbox's own 100s OkHttp call timeout.
 const defaultCallTimeout = 110 * time.Second
 
 const maxImageBytes = 64 << 20
@@ -73,7 +73,6 @@ func (c *Client) Close() error {
 	return c.conn.Close()
 }
 
-// usable reports whether the connection can still reach the sandbox.
 func (c *Client) usable() bool {
 	s := c.conn.GetState()
 	return s != connectivity.Shutdown && s != connectivity.TransientFailure
@@ -158,7 +157,7 @@ func (c *Client) SetSourcePreference(ctx context.Context, extensionID, key, valu
 	return err
 }
 
-// BrowserCookies reads, or with apply stores, the cookies and User-Agent sources use for url's host.
+// BrowserCookies reads, or with apply stores, the cookies and User-Agent for url's host.
 func (c *Client) BrowserCookies(ctx context.Context, url, stateJSON string, apply bool) (string, error) {
 	resp, err := c.rpc.BrowserCookies(ctx, &sandboxv1.BrowserCookiesRequest{Url: url, StateJson: stateJSON, Apply: apply})
 	if err != nil {

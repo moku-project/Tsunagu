@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// listen gives a node its own peer listener, the way every device now has one.
+// listen gives a node its own peer listener, as every device has.
 func listen(t *testing.T, n *node) *httptest.Server {
 	srv := httptest.NewServer(&Handler{E: n.e, PeerOnly: true})
 	t.Cleanup(srv.Close)
@@ -71,7 +71,7 @@ func TestTwoPhonesSyncWhicheverIsOpen(t *testing.T) {
 		t.Fatalf("a dials b at %q, want %q", got, srvB.URL)
 	}
 
-	// Only the device that issued the code runs; it still reaches the one that entered it.
+	// Only the code issuer runs; it still reaches the one that entered it.
 	ctx, stop := context.WithCancel(context.Background())
 	b.e.wall = nil
 	go b.e.Run(ctx, nil, 50*time.Millisecond, time.Hour)
@@ -87,7 +87,7 @@ func TestTwoPhonesSyncWhicheverIsOpen(t *testing.T) {
 	a.setInLibrary(3, true)
 	eventually(t, "a's add reaching b", 3*time.Second, func() bool { return b.inLibrary(3) })
 
-	// Both dial at first; the higher node ID gives way so one connection carries both directions.
+	// Both dial at first; the higher node ID yields so one connection carries both directions.
 	single := func() bool { return holding(a, b) != holding(b, a) }
 	eventually(t, "a single connection", 5*time.Second, single)
 	time.Sleep(1500 * time.Millisecond)
@@ -110,7 +110,7 @@ func TestPeersFollowEachOtherToNewAddresses(t *testing.T) {
 	if _, err := phone.e.Connect(phone.ctx, nil, srvHub.URL, code); err != nil {
 		t.Fatal(err)
 	}
-	// The phone got a new address; the desktop learns it the next time the phone calls.
+	// The phone's new address is learned the next time it calls.
 	srvPhone.Close()
 	moved := listen(t, phone)
 	if err := phone.e.SyncNow(phone.ctx, nil); err != nil {
@@ -120,7 +120,7 @@ func TestPeersFollowEachOtherToNewAddresses(t *testing.T) {
 		t.Fatalf("desktop dials the phone at %q, want %q", got, moved.URL)
 	}
 
-	// A rename shows up on the other device with the next sync.
+	// A rename shows up on the other device at the next sync.
 	if err := phone.e.SetName(phone.ctx, "Shozikan's Pixel"); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestPeersFollowEachOtherToNewAddresses(t *testing.T) {
 		t.Fatalf("desktop shows %+v after the rename", peers)
 	}
 
-	// An address the user typed, like a hostname behind a proxy, is left alone.
+	// A user-typed address, like a hostname behind a proxy, is left alone.
 	hub.exec(`UPDATE sync_peers SET address = 'https://phone.example' WHERE node = ?`, phone.e.Node())
 	if err := phone.e.SyncNow(phone.ctx, nil); err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestWakeRetriesAtOnce(t *testing.T) {
 	addr := srv.Listener.Addr().String()
 	srv.Close()
 	run(t, phone)
-	// Long enough for the retry wait to grow past what the check below allows.
+	// Long enough for the retry wait to grow past what the check allows.
 	time.Sleep(3 * time.Second)
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -244,7 +244,7 @@ func TestDeletionRecordsGoOnceEveryDeviceHasThem(t *testing.T) {
 		t.Fatal("title info stayed after the title left every library")
 	}
 
-	// A device nobody has heard from in a long time stops holding records back.
+	// A long-silent device stops holding records back.
 	d := newNode(t, "d", nil)
 	a.syncWith(d)
 	a.wall++
@@ -305,7 +305,7 @@ func TestAnUnreachablePeerWatchingUsIsLeftAlone(t *testing.T) {
 	if _, err := a.e.ConnectTo(a.ctx, nil, srvB.URL, code, b.e.Node()); err != nil {
 		t.Fatal(err)
 	}
-	// b can't reach a (NAT), but a watches b; b should stop dialing instead of retrying every tick.
+	// b can't reach a (NAT), but a watches b; b stops dialing instead of retrying every tick.
 	dead, _ := net.Listen("tcp", "127.0.0.1:0")
 	deadAddr := "http://" + dead.Addr().String()
 	dead.Close()

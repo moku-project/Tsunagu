@@ -61,7 +61,7 @@ func TestSnapWidth(t *testing.T) {
 	}
 }
 
-// A cover is shrunk once, reused while the original is unchanged, and remade when the original is replaced.
+// A cover is shrunk once, reused while unchanged, and remade when replaced.
 func TestThumbnailCachesUntilOriginalChanges(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "7.jpg")
 	writeTestImage(t, src, 1000, 1500, false)

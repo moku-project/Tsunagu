@@ -17,13 +17,13 @@ data class LoadedExtension(
     val source: Any,
     val classLoader: ClassLoader,
     val contentType: ContentType,
-    // The package for an extension's first language; "package#sourceId" for each other one.
+    // The package for the first language; "package#sourceId" for each other.
     val id: String = packageName,
 )
 
 class ExtensionLoadException(message: String) : Exception(message)
 
-// English first when there is one, so the language a title was added under before keeps the package as its id.
+// English first when present, so titles added under it keep the package as id.
 private fun <T> List<T>.preferredFirst(lang: (T) -> String): List<T> {
     val first = find { lang(it) == "en" } ?: return this
     return listOf(first) + (this - first)
@@ -56,7 +56,7 @@ object ExtensionLoader {
         return apk.apkMeta.packageName
     }
 
-    // Every language the extension offers, the one keyed by its package first.
+    // Every language offered, the package-keyed one first.
     fun load(file: File): List<LoadedExtension> {
         if (file.extension == "js") {
             return listOf(NovelPluginLoader.load(file))

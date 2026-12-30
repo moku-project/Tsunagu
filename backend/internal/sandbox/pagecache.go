@@ -39,7 +39,7 @@ func pageListGet(key string) ([]string, bool) {
 func pageListPut(key string, urls []string) {
 	pageListMu.Lock()
 	pageListStore[key] = pageListEntry{urls: urls, at: time.Now()}
-	// Sweep expired entries periodically so this doesn't grow unbounded.
+	// Sweep expired entries so this doesn't grow unbounded.
 	if len(pageListStore)%64 == 0 {
 		now := time.Now()
 		for k, e := range pageListStore {
@@ -51,14 +51,13 @@ func pageListPut(key string, urls []string) {
 	pageListMu.Unlock()
 }
 
-// clearPageLists forgets every cached list; a restarted sandbox no longer knows the requests behind them.
+// clearPageLists forgets cached lists; a restarted sandbox no longer knows their requests.
 func clearPageLists() {
 	pageListMu.Lock()
 	clear(pageListStore)
 	pageListMu.Unlock()
 }
 
-// InvalidatePageList drops any cached page URLs for a chapter.
 func InvalidatePageList(extensionID, sourceEntryID, sourceChapterID string) {
 	key := pageListKey(extensionID, sourceEntryID, sourceChapterID)
 	pageListMu.Lock()

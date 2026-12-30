@@ -29,7 +29,7 @@ type AddMetadataTagParams struct {
 	Spoiler  bool   `json:"spoiler"`
 }
 
-// A name listed twice keeps its strongest role and weight.
+// A duplicate name keeps its strongest role and weight.
 func (q *Queries) AddMetadataTag(ctx context.Context, arg AddMetadataTagParams) error {
 	_, err := q.db.ExecContext(ctx, addMetadataTag,
 		arg.MediaID,
@@ -330,7 +330,7 @@ type ListMediaToBackfillRow struct {
 	InLibrary int64 `json:"in_library"`
 }
 
-// Titles a source should look up in the background: the library first, then browsed titles of the kinds asked for, newest first.
+// Library first, then browsed titles of the asked kinds, newest first.
 func (q *Queries) ListMediaToBackfill(ctx context.Context, arg ListMediaToBackfillParams) ([]ListMediaToBackfillRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaToBackfill,
 		arg.Covers,
@@ -365,7 +365,7 @@ SELECT m.id, m.title, m.content_type,
     CAST(COALESCE(l.provider_id, '') AS TEXT) AS provider_id,
     CAST(COALESCE(l.locked, 0) AS INTEGER) AS locked,
     CAST(COALESCE(l.confidence, 0) AS REAL) AS confidence,
-    -- Who its sources and AniList say made it, to catch a name shared by an unrelated work.
+    -- Who its sources and AniList credit, to catch a name shared by an unrelated work.
     CAST(COALESCE((SELECT group_concat(x, char(10)) FROM (
         SELECT s.author AS x FROM media_sources s WHERE s.media_id = m.id
         UNION ALL SELECT s.artist FROM media_sources s WHERE s.media_id = m.id
@@ -397,7 +397,7 @@ type ListMediaToMatchRow struct {
 	Creators    string  `json:"creators"`
 }
 
-// Every title a source's download covers, browsed ones too, so genre search finds them.
+// Every title a source's download covers, browsed ones too, for genre search.
 func (q *Queries) ListMediaToMatch(ctx context.Context, arg ListMediaToMatchParams) ([]ListMediaToMatchRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaToMatch,
 		arg.Anilist,
@@ -560,7 +560,7 @@ UNION SELECT x.provider FROM metadata_misses x
 UNION SELECT t.provider FROM media_titles t WHERE t.origin = 'metadata'
 `
 
-// Every provider anything is stored under, to find those no longer on the server's list.
+// To find providers no longer on the server's list.
 func (q *Queries) ListMetadataProviders(ctx context.Context) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listMetadataProviders)
 	if err != nil {
@@ -696,7 +696,7 @@ JOIN metadata_dismissed d ON d.media_id = l.media_id AND d.provider = l.provider
 WHERE l.media_id = ? AND l.locked = 0
 `
 
-// Providers a title has an automatic match with and was also unlinked from, as happens when two titles merge.
+// Providers with an automatic match that the title was also unlinked from, as after a merge.
 func (q *Queries) ListUnlinkedAutomaticMatches(ctx context.Context, mediaID int64) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listUnlinkedAutomaticMatches, mediaID)
 	if err != nil {
@@ -761,7 +761,7 @@ type TiedAniListIDParams struct {
 	Anilist string `json:"anilist"`
 }
 
-// The AniList entry another provider's match ties a title to; empty when none does.
+// The AniList entry another provider's match ties a title to.
 func (q *Queries) TiedAniListID(ctx context.Context, arg TiedAniListIDParams) (string, error) {
 	row := q.db.QueryRowContext(ctx, tiedAniListID, arg.MediaID, arg.Anilist)
 	var column_1 string

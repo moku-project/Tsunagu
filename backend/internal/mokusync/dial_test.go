@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// closedAddress is an address where nothing listens, so connecting is refused at once.
+// closedAddress refuses connections at once.
 func closedAddress(t *testing.T) string {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -25,8 +25,7 @@ func closedAddress(t *testing.T) string {
 	return "http://" + addr
 }
 
-// silentAddress accepts connections but never answers, like a firewall that drops packets, without depending
-// on how the test machine routes unroutable addresses.
+// silentAddress accepts but never answers, like a dropping firewall, independent of routing.
 func silentAddress(t *testing.T) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
@@ -47,7 +46,7 @@ func TestReachUsesTheFirstAddressThatAnswers(t *testing.T) {
 	if got != good.URL {
 		t.Fatalf("reached %s, want %s", got, good.URL)
 	}
-	// Two silent addresses each hold their turn for one stagger; nothing waits out a timeout.
+	// Two silent addresses each hold one stagger; nothing waits out a timeout.
 	if took := time.Since(start); took > 2*time.Second {
 		t.Fatalf("took %v; dead addresses were tried one after another", took)
 	}

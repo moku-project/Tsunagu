@@ -16,7 +16,7 @@ func (r *mutationResolver) UpdateWebUI(ctx context.Context) (*model.WebUIStatus,
 	if r.Wu.Status().Custom {
 		return nil, errors.New("this server serves a custom WebUI build (webui_dir), which Tsunagu doesn't update")
 	}
-	// A dropped request mustn't abandon an install halfway; the result still lands in the status.
+	// A dropped request mustn't abandon an install; the result lands in the status.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
 	defer cancel()
 	st, _ := r.Wu.Update(ctx)

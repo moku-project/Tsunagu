@@ -14,7 +14,6 @@ func bytesField(b []byte, num protowire.Number, v []byte) []byte {
 	return protowire.AppendBytes(b, v)
 }
 
-// novelIndexPB is a one-extension index_v2 shaped like Example Novels's.
 func novelIndexPB() []byte {
 	var res []byte
 	res = bytesField(res, 501, []byte("https://example.com/novel.jar"))
@@ -73,8 +72,7 @@ func TestClassifyContentType(t *testing.T) {
 	}
 }
 
-// aniyomiIndexPB is shaped like Secozzi's: field 8 is a varint flag and the
-// sources sit in field 9.
+// aniyomiIndexPB is shaped like Secozzi's: field 8 is a flag and sources sit in field 9.
 func aniyomiIndexPB() []byte {
 	res := bytesField(nil, 1, []byte("https://example.com/anime.apk"))
 	src := bytesField(nil, 3, []byte("all"))

@@ -17,7 +17,7 @@ func (n *node) scalar(q string, args ...any) int64 {
 	return v
 }
 
-// attachSource gives title m a second source, as adding one in the app does.
+// attachSource gives title m a second source, as the app does.
 func (n *node) attachSource(m int, pkg, externalID string) {
 	n.exec(`INSERT INTO media_sources (media_id, package_name, external_id, priority)
 		SELECT id, ?, ?, 1 FROM media WHERE external_id = ?`, pkg, externalID, mediaExt(m))
@@ -48,7 +48,7 @@ func TestAddedSourceReachesTheOtherDevice(t *testing.T) {
 func TestAddedSourceMergesTheOtherDevicesCopy(t *testing.T) {
 	a := newNode(t, "a", nil)
 	b := newNode(t, "b", nil)
-	// b read the same work on another source, as a title of its own.
+	// b read the same work on another source as its own title.
 	b.exec(`INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, apk_url, installed)
 		VALUES (1, 'other.source', 'Other', '1', 'manga', 'en', 'o.apk', 1)`)
 	b.exec(`INSERT INTO media (extension_id, external_id, content_type, title, sync_key, added_at)
@@ -70,7 +70,7 @@ func TestAddedSourceMergesTheOtherDevicesCopy(t *testing.T) {
 		WHERE m.external_id = ? AND c.external_id = '/elsewhere/0/c9'`, mediaExt(0)); n != 1 {
 		t.Fatal("the merged copy's chapters aren't on the title")
 	}
-	// Changes still sent under the merged copy's key land on the title.
+	// Changes sent under the merged copy's key land on the title.
 	if id, ok, err := resolveMedia(b.ctx, b.db, "other.source"+KeySep+"/elsewhere/0"); err != nil || !ok ||
 		id != b.scalar(`SELECT id FROM media WHERE external_id = ?`, mediaExt(0)) {
 		t.Fatalf("merged key resolves to %d %v %v", id, ok, err)
@@ -100,8 +100,7 @@ func TestSourceOrderReachesTheOtherDevice(t *testing.T) {
 	}
 }
 
-// A source another device switched to arrives without chapters; the resolver fetches them so the title's
-// chapter list isn't left empty here.
+// A source switched to elsewhere arrives without chapters; the resolver fetches them.
 func TestSwitchedToSourceGetsItsChaptersFetched(t *testing.T) {
 	a := newNode(t, "a", []int{0})
 	b := newNode(t, "b", []int{0})
@@ -129,8 +128,7 @@ func TestSwitchedToSourceGetsItsChaptersFetched(t *testing.T) {
 	}
 }
 
-// A merge and then a split on one device: the other device ends with both titles again, and the split
-// title keeps its chapters and their progress rather than losing them with a removal.
+// A merge then split on one device leaves both titles elsewhere, keeping chapters and progress.
 func TestASplitOnOneDeviceSplitsOnTheOther(t *testing.T) {
 	a := newNode(t, "a", []int{0, 1})
 	b := newNode(t, "b", []int{0, 1})
@@ -179,8 +177,7 @@ func (r *rankLog) RecomputeMedia(_ context.Context, id int64) error {
 	return nil
 }
 
-// What a title's sources carry decides whether the content filter hides it, so a merge or split that
-// arrives from another device ranks the titles it touched again.
+// A merge or split from another device re-ranks the titles it touched.
 func TestTitlesAnotherDeviceRegroupedAreRankedAgain(t *testing.T) {
 	a := newNode(t, "a", []int{0, 1})
 	b := newNode(t, "b", []int{0, 1})

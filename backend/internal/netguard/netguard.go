@@ -12,12 +12,10 @@ import (
 
 var ErrBlocked = errors.New("destination address not allowed")
 
-// Internal reports whether ip belongs to this machine or a private network.
 func Internal(ip net.IP) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
 }
 
-// proxyPorts are the ports of HTTP proxies set in the environment.
 var proxyPorts = func() map[string]bool {
 	ports := map[string]bool{}
 	for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"} {
@@ -48,7 +46,6 @@ func Control(allowLoopback func(port string) bool) func(network, address string,
 	}
 }
 
-// Transport is an HTTP transport whose dials pass through Control.
 func Transport(allowLoopback func(port string) bool) *http.Transport {
 	return &http.Transport{
 		Proxy: http.ProxyFromEnvironment,

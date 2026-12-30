@@ -7,7 +7,6 @@ import (
 	"sort"
 )
 
-// VersionVector returns the highest seq this instance has from each origin.
 func (e *Engine) VersionVector(ctx context.Context) (VersionVector, error) {
 	return versionVector(ctx, e.db)
 }
@@ -30,7 +29,7 @@ func versionVector(ctx context.Context, q querier) (VersionVector, error) {
 	return vv, rows.Err()
 }
 
-// mergeVV adopts other's entries after a complete delta from it: everything it had is now reflected here.
+// mergeVV adopts other's entries after a complete delta: all it had is reflected here.
 func mergeVV(ctx context.Context, tx *sql.Tx, other VersionVector) error {
 	for origin, seq := range other {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sync_vv (origin, seq) VALUES (?, ?)

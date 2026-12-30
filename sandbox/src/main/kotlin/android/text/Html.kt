@@ -31,7 +31,7 @@ object Html {
         val out = StringBuilder()
         val spans = mutableListOf<Triple<Any, Int, Int>>()
 
-        // A block ends its line, then leaves a blank one unless flags ask for a single line break.
+        // A block ends its line, then leaves a blank one unless flags ask for a single break.
         fun breakBlock(separator: Int) {
             val wanted = if (flags and separator != 0) 1 else 2
             val have = out.length - out.trimEnd('\n').length

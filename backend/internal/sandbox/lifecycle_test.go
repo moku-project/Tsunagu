@@ -25,9 +25,7 @@ func (fakeSandbox) ListLoadedExtensions(context.Context, *sandboxv1.Empty) (*san
 	return &sandboxv1.ExtensionList{}, nil
 }
 
-// TestHelperSandbox stands in for the JVM when run as a child process: it
-// waits FAKE_SANDBOX_DELAY, then serves on SANDBOX_PORT. FAKE_SANDBOX_EXIT
-// makes it die at once instead.
+// TestHelperSandbox fakes the JVM: waits FAKE_SANDBOX_DELAY, serves on SANDBOX_PORT; FAKE_SANDBOX_EXIT dies at once.
 func TestHelperSandbox(t *testing.T) {
 	if os.Getenv("FAKE_SANDBOX") != "1" {
 		t.Skip("helper process")
@@ -87,9 +85,7 @@ func unusedPort(t *testing.T) int {
 	return p
 }
 
-// A request that gave up while the JVM was still booting used to leave it
-// without a client, and the next Ensure killed it as "exited unexpectedly"
-// and started over, so a slow machine never got a sandbox.
+// A request giving up mid-boot must not get the booting JVM killed and restarted.
 func TestEnsureWaitsForSlowBootAcrossRequests(t *testing.T) {
 	sc, spawns := newFakeSupervised(t, unusedPort(t), "FAKE_SANDBOX_DELAY=1500ms")
 
@@ -109,7 +105,7 @@ func TestEnsureWaitsForSlowBootAcrossRequests(t *testing.T) {
 	}
 }
 
-// A JVM that dies at startup used to go unnoticed for the whole 30 s wait.
+// A JVM dying at startup is noticed at once, not after the 30 s wait.
 func TestEnsureNoticesExitDuringStartup(t *testing.T) {
 	sc, _ := newFakeSupervised(t, unusedPort(t), "FAKE_SANDBOX_EXIT=1")
 	start := time.Now()
@@ -122,8 +118,7 @@ func TestEnsureNoticesExitDuringStartup(t *testing.T) {
 	}
 }
 
-// With the configured port held by another program, every start failed its
-// wait and was respawned on the same port forever.
+// A held configured port must not respawn on the same port forever.
 func TestEnsureUsesAnotherPortWhenTaken(t *testing.T) {
 	squatter, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -143,8 +138,7 @@ func TestEnsureUsesAnotherPortWhenTaken(t *testing.T) {
 	}
 }
 
-// A pid file left by a crash can name a pid the OS has since given to an
-// unrelated program; that program used to be killed on the next spawn.
+// A stale pid file naming a reused pid must not kill an unrelated program.
 func TestKillStalePidSparesUnrelatedProcess(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no sleep binary")
@@ -173,8 +167,7 @@ func TestKillStalePidSparesUnrelatedProcess(t *testing.T) {
 	}
 }
 
-// A sandbox killed by the system (the kernel's out-of-memory killer sends SIGKILL) is reported as such,
-// not as a bare "exited unexpectedly".
+// A sandbox killed by the system (OOM killer SIGKILL) is reported as such.
 func TestDescribeExit(t *testing.T) {
 	run := func(script string) *os.ProcessState {
 		cmd := exec.Command("sh", "-c", script)

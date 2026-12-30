@@ -19,7 +19,7 @@ const (
 
 const keyProviderOrder = "metadata.provider_order"
 
-// providerOrder is the server's metadata sources, in the order their details win; a failed read is an error, not an empty order.
+// providerOrder is the metadata sources in detail-winning order; a failed read errors, not empties.
 func providerOrder(ctx context.Context, q *sqlcgen.Queries) ([]string, error) {
 	v, err := q.GetSetting(ctx, keyProviderOrder)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -35,7 +35,7 @@ func providerOrder(ctx context.Context, q *sqlcgen.Queries) ([]string, error) {
 	return order, nil
 }
 
-// SetProviderOrder records the server's metadata sources; a change resolves every title again.
+// SetProviderOrder records the metadata sources; a change resolves every title again.
 func SetProviderOrder(ctx context.Context, q *sqlcgen.Queries, order []string) error {
 	v, err := json.Marshal(order)
 	if err != nil {
@@ -44,7 +44,6 @@ func SetProviderOrder(ctx context.Context, q *sqlcgen.Queries, order []string) e
 	return q.SetSetting(ctx, sqlcgen.SetSettingParams{Key: keyProviderOrder, Value: string(v)})
 }
 
-// SetSourceGenres replaces what a source lists as its entry's genres.
 func SetSourceGenres(ctx context.Context, q *sqlcgen.Queries, sourceID int64, genres []string) error {
 	if err := q.ClearSourceGenres(ctx, sourceID); err != nil {
 		return fmt.Errorf("clear genres of source %d: %w", sourceID, err)
@@ -57,7 +56,7 @@ func SetSourceGenres(ctx context.Context, q *sqlcgen.Queries, sourceID int64, ge
 	return nil
 }
 
-// Resolve rebuilds a title's details, genres and tags: providers in order first, then its active source.
+// Resolve rebuilds a title's details, genres and tags: providers in order, then its active source.
 func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 	order, err := providerOrder(ctx, q)
 	if err != nil {
@@ -97,7 +96,7 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 		}
 		return fromSource
 	}
-	// The source is checked on every refresh; a provider's status can be weeks old.
+	// The source is checked every refresh; a provider's status can be weeks old.
 	status := nullStatus(firstOf(src.Status, pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Status }, sql.NullString{})).String)
 	if err := q.SetResolvedDetails(ctx, sqlcgen.SetResolvedDetailsParams{
 		Description: pick(func(r sqlcgen.MetadataRecord) sql.NullString { return r.Description }, sql.NullString{}),
@@ -124,7 +123,6 @@ func Resolve(ctx context.Context, q *sqlcgen.Queries, mediaID int64) error {
 	return writeTags(ctx, q, mediaID, genres, tags)
 }
 
-// firstYear is the start year of the first provider in order that knows it.
 func firstYear(order []string, byProvider map[string]sqlcgen.MetadataRecord) sql.NullInt64 {
 	for _, p := range order {
 		if r, ok := byProvider[p]; ok && r.StartYear.Valid {
@@ -139,7 +137,7 @@ type weighted struct {
 	weight int64
 }
 
-// resolveTags maps the source's genres and the providers' names onto the vocabulary. A name anyone calls a genre is a genre.
+// resolveTags maps source genres and provider names onto the vocabulary; anything called a genre is one.
 func resolveTags(fromSource []string, listed []sqlcgen.MetadataTag, use map[string]bool) ([]string, []weighted) {
 	var genres []string
 	isGenre := map[string]bool{}
@@ -216,14 +214,14 @@ func writeTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, genres []
 	return nil
 }
 
-// Bump resolveVersion when the tag vocabulary or Resolve changes, so every title is resolved again once.
+// Bump resolveVersion when the vocabulary or Resolve changes, so every title resolves again once.
 const (
 	resolveVersion  = 5
 	keyResolvedWith = "metadata.resolved_with"
 	resolveBatch    = 200
 )
 
-// ResolveAll resolves every title again once the vocabulary or provider order changes; it reports whether it ran.
+// ResolveAll re-resolves every title after vocabulary or provider order changes; reports whether it ran.
 func (s *Store) ResolveAll(ctx context.Context) (bool, error) {
 	q := sqlcgen.New(s.db)
 	providers, err := providerOrder(ctx, q)
@@ -239,7 +237,7 @@ func (s *Store) ResolveAll(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	// In batches, so other writers aren't locked out for the whole pass.
+	// In batches, so other writers aren't locked out for the pass.
 	for start := 0; start < len(ids); start += resolveBatch {
 		if start > 0 && !db.LetWritersIn(ctx) {
 			return false, ctx.Err()

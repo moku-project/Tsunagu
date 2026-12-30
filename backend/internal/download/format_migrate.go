@@ -24,7 +24,6 @@ type MigrateFormatResult struct {
 	ChaptersAlreadyTarget int64
 }
 
-// MigrateMangaFormat repacks downloaded chapters between loose images and CBZ.
 func (m *Manager) MigrateMangaFormat(ctx context.Context, target string) (MigrateFormatResult, error) {
 	if target != "loose" && target != "cbz" {
 		return MigrateFormatResult{}, fmt.Errorf("unknown manga download format %q", target)

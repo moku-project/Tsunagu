@@ -8,7 +8,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// RemoveMetadata drops a provider's match for a title, with the cover it filled in, and resolves the title again.
+// RemoveMetadata drops a provider's match and the cover it filled, then resolves the title.
 func RemoveMetadata(ctx context.Context, q *sqlcgen.Queries, mediaID int64, provider string) error {
 	switch old, err := q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: provider}); {
 	case err == nil:
@@ -33,7 +33,7 @@ func RemoveMetadata(ctx context.Context, q *sqlcgen.Queries, mediaID int64, prov
 	return Resolve(ctx, q, mediaID)
 }
 
-// refillCover takes back the cover a provider filled in for a title, and fills in another provider's instead.
+// refillCover replaces a provider's filled cover with another provider's.
 func refillCover(ctx context.Context, q *sqlcgen.Queries, mediaID int64, provider, cover string) error {
 	if err := q.ClearFilledMediaCover(ctx, sqlcgen.ClearFilledMediaCoverParams{ID: mediaID, CoverPath: cover}); err != nil {
 		return err

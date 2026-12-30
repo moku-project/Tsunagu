@@ -221,7 +221,7 @@ func (r *Resolver) setMediaAutomation(ctx context.Context, mediaID int64, in mod
 	}
 	if !p.AutoDownload.Valid && !p.DownloadAhead.Valid && !p.DeleteOnRead.Valid && !p.DeleteDelayHours.Valid &&
 		!p.MaxKeepChapters.Valid && !p.PauseUpdates.Valid && !p.RefreshInterval.Valid {
-		// Nothing overridden: drop the row so the series simply inherits.
+		// Nothing overridden: drop the row so the series inherits.
 		if err := r.Q.DeleteMediaAutomation(ctx, mediaID); err != nil {
 			return nil, err
 		}

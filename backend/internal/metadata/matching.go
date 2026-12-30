@@ -10,7 +10,7 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// AutoEnrich looks a title up on every source that may match it automatically, in order, so later ones can follow its AniList match.
+// AutoEnrich tries every auto-matching source in order, so later ones can follow the AniList match.
 func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) {
 	for _, src := range m.sources {
 		if src.Lookup != nil && m.Enabled(ctx, src) {
@@ -19,7 +19,7 @@ func (m *Manager) AutoEnrich(ctx context.Context, mediaID int64) {
 	}
 }
 
-// autoMatch looks a title up on a source unless it's matched or unlinked there; patient skips titles missed lately.
+// autoMatch skips titles matched or unlinked there; patient skips recent misses.
 func (m *Manager) autoMatch(ctx context.Context, mediaID int64, src Source, patient bool) {
 	media, err := m.q.GetMedia(ctx, mediaID)
 	if err != nil || !src.covers(contentTypeOf(media)) || !m.mayAutoMatch(ctx, mediaID, src.Key) {
@@ -37,7 +37,7 @@ func (m *Manager) autoMatch(ctx context.Context, mediaID int64, src Source, pati
 	_, _ = m.tryMatch(ctx, media, src)
 }
 
-// tryMatch searches a source for a title and stores a confident match. A title it can't match, or can't store, counts as a miss.
+// tryMatch stores a confident match; anything else counts as a miss.
 func (m *Manager) tryMatch(ctx context.Context, media sqlcgen.Medium, src Source) (bool, error) {
 	best, score, err := m.findMatch(ctx, media, src)
 	if err != nil {
@@ -72,7 +72,7 @@ func (m *Manager) miss(ctx context.Context, mediaID int64, src Source) {
 
 const maxSearches = 3
 
-// findMatch searches a source by the title's names; an entry tied to the title's AniList match wins outright.
+// findMatch searches by the title's names; an entry tied to its AniList match wins outright.
 func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium, src Source) (Candidate, float64, error) {
 	if src.Key == AniList {
 		if id, err := m.q.TiedAniListID(ctx, sqlcgen.TiedAniListIDParams{MediaID: media.ID, Anilist: AniList}); err == nil && id != "" {
@@ -128,7 +128,6 @@ func (m *Manager) findMatch(ctx context.Context, media sqlcgen.Medium, src Sourc
 	return best, bestScore, nil
 }
 
-// mayAutoMatch reports whether a title has no match with a source and wasn't unlinked from it by hand.
 func (m *Manager) mayAutoMatch(ctx context.Context, mediaID int64, key string) bool {
 	if _, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: key}); err == nil {
 		return false
@@ -150,7 +149,7 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, c Candidate
 		if err != nil {
 			return sqlcgen.Medium{}, err
 		}
-		// An automatic match never replaces one picked by hand, or undoes an unlink made while it searched.
+		// An automatic match never replaces a manual one or undoes an unlink made meanwhile.
 		if now.Dismissed || now.Locked != 0 {
 			return m.q.GetMedia(ctx, mediaID)
 		}
@@ -158,7 +157,6 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, c Candidate
 	if err := WriteCandidate(ctx, qtx, mediaID, c, confidence, locked); err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	// A match picked by hand undoes an earlier unlink.
 	if locked {
 		if err := qtx.UndismissMetadata(ctx, sqlcgen.UndismissMetadataParams{MediaID: mediaID, Provider: provider}); err != nil {
 			return sqlcgen.Medium{}, err

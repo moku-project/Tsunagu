@@ -21,22 +21,21 @@ import (
 	"time"
 )
 
-// errUnauthorized means the peer no longer accepts this instance's token.
 var errUnauthorized = errors.New("this device is not paired there")
 
-// errWrongDevice means another instance answers at a peer's address, as when DHCP or NAT hands it to someone else.
+// errWrongDevice means another instance answers at a peer's address, as after DHCP or NAT reuse.
 var errWrongDevice = errors.New("a different device answers at this address")
 
-// nodeHeader names the instance answering a peer request, so a refusal can be told apart from a stranger's.
+// nodeHeader names the answering instance, so a refusal can be told from a stranger's.
 const nodeHeader = "X-Moku-Node"
 
-// defaultClient gives up on an unreachable address quickly, since a moved device is then looked for on the LAN.
+// defaultClient gives up quickly, since a moved device is then looked for on the LAN.
 var defaultClient = &http.Client{
 	Timeout:   60 * time.Second,
 	Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, IdleConnTimeout: 90 * time.Second},
 }
 
-// Routes under PeerPrefix authenticate with peer tokens instead of the user's session.
+// Peer routes authenticate with peer tokens instead of the user's session.
 const (
 	PeerPrefix    = "/api/sync/v1/peer/"
 	exchangePath  = PeerPrefix + "exchange"
@@ -45,15 +44,15 @@ const (
 	pairingTTL    = 10 * time.Minute
 	maxBodyBytes  = 64 << 20
 	pairingSymbol = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	// maxPairFailures wrong codes void every open code, so the LAN port can't be used to guess one.
+	// maxPairFailures wrong codes void every open code, so the port can't be used to guess.
 	maxPairFailures = 20
 )
 
-// Handler serves the sync API. Peer routes check peer tokens; the rest sit behind Tsunagu's own auth.
+// Handler serves the sync API: peer routes check peer tokens, the rest use Tsunagu's auth.
 type Handler struct {
 	E      *Engine
 	Client *http.Client
-	// PeerOnly serves just the peer routes, for the listener other devices reach.
+	// PeerOnly serves just the peer routes, for the LAN listener.
 	PeerOnly bool
 }
 
@@ -73,7 +72,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == previewPath && r.Method == http.MethodPost:
 		h.preview(w, r)
 	case r.URL.Path == helloPath && r.Method == http.MethodGet:
-		// The node is already public in the header and the mDNS advert; this just gives probes a 200.
+		// The node is already public in the header and mDNS; this just gives probes a 200.
 		writeJSON(w, r, map[string]string{"node": h.E.node})
 	case r.URL.Path == "/api/sync/v1/pairing-code" && r.Method == http.MethodPost:
 		h.pairingCode(w, r)
@@ -147,7 +146,7 @@ func (e *Engine) PairingCode(ctx context.Context) (string, time.Time, error) {
 	return string(code), expires, nil
 }
 
-// pairRequest also hands over a token for dialing the caller back, so either device can start a sync.
+// pairRequest also hands over a dial-back token, so either device can start a sync.
 type pairRequest struct {
 	Code   string `json:"code"`
 	Node   string `json:"node"`
@@ -167,7 +166,7 @@ func (e *Engine) acceptPairing(ctx context.Context, req pairRequest, host string
 	if req.Node == "" || req.Node == e.node {
 		return "", errors.New("invalid peer node")
 	}
-	// The other device checked who it previewed; pairing with anyone else would merge a library it never saw.
+	// The other device checked who it previewed; pairing with anyone else would merge an unseen library.
 	if req.Expect != "" && req.Expect != e.node {
 		return "", errors.New("this is not the device that was previewed")
 	}
@@ -192,7 +191,7 @@ func (e *Engine) acceptPairing(ctx context.Context, req pairRequest, host string
 	return token, err
 }
 
-// callerHost is the IP a request came from, or "" when a proxy sits between, since that IP isn't the device's.
+// callerHost is the request IP, or "" behind a proxy, since that IP isn't the device's.
 func callerHost(r *http.Request) string {
 	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Real-Ip"} {
 		if r.Header.Get(h) != "" {
@@ -206,7 +205,7 @@ func callerHost(r *http.Request) string {
 	return host
 }
 
-// dialBack is the address a caller at host listens on, or "" when it can't be reached that way.
+// dialBack is where a caller at host listens, or "" when unreachable that way.
 func dialBack(host string, port int) string {
 	ip := net.ParseIP(host)
 	if ip == nil || port <= 0 || port > 65535 || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
@@ -215,7 +214,7 @@ func dialBack(host string, port int) string {
 	return "http://" + net.JoinHostPort(ip.String(), strconv.Itoa(port))
 }
 
-// learnAddress follows a peer that dialed in from a new address, the way DHCP moves phones around.
+// learnAddress follows a peer that dialed in from a new address, as DHCP moves phones.
 func (e *Engine) learnAddress(ctx context.Context, node, host string, port int) error {
 	address := dialBack(host, port)
 	if address == "" {
@@ -275,14 +274,14 @@ func (h *Handler) connect(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, map[string]string{"node": node})
 }
 
-// Connect pairs with the instance at address and remembers it, so the runner keeps syncing with it.
+// Connect pairs with address and remembers it, so the runner keeps syncing.
 func (e *Engine) Connect(ctx context.Context, client *http.Client, address, code string) (string, error) {
 	return e.ConnectTo(ctx, client, address, code, "")
 }
 
 const DefaultSyncPort = "6008"
 
-// peerAddress accepts what people type: a bare host, host:port or a full URL, and returns scheme://host:port.
+// peerAddress accepts a bare host, host:port or full URL, and returns scheme://host:port.
 func peerAddress(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -346,13 +345,12 @@ func (e *Engine) ConnectAny(ctx context.Context, client *http.Client, address st
 	return resp.Node, err
 }
 
-// PeerStatus describes one paired instance.
 type PeerStatus struct {
 	Node       string `json:"node"`
 	Name       string `json:"name"`
 	Address    string `json:"address,omitempty"`
 	LastSeenAt int64  `json:"lastSeenAt,omitempty"`
-	// Online means the two are connected now, so changes on either reach the other within seconds.
+	// Online means connected now, so changes reach the other within seconds.
 	Online bool `json:"online"`
 }
 
@@ -384,12 +382,11 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, st)
 }
 
-// HTTPPeer reaches another Tsunagu over its sync API.
 type HTTPPeer struct {
 	Address string
 	Token   string
 	Client  *http.Client
-	// Node is the instance expected at Address; another one answering there isn't taken as unpairing.
+	// Node is the instance expected at Address; another answering there isn't taken as unpairing.
 	Node string
 }
 
@@ -473,7 +470,6 @@ func writeJSON(w http.ResponseWriter, r *http.Request, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// dialPeers lists paired instances this one connects to.
 func (e *Engine) dialPeers(ctx context.Context) ([]HTTPPeer, []string, error) {
 	rows, err := e.db.QueryContext(ctx, `SELECT node, address, dial_token FROM sync_peers WHERE address != '' AND dial_token != ''`)
 	if err != nil {

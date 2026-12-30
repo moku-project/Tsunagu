@@ -7,7 +7,7 @@ import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.ceil
 
-// Aniyomi's hlsdash rewraps fMP4 HLS as DASH without the codecs browsers need, so it goes back to HLS.
+// Aniyomi's hlsdash rewraps fMP4 HLS as DASH without browser codecs, so convert it back.
 internal class DashAsHls private constructor(private val root: Element, private val manifestUrl: String) {
     class Track(val playlist: String, val segments: List<String>)
 
@@ -75,7 +75,7 @@ internal class DashAsHls private constructor(private val root: Element, private 
         return resolve(base, fill(init, id, bandwidth, start, 0)) to segments
     }
 
-    // A SegmentTimeline as (time, duration) pairs, or null without one; a repeat to the period's end isn't supported.
+    // SegmentTimeline as (time, duration) pairs, or null; repeat-to-period-end isn't supported.
     private fun timeline(el: Element): List<Pair<Double, Double>>? {
         val timeline = children(el, "SegmentTimeline").firstOrNull() ?: return null
         var time = 0.0

@@ -1,4 +1,3 @@
-// Package logfile is a log file that rotates itself by size.
 package logfile
 
 import (
@@ -6,7 +5,6 @@ import (
 	"sync"
 )
 
-// DefaultMaxBytes is the size at which the log rotates.
 const DefaultMaxBytes = 10 << 20
 
 type Writer struct {
@@ -56,7 +54,6 @@ func (w *Writer) rotate() error {
 	return w.open()
 }
 
-// Write appends p, rotating first if p would take the file past its limit.
 func (w *Writer) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

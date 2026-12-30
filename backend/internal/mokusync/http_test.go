@@ -90,7 +90,7 @@ func TestExchangeRejectsUnknownTokens(t *testing.T) {
 			t.Errorf("%s: got %v, want 401", name, err)
 		}
 	}
-	// The phone's token doesn't let another node speak as itself.
+	// The phone's token doesn't let another node impersonate it.
 	peers, _, _ := phone.e.dialPeers(phone.ctx)
 	peers[0].Client = srv.Client()
 	if err := stranger.e.SyncWith(stranger.ctx, peers[0], hub.e.Node()); err == nil {

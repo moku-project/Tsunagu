@@ -1,4 +1,4 @@
-// Package animedb is the anime-offline-database: every anime with its names, tags and the sites that list it, downloaded weekly.
+// Package animedb is the anime-offline-database: every anime with names, tags and sites, downloaded weekly.
 package animedb
 
 import (
@@ -19,7 +19,7 @@ func Source() metadata.Source {
 		Covers:    []metadata.ContentType{metadata.Anime},
 		Download:  download{},
 		Optional:  true,
-		// About 6 MB a week, still more than a phone should spend unasked.
+		// About 6 MB a week, more than a phone should spend unasked.
 		OnByDefault: runtime.GOOS != "android",
 	}
 }

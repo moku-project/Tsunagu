@@ -9,13 +9,12 @@ import (
 	"tsunagu/backend/internal/titlematch"
 )
 
-// Name origins.
 const (
 	OriginSource   = "source"
 	OriginMetadata = "metadata"
 )
 
-// recordSourceName records what a source calls its entry, replacing what it called it before.
+// recordSourceName replaces what a source calls its entry.
 func recordSourceName(ctx context.Context, q *sqlcgen.Queries, src sqlcgen.MediaSource) error {
 	id := sql.NullInt64{Int64: src.ID, Valid: true}
 	if err := q.DeleteSourceTitleNames(ctx, id); err != nil {
@@ -24,7 +23,6 @@ func recordSourceName(ctx context.Context, q *sqlcgen.Queries, src sqlcgen.Media
 	return addName(ctx, q, src.MediaID, src.Title, sqlcgen.AddTitleNameParams{Origin: OriginSource, SourceID: id})
 }
 
-// SetMetadataNames replaces the names a title's match on a metadata provider lists.
 func SetMetadataNames(ctx context.Context, q *sqlcgen.Queries, mediaID int64, provider string, names []titlematch.Name) error {
 	if err := ClearMetadataNames(ctx, q, mediaID, provider); err != nil {
 		return err
@@ -42,7 +40,7 @@ func SetMetadataNames(ctx context.Context, q *sqlcgen.Queries, mediaID int64, pr
 	return nil
 }
 
-// ClearMetadataNames drops the names a title's match on a provider listed, for when the match goes.
+// ClearMetadataNames drops a provider match's names when the match goes.
 func ClearMetadataNames(ctx context.Context, q *sqlcgen.Queries, mediaID int64, provider string) error {
 	if err := q.DeleteMetadataTitleNames(ctx, sqlcgen.DeleteMetadataTitleNamesParams{MediaID: mediaID, Provider: provider}); err != nil {
 		return fmt.Errorf("clear %s names of title %d: %w", provider, mediaID, err)
@@ -50,7 +48,7 @@ func ClearMetadataNames(ctx context.Context, q *sqlcgen.Queries, mediaID int64, 
 	return nil
 }
 
-// addName adds one name with the origin fields of p; names that normalize to nothing aren't kept.
+// addName adds one name with p's origin fields; names normalizing to nothing are dropped.
 func addName(ctx context.Context, q *sqlcgen.Queries, mediaID int64, name string, p sqlcgen.AddTitleNameParams) error {
 	normalized := titlematch.Normalize(name)
 	if normalized == "" {

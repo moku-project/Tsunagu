@@ -29,19 +29,18 @@ type VideoProgress struct {
 	BytesPerSecond float64
 }
 
-// SetVideoEngine routes episode downloads through engine instead of ffmpeg; call before Start.
 func (m *Manager) SetVideoEngine(engine VideoDownloadEngine) { m.videoEngine = engine }
 
 func (m *Manager) downloadWithEngine(ctx context.Context, jobID int64, streamURL string, headers map[string]string, outputPath string) error {
 	_ = os.Remove(outputPath)
 	var last time.Time
 	report := func(p VideoProgress) {
-		// Engines can report per packet; the database only needs a few updates a second.
+		// Engines may report per packet; the database needs only a few updates a second.
 		if time.Since(last) < 500*time.Millisecond || p.Fraction <= 0 {
 			return
 		}
 		last = time.Now()
-		// 0.1 is set before the stream starts; keep below 1 until the file is recorded.
+		// 0.1 is set before the stream starts; stay below 1 until the file is recorded.
 		progress := 0.1 + 0.85*min(p.Fraction, 1)
 		if err := m.q.UpdateDownloadProgress(ctx, sqlcgen.UpdateDownloadProgressParams{
 			Status: "downloading", Progress: progress, ID: jobID,

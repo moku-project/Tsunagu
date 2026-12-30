@@ -6,7 +6,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// reuseAddr lets the responder share port 5353 with Windows' own mDNS service.
+// reuseAddr lets the responder share 5353 with Windows' mDNS service.
 func reuseAddr(_, _ string, c syscall.RawConn) error {
 	var err error
 	if ctlErr := c.Control(func(fd uintptr) {

@@ -82,8 +82,7 @@ func TestMigrateMangaFormatConvertsAllChapters(t *testing.T) {
 		}
 	}
 
-	// Migrating again with the same target should be a no-op (everything
-	// already at target), not a re-migration.
+	// Migrating again to the same target is a no-op.
 	res2, err := m.MigrateMangaFormat(context.Background(), "cbz")
 	if err != nil {
 		t.Fatalf("second migrate: %v", err)
@@ -110,10 +109,7 @@ func mustExec(t *testing.T, conn *sql.DB, query string, args ...any) {
 	}
 }
 
-// The local source's page rows point straight at the user's library. With the
-// default layout that library ({media}/local) sits inside the downloads folder
-// ({media}), so a migration that walked every page row repacked the user's own
-// images into CBZs and deleted the originals.
+// Local page rows point at the user's library, which by default sits inside downloads; never repack them.
 func TestMigrateMangaFormatLeavesLocalSourceAlone(t *testing.T) {
 	root := t.TempDir()
 	m, conn := newFormatTestManager(t, root)
@@ -128,8 +124,7 @@ func TestMigrateMangaFormatLeavesLocalSourceAlone(t *testing.T) {
 		mustExec(t, conn, `INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (1, ?, ?)`, p, path)
 	}
 
-	// A source title whose rows point outside the downloads folder (the user
-	// pointed them at their own files) must not be touched either.
+	// Rows pointing outside the downloads folder must not be touched either.
 	mustExec(t, conn, `INSERT INTO media (id, external_id, content_type, title) VALUES (2, 'ext:b', 'manga', 'B')`)
 	mustExec(t, conn, `INSERT INTO media_sources (id, media_id, kind, extension_id, package_name, external_id) SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END, m.extension_id, COALESCE((SELECT e.package_name FROM extensions e WHERE e.id = m.extension_id), ''), m.external_id FROM media m WHERE NOT EXISTS (SELECT 1 FROM media_sources s WHERE s.media_id = m.id); INSERT INTO chapters (id, media_id, source_id, external_id) VALUES (2, 2, 2, 'b1')`)
 	outside := filepath.Join(t.TempDir(), "elsewhere", "1.jpg")
@@ -160,8 +155,7 @@ func TestMigrateMangaFormatLeavesLocalSourceAlone(t *testing.T) {
 	}
 }
 
-// A CBZ entry named "../../x" used to be extracted with filepath.Join, writing
-// outside the chapter folder.
+// A CBZ entry like "../../x" must not extract outside the chapter folder.
 func TestMigrateMangaFormatRejectsUnsafeEntryNames(t *testing.T) {
 	for _, entry := range []string{"../../escaped.jpg", "sub/../../escaped.jpg", "/abs/escaped.jpg", `..\escaped.jpg`, "sub/1.jpg"} {
 		t.Run(entry, func(t *testing.T) {

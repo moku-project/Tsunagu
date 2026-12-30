@@ -33,7 +33,6 @@ func newChapterIDs(before, after []sqlcgen.Chapter) []int64 {
 	return ids
 }
 
-// diffChapters returns newly listed chapters and known ones no longer listed.
 func diffChapters(before, after []sqlcgen.Chapter) (fresh, stale []sqlcgen.Chapter) {
 	known := make(map[string]bool, len(before))
 	for _, ch := range before {
@@ -54,7 +53,7 @@ func diffChapters(before, after []sqlcgen.Chapter) (fresh, stale []sqlcgen.Chapt
 	return fresh, stale
 }
 
-// pruneStaleChapters moves state from replaced chapters and drops the rest unless downloaded.
+// pruneStaleChapters moves state off replaced chapters and drops the rest unless downloaded.
 func pruneStaleChapters(ctx context.Context, q *sqlcgen.Queries, before, after []sqlcgen.Chapter) error {
 	fresh, stale := diffChapters(before, after)
 	// Far fewer chapters means the source is more likely failing.
@@ -292,14 +291,14 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 		return fmt.Errorf("%s isn't installed", ext.Name)
 	}
 	if ext.ContentType == contenttype.Anime && !src.HasSeasons.Valid {
-		// Episodes are still worth fetching when the details aren't; whether it has seasons is learned next time.
+		// Episodes are worth fetching when details aren't; seasons are learned next time.
 		if details, err := c.GetDetails(ctx, ext.PackageName, src.ExternalID); err != nil {
 			log.Printf("sync: get details for %s/%s: %v", ext.PackageName, src.ExternalID, err)
 		} else if src, err = s.learnSeasons(ctx, src, details); err != nil {
 			return err
 		}
 	}
-	// A series' episodes belong to its seasons, each a title of its own.
+	// A series' episodes belong to its seasons, each its own title.
 	if src.HasSeasons.Bool {
 		return nil
 	}
@@ -362,9 +361,9 @@ func (s *Syncer) syncSourceChapters(ctx context.Context, c *sandbox.Client, src 
 	return tx.Commit()
 }
 
-// RecordProgress also reports whether this call is the one that finished the chapter, so callers react once.
+// RecordProgress reports whether this call finished the chapter, so callers react once.
 func (s *Syncer) RecordProgress(ctx context.Context, libraryEntryID, chapterID int64, progress float64, completed bool, positionSeconds, durationSeconds *float64) (sqlcgen.ReadingProgress, bool, error) {
-	// The check and the write share a transaction, so two completions arriving together count once.
+	// Check and write share a transaction, so simultaneous completions count once.
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return sqlcgen.ReadingProgress{}, false, err

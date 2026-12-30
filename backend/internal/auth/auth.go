@@ -194,7 +194,6 @@ func verifyToken(secret []byte, token string) bool {
 	return hmac.Equal(mac.Sum(nil), got)
 }
 
-// rotateSecretLocked requires m.mu to be held.
 func (m *Manager) rotateSecretLocked(ctx context.Context) error {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
@@ -207,7 +206,6 @@ func (m *Manager) rotateSecretLocked(ctx context.Context) error {
 	return nil
 }
 
-// TooManyAttemptsError is returned while an address is locked out.
 type TooManyAttemptsError struct{ RetryAfter time.Duration }
 
 func (e *TooManyAttemptsError) Error() string {
@@ -220,7 +218,6 @@ const (
 	forgetFailure = time.Hour
 )
 
-// loginLimiter counts failed logins per address.
 type loginLimiter struct {
 	mu    sync.Mutex
 	addrs map[string]*failures

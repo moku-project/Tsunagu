@@ -17,16 +17,16 @@ import (
 
 const indexFile = "tsunagu-index.sqlite"
 
-// indexVersion changes with nameKeys or the index's tables; an index of another version is rebuilt from the dump.
+// indexVersion changes with nameKeys or the index tables; other versions are rebuilt.
 const indexVersion = 2
 
-// kept is a dump left on disk after its import, with an index of its names and AniList entries so one title matches without reading it whole.
+// kept is a dump left after import, indexed by names and AniList entries for single-title matching.
 type kept struct {
 	dump  metadata.Dump
 	index *sql.DB
 }
 
-// openKept opens the dump kept in dir; rebuilt says its index was of another version and made again.
+// openKept opens the dump in dir; rebuilt says the index was remade.
 func openKept(ctx context.Context, dl metadata.Download, dir string) (k *kept, rebuilt bool, err error) {
 	path := filepath.Join(dir, indexFile)
 	if _, err := os.Stat(path); err != nil {
@@ -75,7 +75,6 @@ func (k *kept) Close() {
 	k.index.Close()
 }
 
-// buildIndex writes the index of a dump into dir, keyed the way matching compares names.
 func buildIndex(ctx context.Context, d metadata.Dump, dir string) error {
 	conn, err := db.OpenRaw(filepath.Join(dir, indexFile))
 	if err != nil {
@@ -126,7 +125,6 @@ func buildIndex(ctx context.Context, d metadata.Dump, dir string) error {
 	return tx.Commit()
 }
 
-// match matches those of ids with no match yet against the kept dump.
 func (k *kept) match(ctx context.Context, conn *sql.DB, src metadata.Source, ids []int64) (Result, error) {
 	ours, err := loadTitles(ctx, sqlcgen.New(conn), src, ids)
 	if err != nil {

@@ -29,7 +29,7 @@ func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, 
 	return m, nil
 }
 
-// migrationTimeout bounds one title: fetching its new source's details and chapters can hang on a slow site.
+// migrationTimeout bounds one title; a slow site can hang its details and chapters.
 const migrationTimeout = 3 * time.Minute
 
 type migrations struct {

@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// statusWords maps each way sources and providers spell a status to the one spelling stored.
+// statusWords maps every status spelling to the one stored.
 var statusWords = map[string]string{
 	"ongoing": "Ongoing", "releasing": "Ongoing", "publishing": "Ongoing", "airing": "Ongoing", "currently airing": "Ongoing",
 	"completed": "Completed", "complete": "Completed", "finished": "Completed", "publishing finished": "Completed", "finished airing": "Completed", "ended": "Completed",
@@ -16,7 +16,7 @@ var statusWords = map[string]string{
 	"unknown":  "",
 }
 
-// Status gives the stored spelling of a status; one no source has used before is kept as written.
+// Status gives the stored spelling; unknown ones are kept as written.
 func Status(s string) string {
 	key := strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("_", " ", "-", " ").Replace(s))), " ")
 	if v, ok := statusWords[key]; ok {

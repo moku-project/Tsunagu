@@ -42,11 +42,11 @@ type SupervisedClient struct {
 	heapMB            int
 	flaresolverrURLFn func() string
 
-	// buildCmd makes the sandbox command listening on port; tests replace it.
+	// buildCmd builds the sandbox command for port; tests replace it.
 	buildCmd     func(port int) (*exec.Cmd, error)
 	readyTimeout time.Duration
 
-	// life outlives requests so one giving up doesn't kill a still-booting JVM.
+	// life outlives requests so one giving up doesn't kill a booting JVM.
 	life     context.Context
 	stopLife context.CancelFunc
 
@@ -63,7 +63,6 @@ type SupervisedClient struct {
 	stopReaper chan struct{}
 }
 
-// start is one attempt to bring the sandbox up; done closes when it ends.
 type start struct {
 	done   chan struct{}
 	client *Client
@@ -79,7 +78,7 @@ type SupervisedConfig struct {
 	Addr          string
 	// Token is sent with every call; an embedder's host checks it.
 	Token string
-	// External means the embedder runs the sandbox at Addr; it is never spawned.
+	// External means the embedder runs the sandbox at Addr; never spawned.
 	External            bool
 	IdleTimeout         time.Duration
 	HeapMB              int
@@ -228,10 +227,8 @@ func (sc *SupervisedClient) bringUp() (*Client, bool, error) {
 	return nil, false, err
 }
 
-// errExited means the sandbox process died before it answered.
 var errExited = errors.New("sandbox process exited during startup")
 
-// waitReady polls addr until the sandbox answers, ctx ends, or exited closes.
 func waitReady(ctx context.Context, addr, token string, exited <-chan struct{}) (*Client, error) {
 	backoff := 200 * time.Millisecond
 	for {
@@ -303,7 +300,6 @@ func (sc *SupervisedClient) killStalePid() {
 	_ = os.Remove(sc.pidFile())
 }
 
-// portFree reports whether nothing listens on the loopback port.
 func portFree(port int) bool {
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 	if err != nil {
@@ -364,7 +360,7 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 		"-XX:+ExitOnOutOfMemoryError",
 		"-XX:+HeapDumpOnOutOfMemoryError",
 		"-XX:HeapDumpPath="+filepath.Join(sc.storageDir, "sandbox-oom.hprof"),
-		// A crash report goes beside the heap dump rather than into whatever directory the server runs in.
+		// A crash report goes beside the heap dump, not the server's working directory.
 		"-XX:ErrorFile="+filepath.Join(sc.storageDir, "sandbox-crash-%p.log"),
 		// Java regex recurses per repetition; large-page scrapers overflow small stacks.
 		"-Xss64m",
@@ -389,7 +385,6 @@ func (sc *SupervisedClient) jvmCommand(port int) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// outOfMemoryExitCode is the status the JVM exits with under -XX:+ExitOnOutOfMemoryError.
 const outOfMemoryExitCode = 3
 
 func describeExit(state *os.ProcessState, heapMB int, storageDir string) string {
@@ -503,7 +498,7 @@ func (sc *SupervisedClient) killLocked() {
 	_ = os.Remove(sc.pidFile())
 }
 
-// Hold keeps the sandbox from being reaped as idle until release is called.
+// Hold keeps the sandbox from idle reaping until release is called.
 func (sc *SupervisedClient) Hold() (release func()) {
 	sc.mu.Lock()
 	sc.holds++
@@ -520,7 +515,7 @@ func (sc *SupervisedClient) Hold() (release func()) {
 	}
 }
 
-// SetSpawnOptions changes settings the sandbox only reads at startup; call Restart to apply them.
+// SetSpawnOptions changes startup-only settings; call Restart to apply them.
 func (sc *SupervisedClient) SetSpawnOptions(novelEnabled bool, heapMB int) {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
@@ -528,7 +523,7 @@ func (sc *SupervisedClient) SetSpawnOptions(novelEnabled bool, heapMB int) {
 	sc.heapMB = heapMB
 }
 
-// Restart kills the running process so the next Ensure respawns it with fresh env vars.
+// Restart kills the process so the next Ensure respawns it with fresh env vars.
 func (sc *SupervisedClient) Restart() {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
@@ -539,7 +534,6 @@ func (sc *SupervisedClient) Restart() {
 	sc.killLocked()
 }
 
-// ErrHostNotAttached is returned while an external sandbox has no address yet.
 var ErrHostNotAttached = errors.New("extension host not attached yet")
 
 // Attach points an external sandbox at the embedder's host, which may start later or move ports.

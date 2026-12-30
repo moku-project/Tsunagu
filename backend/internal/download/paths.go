@@ -124,10 +124,8 @@ func chapterFolderName(contentType string, title sql.NullString, number sql.Null
 	}
 }
 
-// stagingDir is where a chapter is written until it is complete.
 func stagingDir(chapterDir string) string { return chapterDir + ".part" }
 
-// newStage makes an empty staging folder for chapterDir.
 func newStage(chapterDir string) (string, error) {
 	stage := stagingDir(chapterDir)
 	if err := os.RemoveAll(stage); err != nil {

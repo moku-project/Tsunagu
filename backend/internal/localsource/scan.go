@@ -57,10 +57,8 @@ func (s *Scanner) inTx(ctx context.Context, fn func(*sqlcgen.Queries) error) err
 	return tx.Commit()
 }
 
-// ExtensionName marks a local-source title in media.extension_name.
 const ExtensionName = "Local"
 
-// chapterWriter writes one local title's chapter rows.
 type chapterWriter struct {
 	q          *sqlcgen.Queries
 	mediaID    int64
@@ -220,7 +218,7 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 				err     error
 			)
 			ext := strings.ToLower(filepath.Ext(chapName))
-			// One transaction per chapter: a bad file rolls back only itself and the scan goes on.
+			// One transaction per chapter: a bad file rolls back only itself.
 			err = s.inTx(ctx, func(q *sqlcgen.Queries) error {
 				w := chapterWriter{q: q, mediaID: media.ID, sourceID: src.ID, externalID: externalID}
 				var err error
@@ -250,7 +248,7 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 			}
 			res.FilesLinked += linked
 		}
-		// A title with a failed chapter keeps no stamp, so the next scan tries it again.
+		// A title with a failed chapter keeps no stamp, so the next scan retries it.
 		if !failed && stamp != "" {
 			if err := s.q.SetLocalTitleStamp(ctx, sqlcgen.SetLocalTitleStampParams{Path: titleDir, MediaID: media.ID, Stamp: stamp}); err != nil {
 				log.Printf("local source: recording scan of %q: %v", title, err)
@@ -510,7 +508,7 @@ func (p *pruner) gone(path string) bool {
 func (s *Scanner) prune(ctx context.Context) (int, error) {
 	n := 0
 	root := s.LocalDir()
-	// A missing root is likely an unmounted drive; don't prune every row.
+	// A missing root is likely an unmounted drive; don't prune.
 	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
 		return 0, nil
 	}
@@ -669,7 +667,7 @@ func leadingDigits(s string) (int64, string) {
 	return v, s[i:]
 }
 
-// titleStamp sums up a title's chapter files and chapter folders' files by name, size and mtime; "" if one can't be read.
+// titleStamp sums a title's files by name, size and mtime; "" if one can't be read.
 func titleStamp(dir string, names []string) string {
 	h := fnv.New64a()
 	for _, n := range names {

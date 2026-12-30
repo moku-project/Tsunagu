@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// The log was only checked for size at startup, so a server left running
-// grew it without limit.
+// The log rotates by size while running, not only at startup.
 func TestRotatesWhileRunning(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "tsunagu.log")
 	w, err := Open(path, 100, 0o644)

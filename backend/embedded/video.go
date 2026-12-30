@@ -13,7 +13,7 @@ type VideoObserver interface {
 	Progress(fraction float64, bytes int64, bytesPerSecond float64)
 }
 
-// VideoEngine downloads an episode in-process (iOS has no ffmpeg executable) and must write a complete MP4 or fail.
+// VideoEngine downloads an episode in-process (iOS has no ffmpeg) and must write a complete MP4 or fail.
 type VideoEngine interface {
 	Process(url, headersJSON, outputPath string, observer VideoObserver) error
 }

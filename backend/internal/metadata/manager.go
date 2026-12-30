@@ -17,13 +17,12 @@ type Recomputer interface {
 	RecomputeMedia(ctx context.Context, mediaID int64) error
 }
 
-// Local matches titles against a source's database kept on disk.
 type Local interface {
-	// MatchTitles matches those of ids with no match yet, and gives the ones it matched; none when nothing is kept.
+	// MatchTitles matches unmatched ids and returns those matched; none when nothing is kept.
 	MatchTitles(ctx context.Context, ids []int64) []int64
 }
 
-// Manager matches titles with the server's sources, listed in the order their details win.
+// Manager matches titles with the server's sources, in the order their details win.
 type Manager struct {
 	db        *sql.DB
 	q         *sqlcgen.Queries
@@ -41,15 +40,13 @@ func NewManager(db *sql.DB, q *sqlcgen.Queries, sources []Source, r Recomputer) 
 	return &Manager{db: db, q: q, sources: sources, recompute: r, locals: map[string]Local{}, stored: make(chan struct{}, 1), lookups: make(chan int64, lookupQueue), pending: map[int64]bool{}}
 }
 
-// UseLocal tries a source's kept database before looking titles up online; call it before matching starts.
+// UseLocal tries a source's kept database before online lookups; call before matching starts.
 func (m *Manager) UseLocal(key string, l Local) { m.locals[key] = l }
 
-// SettingKey is where a source keeps one of its settings.
 func SettingKey(source, name string) string { return "source." + source + "." + name }
 
 func (m *Manager) Sources() []Source { return m.sources }
 
-// First picks the link on the earliest source in order, or nil.
 func (m *Manager) First(links []sqlcgen.MetadataLink) *sqlcgen.MetadataLink {
 	for _, src := range m.sources {
 		for i := range links {
@@ -70,7 +67,6 @@ func (m *Manager) Source(key string) (Source, error) {
 	return Source{}, fmt.Errorf("unknown metadata source %q", key)
 }
 
-// lookup gives a source that is on and can look up single titles.
 func (m *Manager) lookup(ctx context.Context, key string) (Source, error) {
 	src, err := m.Source(key)
 	switch {
@@ -84,13 +80,12 @@ func (m *Manager) lookup(ctx context.Context, key string) (Source, error) {
 	return src, nil
 }
 
-// Enabled reports whether a source is on; only optional sources can be off.
 func (m *Manager) Enabled(ctx context.Context, src Source) bool {
 	on, _ := m.Switch(ctx, src, "enabled")
 	return on
 }
 
-// Switch reads one of a source's switches, "enabled" or "keep"; an error means it couldn't be read.
+// Switch reads "enabled" or "keep"; an error means it couldn't be read.
 func (m *Manager) Switch(ctx context.Context, src Source, name string) (bool, error) {
 	switch {
 	case name == "enabled" && !src.Optional:
@@ -143,7 +138,7 @@ func (m *Manager) Search(ctx context.Context, key, query string, ct ContentType)
 	return src.Lookup.Search(ctx, query, ct)
 }
 
-// Apply matches a title by hand to an entry, which nothing automatic then replaces.
+// Apply matches a title by hand; nothing automatic replaces it.
 func (m *Manager) Apply(ctx context.Context, mediaID int64, key, providerID string) (sqlcgen.Medium, error) {
 	src, err := m.lookup(ctx, key)
 	if err != nil {
@@ -156,7 +151,6 @@ func (m *Manager) Apply(ctx context.Context, mediaID int64, key, providerID stri
 	return m.applyCandidate(ctx, mediaID, *cand, 1, true)
 }
 
-// Refresh fetches the entry a title is matched to again.
 func (m *Manager) Refresh(ctx context.Context, mediaID int64, key string) (sqlcgen.Medium, error) {
 	src, err := m.lookup(ctx, key)
 	if err != nil {
@@ -165,7 +159,6 @@ func (m *Manager) Refresh(ctx context.Context, mediaID int64, key string) (sqlcg
 	return m.refetch(ctx, mediaID, src)
 }
 
-// refetch fetches the entry a title is matched to again, keeping how sure and how fixed the match is.
 func (m *Manager) refetch(ctx context.Context, mediaID int64, src Source) (sqlcgen.Medium, error) {
 	link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: src.Key})
 	if err != nil {
@@ -178,7 +171,7 @@ func (m *Manager) refetch(ctx context.Context, mediaID int64, src Source) (sqlcg
 	return m.applyCandidate(ctx, mediaID, *cand, link.Confidence, link.Locked != 0)
 }
 
-// Unlink drops a title's match with a source, and keeps it unmatched there until one is picked by hand.
+// Unlink drops a match and keeps the title unmatched there until picked by hand.
 func (m *Manager) Unlink(ctx context.Context, mediaID int64, key string) error {
 	if _, err := m.Source(key); err != nil {
 		return err
@@ -202,7 +195,7 @@ func (m *Manager) Unlink(ctx context.Context, mediaID int64, key string) error {
 	return nil
 }
 
-// AllowAutomatic undoes an unlink and looks for a match right away; a source without lookups matches it on its next download.
+// AllowAutomatic undoes an unlink and rematches now; download-only sources match on their next download.
 func (m *Manager) AllowAutomatic(ctx context.Context, mediaID int64, key string) error {
 	src, err := m.Source(key)
 	if err != nil {
@@ -227,7 +220,7 @@ func (m *Manager) matchNow(ctx context.Context, mediaID int64, src Source) {
 	}
 }
 
-// MatchDecided fills in a match another device decided: the entry it picked, or an automatic one once it allowed that again.
+// MatchDecided applies another device's choice: its picked entry, or automatic again.
 func (m *Manager) MatchDecided(ctx context.Context, mediaID int64, key string) {
 	src, err := m.Source(key)
 	if err != nil {
@@ -239,7 +232,7 @@ func (m *Manager) MatchDecided(ctx context.Context, mediaID int64, key string) {
 			return
 		}
 		switch {
-		// A source without lookups fills a picked entry in on its next download; one switched off isn't contacted.
+		// Download-only sources fill picked entries on their next download; disabled ones aren't contacted.
 		case now.Locked != 0 && src.Lookup != nil && m.Enabled(ctx, src):
 			if _, err := m.refetch(ctx, mediaID, src); err != nil {
 				log.Printf("metadata: fetch the %s entry another device picked for media %d: %v", key, mediaID, err)
@@ -252,7 +245,6 @@ func (m *Manager) MatchDecided(ctx context.Context, mediaID int64, key string) {
 	}()
 }
 
-// Link is a title's AniList match, if it has one.
 func (m *Manager) Link(ctx context.Context, mediaID int64) (*sqlcgen.MetadataLink, error) {
 	link, err := m.q.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: AniList})
 	if errors.Is(err, sql.ErrNoRows) {
@@ -264,16 +256,13 @@ func (m *Manager) Link(ctx context.Context, mediaID int64) (*sqlcgen.MetadataLin
 	return &link, nil
 }
 
-// ProviderState is a title's standing with one source.
 type ProviderState struct {
-	Source Source
-	Link   *sqlcgen.MetadataLink
-	// Enabled is the source's switch; one that's off isn't contacted.
+	Source    Source
+	Link      *sqlcgen.MetadataLink
 	Enabled   bool
 	Dismissed bool
 }
 
-// Providers lists every source that covers the title's kind of work, with its match.
 func (m *Manager) Providers(ctx context.Context, mediaID int64, ct ContentType) ([]ProviderState, error) {
 	links, err := m.q.ListMetadataLinksByMedia(ctx, mediaID)
 	if err != nil {
@@ -305,13 +294,12 @@ func (m *Manager) rerank(mediaID int64) {
 	}
 }
 
-// RefreshAll fetches each match a title has again, and looks for the ones it lacks.
 func (m *Manager) RefreshAll(ctx context.Context, mediaID int64, bulk bool) {
 	for _, src := range m.sources {
 		if src.Lookup == nil || !m.Enabled(ctx, src) {
 			continue
 		}
-		// Refreshing many titles leaves a source's download to keep them current, and titles missed lately alone.
+		// Bulk refreshes leave freshness to the source's download, and skip titles missed lately.
 		if bulk && src.Download != nil {
 			continue
 		}

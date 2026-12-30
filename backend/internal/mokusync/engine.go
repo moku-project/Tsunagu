@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 )
 
-// Engine owns this instance's sync state in the Tsunagu database.
 type Engine struct {
 	db     *sql.DB
 	node   string
@@ -25,30 +24,30 @@ type Engine struct {
 	name   string
 	hlc    *HLC
 	mu     sync.Mutex
-	// wall overrides the time local changes are stamped with; tests use it to stage concurrent edits.
+	// wall overrides local change stamps; tests use it to stage concurrent edits.
 	wall      func() int64
 	resolve   resolveState
 	resolver  Resolver
 	recompute Recomputer
 	matcher   Matcher
-	// regrouped are titles whose sources the last write moved or reordered; guarded by mu.
+	// regrouped are titles whose sources the last write moved; guarded by mu.
 	regrouped map[int64]bool
-	// decided are the matches the last write took from other devices; guarded by mu.
+	// decided are matches the last write took from other devices; guarded by mu.
 	decided []decided
 	notify  notifier
-	// newOps is set while a write stores ops this instance hadn't seen; guarded by mu.
+	// newOps is set while a write stores unseen ops; guarded by mu.
 	newOps bool
 	// remoteChanged tells the runner applied ops may have left titles to fetch.
 	remoteChanged atomic.Bool
-	// syncPort is the LAN port peers reach this instance on; 0 when it only dials out.
+	// syncPort is the LAN port peers reach; 0 when it only dials out.
 	syncPort atomic.Int32
-	// listenProblem says why other devices may not reach this one, like the sync port being taken; "" when fine.
+	// listenProblem says why others may not reach this one; "" when fine.
 	listenProblem atomic.Pointer[string]
 	discover      func(ctx context.Context, self string) ([]Nearby, error)
-	// unreachable counts dialed peers whose watcher is failing; discovery then looks for their new address.
+	// unreachable counts dialed peers with failing watchers; discovery then looks for their address.
 	unreachable  atomic.Int32
 	pairFailures atomic.Int32
-	// watchers are peers holding exchanges open with this instance; failing are peers this one can't reach.
+	// watchers hold exchanges open with this instance; failing are peers it can't reach.
 	watchers inbound
 	failing  sync.Map
 	firewall firewallCache
@@ -80,18 +79,17 @@ func (n *notifier) broadcast() {
 	}
 }
 
-// SetResolver lets the runner fetch library titles this instance doesn't have yet.
 func (e *Engine) SetResolver(r Resolver) { e.resolver = r }
 
-// Recomputer ranks a title for the content filter again; what its sources carry decides that.
+// Recomputer re-ranks a title for the content filter.
 type Recomputer interface {
 	RecomputeMedia(ctx context.Context, mediaID int64) error
 }
 
-// SetRecomputer re-ranks titles another device merged or split once they land here.
+// SetRecomputer re-ranks titles merged or split on another device.
 func (e *Engine) SetRecomputer(r Recomputer) { e.recompute = r }
 
-// FallbackPort is the port the peer listener took last time its own was in use; 0 when it never had to.
+// FallbackPort is the port taken last time the configured one was busy; 0 if never.
 func (e *Engine) FallbackPort(ctx context.Context) int {
 	v, _ := e.meta(ctx, e.db, "fallback_port")
 	n, _ := strconv.Atoi(v)
@@ -104,19 +102,17 @@ func (e *Engine) SetFallbackPort(ctx context.Context, port int) error {
 	return err
 }
 
-// SetSyncPort records the port the peer listener took and starts the firewall check, so the first status has it.
+// SetSyncPort records the listener's port and starts the firewall check.
 func (e *Engine) SetSyncPort(port int) {
 	e.syncPort.Store(int32(port))
 	e.Firewall()
 }
 
-// SyncPort is the port peers reach this instance on, or 0 when it only dials out.
 func (e *Engine) SyncPort() int { return int(e.syncPort.Load()) }
 
-// SetListenProblem records why other devices may fail to reach this one, for the apps to show; "" clears it.
+// SetListenProblem records why devices may fail to reach this one; "" clears it.
 func (e *Engine) SetListenProblem(msg string) { e.listenProblem.Store(&msg) }
 
-// ListenProblem is what SetListenProblem last recorded.
 func (e *Engine) ListenProblem() string {
 	if p := e.listenProblem.Load(); p != nil {
 		return *p
@@ -124,7 +120,6 @@ func (e *Engine) ListenProblem() string {
 	return ""
 }
 
-// SetDiscovery turns on finding instances on the local network; call before Run.
 func (e *Engine) SetDiscovery(find func(ctx context.Context, self string) ([]Nearby, error)) {
 	e.discover = find
 }
@@ -135,7 +130,6 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// Open loads or creates this instance's node ID, op counter and clock.
 func Open(ctx context.Context, db *sql.DB) (*Engine, error) {
 	e := &Engine{db: db, resolve: resolveState{failed: map[string]time.Time{}}}
 	node, err := e.meta(ctx, db, "node")
@@ -171,13 +165,13 @@ func (e *Engine) Name() string {
 	return e.name
 }
 
-// maxNameLength keeps a name readable in a list on a phone screen.
+// maxNameLength keeps a name readable on a phone.
 const maxNameLength = 40
 
-// ErrUnnamed is returned until someone names this device, so no other device sees it under a placeholder.
+// ErrUnnamed is returned until the device is named, so nobody sees a placeholder.
 var ErrUnnamed = errors.New("name this device before pairing it")
 
-// SetName changes the name other instances show for this one; they pick it up on their next sync.
+// SetName changes this device's name; peers pick it up on their next sync.
 func (e *Engine) SetName(ctx context.Context, name string) error {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {
@@ -223,7 +217,7 @@ func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 			e.matcher.MatchDecided(ctx, d.media, d.provider)
 		}
 	}
-	// Ranked after the lock is let go, so other syncs don't wait on the content filter.
+	// Ranked after the lock is released so other syncs don't wait on the filter.
 	if e.recompute != nil {
 		for id := range regrouped {
 			if err := e.recompute.RecomputeMedia(ctx, id); err != nil {
@@ -329,5 +323,5 @@ func splitKey(key string, parts int) ([]string, bool) {
 
 func nowMillis() int64 { return time.Now().UnixMilli() }
 
-// Named reports whether someone has named this device; pairing and announcing wait until then.
+// Named reports whether the device is named; pairing and announcing wait until then.
 func (e *Engine) Named() bool { return e.Name() != "" }

@@ -273,7 +273,7 @@ func perSegmentTag(t string) bool {
 		strings.HasPrefix(t, "#EXT-X-BYTERANGE")
 }
 
-// hasContentSegments reports whether any segment survives the ad filter; some hosts serve whole episodes from ad CDNs.
+// hasContentSegments reports whether any segment survives the ad filter; some hosts serve episodes from ad CDNs.
 func hasContentSegments(body []byte, base *url.URL) bool {
 	for _, line := range strings.Split(string(body), "\n") {
 		trimmed := strings.TrimSpace(line)

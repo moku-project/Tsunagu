@@ -31,8 +31,7 @@ func requestHost(h http.Handler, host, path string) int {
 	return rec.Code
 }
 
-// A page on a rebinding domain sends Origin == Host, which the origin check
-// accepted, so with no password it could drive the whole API.
+// A rebinding page sends Origin == Host; with no password it must not reach the API.
 func TestHostGuardBlocksRebinding(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	am := newAuth(t)
@@ -63,8 +62,7 @@ func TestHostGuardBlocksRebinding(t *testing.T) {
 	}
 }
 
-// With a password or token the API is protected anyway, and a server reached
-// by any name (a reverse proxy, a LAN DNS name) keeps working.
+// With a password or token, any host name (reverse proxy, LAN DNS) keeps working.
 func TestHostGuardAllowsAnyHostWithAuth(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	if got := requestHost(hostGuard("secret", "", "", newAuth(t), ok), "media.example.com", "/api/graphql"); got != http.StatusOK {

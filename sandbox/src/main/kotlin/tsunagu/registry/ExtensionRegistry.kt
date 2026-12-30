@@ -82,7 +82,7 @@ class ExtensionRegistry(
         return loaded
     }
 
-    // An id names one language of an extension; the file to load is the extension's, named by its package.
+    // An id names one language; the file to load is the extension's, by package.
     fun get(extensionId: String): LoadedExtension? {
         extensions[extensionId]?.let { return it }
         val packageName = extensionId.substringBefore('#')
@@ -117,7 +117,7 @@ class ExtensionRegistry(
         val target = targetFile(extensionId, ext)
         val upToDate = target.exists() &&
             (target.canonicalFile == sourceFile.canonicalFile || target.length() == sourceFile.length())
-        // Closing a loader mid-request breaks the call, so keep an up-to-date one.
+        // Closing a loader mid-request breaks the call, so keep a current one.
         if (upToDate && get(extensionId) != null) return languagesOf(extensionId)
         evict(extensionId)
         if (!upToDate) {

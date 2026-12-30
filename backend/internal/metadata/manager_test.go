@@ -37,7 +37,6 @@ func newTestManager(t *testing.T) (*Manager, context.Context) {
 	return m, context.Background()
 }
 
-// other is a second source, which follows AniList matches and searches without details.
 const other = "other"
 
 type noRerank struct{}

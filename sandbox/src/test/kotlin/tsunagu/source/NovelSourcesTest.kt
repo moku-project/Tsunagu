@@ -17,7 +17,7 @@ private open class MangaStub : HttpSource() {
     override val supportsLatest = false
 }
 
-// Like a ProGuarded Tsundoku extension: the method is there, the NovelSource interface isn't.
+// Like a ProGuarded Tsundoku extension: the method exists, the NovelSource interface doesn't.
 private class NovelStub : MangaStub() {
     @Suppress("unused")
     suspend fun fetchPageText(page: Page): String {

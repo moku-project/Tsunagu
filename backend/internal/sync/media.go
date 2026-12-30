@@ -59,7 +59,7 @@ func (s *Syncer) ResolveMedia(ctx context.Context, c *sandbox.Client, packageNam
 		return sqlcgen.Medium{}, fmt.Errorf("lookup extension %s: %w", packageName, err)
 	}
 
-	// The entry may be any of a title's sources, not just its active one: opening it opens the title.
+	// The entry may be any of a title's sources: opening it opens the title.
 	existing, err := s.q.GetMediaBySource(ctx, sqlcgen.GetMediaBySourceParams{
 		PackageName: packageName,
 		ExternalID:  sourceEntryID,
@@ -151,7 +151,6 @@ func (s *Syncer) RefreshMetadata(ctx context.Context, c *sandbox.Client, library
 		return sqlcgen.Medium{}, fmt.Errorf("list sources of media %d: %w", libraryEntryID, err)
 	}
 
-	// Details come from the active source.
 	if len(sources) == 0 || sources[0].Kind != "extension" || !sources[0].ExtensionID.Valid {
 		return sqlcgen.Medium{}, fmt.Errorf("library entry %d has no extension (extension was removed)", libraryEntryID)
 	}
@@ -181,7 +180,6 @@ func (s *Syncer) RefreshMetadata(ctx context.Context, c *sandbox.Client, library
 	return medium, nil
 }
 
-// recordDetails stores what a source's details call says about its entry.
 func (s *Syncer) recordDetails(ctx context.Context, ext sqlcgen.Extension, details *sandboxv1.EntryDetails) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	entry, src, err := s.titles.ForSource(ctx, listingFromDetails(ext, details))
 	if err != nil {
@@ -234,7 +232,7 @@ func (s *Syncer) detailsChanged(ctx context.Context, id int64) {
 	s.rerank(ctx, id)
 }
 
-// RecordPage stores the entries of a listed page the content filter allows, in one transaction, and returns them beside what each was stored as.
+// RecordPage stores a listed page's filter-allowed entries in one transaction and returns them with what each became.
 func (s *Syncer) RecordPage(ctx context.Context, ext sqlcgen.Extension, entries []*sandboxv1.EntrySummary) ([]*sandboxv1.EntrySummary, []titles.Found, error) {
 	kept := make([]*sandboxv1.EntrySummary, 0, len(entries))
 	listings := make([]titles.Listing, 0, len(entries))
@@ -248,10 +246,10 @@ func (s *Syncer) RecordPage(ctx context.Context, ext sqlcgen.Extension, entries 
 	if err != nil {
 		return nil, nil, err
 	}
-	// Most sources list no genres, so their details are fetched in the background.
+	// Most sources list no genres, so details are fetched in the background.
 	s.WakeDetailsFetch()
 	for _, f := range found {
-		// Stored titles are listed by genre, so they need the rank their genres give them.
+		// Stored titles are listed by genre, so they need their genre rank.
 		if f.GenresAdded {
 			s.rerank(ctx, f.Title.ID)
 		}
@@ -259,7 +257,7 @@ func (s *Syncer) RecordPage(ctx context.Context, ext sqlcgen.Extension, entries 
 	return kept, found, nil
 }
 
-// rerank ranks titles for the content filter again after what decides it changed.
+// rerank re-ranks titles for the content filter after their inputs changed.
 func (s *Syncer) rerank(ctx context.Context, ids ...int64) {
 	if s.recompute == nil {
 		return
@@ -277,7 +275,7 @@ func (s *Syncer) enrich(id int64) {
 	}
 }
 
-// hydrateWait caps the wait for a never-hydrated entry; past it the DB copy is served and the fetch keeps running.
+// hydrateWait caps the wait for a never-hydrated entry; past it the DB copy is served while the fetch runs.
 const hydrateWait = 400 * time.Millisecond
 
 func (s *Syncer) EnsureHydrated(ctx context.Context, sc *sandbox.SupervisedClient, id int64) (sqlcgen.Medium, error) {

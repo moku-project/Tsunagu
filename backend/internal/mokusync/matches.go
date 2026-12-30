@@ -10,21 +10,20 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// KindTitleMatch is a title's metadata match with one provider, as decided by hand.
+// KindTitleMatch is a title's manual metadata match with one provider.
 const KindTitleMatch = "title_match" // key: title key; field: provider; value a MatchChoice
 
-// MatchChoice is an entry picked by hand, an unlink (None), or neither: matching is automatic.
+// MatchChoice is a manual entry, an unlink (None), or neither: automatic.
 type MatchChoice struct {
 	ID   string `json:"id,omitempty"`
 	None bool   `json:"none,omitempty"`
 }
 
-// Matcher fetches what a match decided on another device needs, once the write that brought it is committed.
+// Matcher fetches what another device's match needs once the bringing write commits.
 type Matcher interface {
 	MatchDecided(ctx context.Context, mediaID int64, provider string)
 }
 
-// SetMatcher fills in matches another device picked or set back to automatic.
 func (e *Engine) SetMatcher(m Matcher) { e.matcher = m }
 
 type decided struct {
@@ -53,7 +52,7 @@ func (e *Engine) captureTitleMatch(ctx context.Context, tx *sql.Tx, d dirtyRow, 
 	return e.emitSet(ctx, tx, KindTitleMatch, d.key, d.field, mustJSON(c), wall)
 }
 
-// projectTitleMatch writes another device's decision; fetching a picked entry waits for the Matcher.
+// projectTitleMatch writes another device's decision; fetching waits for the Matcher.
 func (e *Engine) projectTitleMatch(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
 	mediaID, ok, err := resolveMedia(ctx, tx, t.key)
 	if err != nil || !ok {

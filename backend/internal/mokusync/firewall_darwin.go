@@ -33,7 +33,7 @@ func (e *Engine) allowFirewall(ctx context.Context, port int) error {
 	if err != nil {
 		return err
 	}
-	// The path goes in as an argument so AppleScript quotes it for the shell.
+	// Passed as an argument so AppleScript quotes it for the shell.
 	script := []string{
 		"on run argv",
 		"set p to quoted form of item 1 of argv",

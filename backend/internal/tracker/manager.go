@@ -25,7 +25,6 @@ type Manager struct {
 	acctKeys map[int64]string
 }
 
-// services are the trackers on offer, in the order they are listed.
 func NewManager(q *sqlcgen.Queries, services []Service) *Manager {
 	m := &Manager{q: q, services: map[string]Service{}}
 	for _, s := range services {
@@ -92,7 +91,7 @@ func (m *Manager) Login(ctx context.Context, key, pasted string) (Info, error) {
 	return m.finishLogin(ctx, key, auth)
 }
 
-// Name is the display name of an offered tracker, or the key itself for one that isn't.
+// Name is an offered tracker's display name, else the key.
 func (m *Manager) Name(key string) string {
 	if svc, ok := m.services[key]; ok {
 		return svc.Name()
@@ -100,7 +99,6 @@ func (m *Manager) Name(key string) string {
 	return key
 }
 
-// CallbackPattern is where the server mounts ServeCallback.
 const CallbackPattern = "/api/tracker/{key}/callback"
 
 func callbackURL(publicURL, key string) string {
@@ -357,7 +355,7 @@ func (m *Manager) SyncMediaProgress(ctx context.Context, mediaID int64) {
 
 const keyLastPoll = "tracker_last_poll"
 
-// RunPolls reconciles every tracked title each interval, counting from the last poll so restarts don't poll again.
+// RunPolls reconciles tracked titles each interval, counting from the last poll across restarts.
 func (m *Manager) RunPolls(ctx context.Context, every time.Duration) {
 	for {
 		var last time.Time

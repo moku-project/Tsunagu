@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Resolver fetches a title and its chapters from its source, so synced values have rows to land on.
+// Resolver fetches a title and chapters from its source, so synced values have rows.
 type Resolver interface {
 	Resolve(ctx context.Context, packageName, externalID string) error
 }
@@ -21,11 +21,11 @@ const (
 type resolveState struct {
 	mu     sync.Mutex
 	failed map[string]time.Time
-	// Only new inserted rows can unblock pending values, so an unchanged count skips.
+	// Only new rows can unblock pending values, so an unchanged count skips.
 	rows int64
 }
 
-// ProjectPending applies synced values whose title, chapter or folder has appeared since they arrived.
+// ProjectPending applies synced values whose title, chapter or folder has appeared.
 func (e *Engine) ProjectPending(ctx context.Context) (int, error) {
 	var rows int64
 	if err := e.db.QueryRowContext(ctx, `SELECT CAST(value AS INTEGER) FROM sync_meta WHERE key = 'rows'`).Scan(&rows); err != nil {
@@ -218,7 +218,7 @@ func activeSourcesWithoutChapters(ctx context.Context, q querier, limit int) ([]
 	return out, rows.Err()
 }
 
-// PendingTitles counts library titles waiting for their source to be fetched here.
+// PendingTitles counts library titles waiting for their source to be fetched.
 func (e *Engine) PendingTitles(ctx context.Context) (int, error) {
 	var n int
 	err := e.db.QueryRowContext(ctx, `SELECT COUNT(DISTINCT p.field) FROM sync_pending p JOIN sync_set_adds a

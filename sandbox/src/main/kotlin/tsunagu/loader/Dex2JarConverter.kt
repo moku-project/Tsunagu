@@ -23,7 +23,7 @@ object Dex2JarConverter {
 
     private const val CONVERTING = "converting-"
 
-    // A different sandbox build may convert differently (BytecodeEditor's fixes), so its jars aren't reused.
+    // Another sandbox build may convert differently, so its jars aren't reused.
     private val buildId: String by lazy {
         runCatching {
             val jar = File(Dex2JarConverter::class.java.protectionDomain.codeSource.location.toURI())
@@ -39,7 +39,7 @@ object Dex2JarConverter {
         dir.mkdirs()
         val converting = File(dir, "$CONVERTING${UUID.randomUUID()}.jar")
         if (!convertTo(apk, converting.toPath())) {
-            // Usable but not fixed up; convert it again next time rather than keep it.
+            // Usable but unfixed; convert again next time.
             converting.deleteOnExit()
             return converting
         }
@@ -119,7 +119,7 @@ object Dex2JarConverter {
         return true
     }
 
-    // Extensions read their bundled files (assets, Java resources) through the classloader, as on Android.
+    // Extensions read bundled files through the classloader, as on Android.
     private fun copyResources(apk: ByteArray, jar: Path) {
         FileSystems.newFileSystem(jar).use { fs ->
             ZipInputStream(apk.inputStream()).use { zip ->
@@ -135,7 +135,7 @@ object Dex2JarConverter {
         }
     }
 
-    // The APK's signature covers files the jar no longer has, so the JVM would reject it.
+    // The APK signature covers files the jar no longer has, so the JVM would reject it.
     private fun isResource(name: String): Boolean = !DEX.matches(name) && !SIGNATURE.matches(name)
 
     private val DEX = Regex("""classes\d*\.dex""")

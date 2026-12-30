@@ -16,7 +16,6 @@ type RelocateResult struct {
 	NewPath    string
 }
 
-// Relocate points the scanner at a new local-source directory, optionally copying files.
 func (s *Scanner) Relocate(newPath string, migrate bool) (RelocateResult, error) {
 	trimmed := strings.TrimSpace(newPath)
 	if trimmed == "" {

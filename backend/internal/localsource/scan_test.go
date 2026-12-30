@@ -104,8 +104,7 @@ func TestScanCBZChapter(t *testing.T) {
 	if len(pages) != 3 {
 		t.Fatalf("got %d pages for Chapter 1, want 3", len(pages))
 	}
-	// Pages should be naturally sorted: 01, 02, 10 (not lexicographic 01, 02, 10 which happens
-	// to match here, so also check the page numbering assigns sequential 1..3).
+	// Pages are numbered 1..3 in natural sort order.
 	for i, p := range pages {
 		if p.PageNumber != int64(i+1) {
 			t.Errorf("page[%d].PageNumber = %d, want %d", i, p.PageNumber, i+1)
@@ -180,9 +179,7 @@ func TestScanCBZPruneOnDelete(t *testing.T) {
 		t.Fatalf("scan: %v", err)
 	}
 
-	// Delete the archive outright (without recreating it, so the chapter is
-	// no longer picked up by the scan) and confirm the now-orphaned page
-	// rows get pruned via gone()'s zip-aware existence check.
+	// Deleting the archive prunes its now-orphaned page rows.
 	if err := os.Remove(cbzPath); err != nil {
 		t.Fatalf("remove: %v", err)
 	}

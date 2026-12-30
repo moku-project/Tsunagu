@@ -23,7 +23,7 @@ object SourceHttpServers {
         servers.remove(sourceId)?.stop()
     }
 
-    // The registry drops a source before stopping its server, so a resolve finishing late can't start one again.
+    // The registry drops a source before stopping its server, so a late resolve can't restart it.
     private fun serverOf(source: AnimeHttpSource): HttpServer =
         servers.compute(source.id) { _, running ->
             check(registry?.holds(source) == true) { "source was unloaded" }

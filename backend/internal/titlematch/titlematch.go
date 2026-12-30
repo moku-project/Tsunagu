@@ -9,10 +9,9 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// Name is one name a work goes by.
 type Name struct {
 	Text string
-	// Kind says what sort of name it is, where known: english, romaji, native or synonym.
+	// Kind is english, romaji, native or synonym, where known.
 	Kind string
 }
 
@@ -22,7 +21,7 @@ func Normalize(s string) string {
 	for _, r := range norm.NFKD.String(s) {
 		switch {
 		case unicode.Is(unicode.Mn, r):
-			// accents and other combining marks, split off by NFKD
+			// Accents and other combining marks, split off by NFKD.
 		case unicode.IsLetter(r) || unicode.IsNumber(r):
 			b.WriteRune(unicode.ToLower(r))
 			space = false
@@ -33,7 +32,7 @@ func Normalize(s string) string {
 			}
 		}
 	}
-	// Recompose what NFKD split apart that isn't an accent: a Hangul syllable comes back as one letter.
+	// Recompose what NFKD split that isn't an accent, like Hangul syllables.
 	fields := strings.Fields(norm.NFC.String(b.String()))
 	for i, f := range fields {
 		if n, ok := roman[f]; ok {
@@ -75,7 +74,7 @@ var ignored = map[string]bool{
 	"novel": true, "ln": true, "wn": true,
 }
 
-// letters is a normalized title without its ignored words, for comparing the words of the name.
+// letters is a normalized title without ignored words.
 func letters(normalized string) string {
 	fields := strings.Fields(normalized)
 	out := fields[:0]
@@ -105,7 +104,7 @@ func Similarity(a, b string) float64 {
 	return s
 }
 
-// Best is the best Similarity between any name in as and any in bs, which are raw (not normalized).
+// Best is the best Similarity between any raw name in as and in bs.
 func Best(as, bs []string) float64 {
 	na, nb := normalizeAll(as), normalizeAll(bs)
 	best := 0.0

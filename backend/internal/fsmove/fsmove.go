@@ -1,4 +1,4 @@
-// Package fsmove moves media folders, comparing paths by file identity, not string.
+// Package fsmove moves media folders, comparing paths by file identity.
 package fsmove
 
 import (
@@ -15,7 +15,6 @@ import (
 	"strings"
 )
 
-// Relation says how two folders relate on disk.
 type Relation int
 
 const (
@@ -80,7 +79,6 @@ func lexicallyInside(parent, child string) bool {
 	return rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// Progress is called after each file is copied and checked.
 type Progress func(files, bytes int64)
 
 type Copied struct {
@@ -125,7 +123,6 @@ func CopyTree(ctx context.Context, src, dst string, progress Progress) (Copied, 
 	return out, err
 }
 
-// ErrSameFile means a source and its destination are one file on disk.
 var ErrSameFile = errors.New("source and destination are the same file")
 
 func copyChecked(src, dst string, info os.FileInfo) error {

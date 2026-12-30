@@ -16,7 +16,7 @@ class Application : ContextWrapper(null) {
             FileBackedSharedPreferences(File(prefsRoot, "$safe.json"))
         }
 
-    // No activity ever runs here, so there is nothing to report to the callbacks.
+    // No activity runs here, so there's nothing to report.
     fun registerActivityLifecycleCallbacks(callback: ActivityLifecycleCallbacks) = Unit
 
     fun unregisterActivityLifecycleCallbacks(callback: ActivityLifecycleCallbacks) = Unit

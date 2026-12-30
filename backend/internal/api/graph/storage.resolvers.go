@@ -104,7 +104,7 @@ func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (
 	if err != nil {
 		return nil, err
 	}
-	// Imported titles arrive unranked, and an unranked title passes every content filter.
+	// Imported titles arrive unranked, and unranked titles pass every filter.
 	go func() { _ = r.Cf.RecomputeAll(context.Background()) }()
 	return &model.BackupImportResult{
 		MangaImported:      int32(res.MangaImported),

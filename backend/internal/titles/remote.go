@@ -8,7 +8,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// What another device did to a title's sources, applied by Moku Sync inside the transaction it holds.
+// Another device's changes to a title's sources, applied inside Moku Sync's transaction.
 
 func MergeTx(ctx context.Context, db sqlcgen.DBTX, intoID, fromID int64) error {
 	return merge(ctx, db, intoID, fromID, true)

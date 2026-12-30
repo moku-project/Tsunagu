@@ -34,7 +34,7 @@ func TestSegCacheRejectsOversized(t *testing.T) {
 	}
 }
 
-// The caches never shrank; Android needs to give memory back when asked.
+// Android needs the caches to give memory back when asked.
 func TestSegCacheShrinkAndClear(t *testing.T) {
 	c := newSegCache(100, time.Hour)
 	c.put("a", bytes.Repeat([]byte{1}, 40), "x")
@@ -56,7 +56,7 @@ func TestSegCacheShrinkAndClear(t *testing.T) {
 	}
 }
 
-// A cache that filled up during a session gives the memory back once nobody uses the entries.
+// Idle entries give their memory back.
 func TestSegCacheSweepsIdleEntries(t *testing.T) {
 	now := time.Unix(0, 0)
 	c := newSegCache(100, time.Minute)

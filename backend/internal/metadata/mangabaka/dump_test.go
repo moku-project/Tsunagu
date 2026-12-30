@@ -14,7 +14,6 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// fakeDump writes a dump with the tables and columns the import reads.
 func fakeDump(t *testing.T, rows string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "series.sqlite")
@@ -166,7 +165,7 @@ func TestImportMatchesTitlesAndResolvesTheirTags(t *testing.T) {
 	if res.Matched != 6 || res.Removed != 1 {
 		t.Errorf("result %+v, want 6 matched and 1 removed", res)
 	}
-	// The first import names title 5, so the next finds it by name; after that nothing changes.
+	// The first import names title 5, so the next finds it by name; then nothing changes.
 	var again dataset.Result
 	for range 2 {
 		if again, err = dataset.Match(context.Background(), conn, Source(), d); err != nil {

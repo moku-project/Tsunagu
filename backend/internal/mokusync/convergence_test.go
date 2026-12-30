@@ -8,8 +8,7 @@ import (
 	"testing"
 )
 
-// TestRandomHistoriesConverge runs random edits on several devices with skewed clocks, syncs random
-// pairs in random order, then checks every device ends with the same sync state and the same library.
+// Random edits on devices with skewed clocks, synced in random pairs, must converge.
 func TestRandomHistoriesConverge(t *testing.T) {
 	topologies := map[string]func(i, j, n int) bool{
 		// Any device may sync with any other.
@@ -35,7 +34,7 @@ func TestRandomHistoriesConverge(t *testing.T) {
 	}
 }
 
-// folderNames is the pool random folder names come from; a small pool makes devices merge folders often.
+// A small pool makes devices merge folders often.
 var folderNames = 100
 
 func TestRandomHistoriesConvergeWithFrequentFolderMerges(t *testing.T) {
@@ -100,7 +99,7 @@ func runHistory(t *testing.T, seed int64, devices, steps int, reach func(i, j, n
 		n.capture()
 	}
 
-	// Settle: every reachable pair syncs, twice over, so changes cross any path.
+	// Settle: every reachable pair syncs twice, so changes cross any path.
 	for pass := 0; pass < devices+1; pass++ {
 		for i := range nodes {
 			for j := range nodes {

@@ -31,7 +31,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { conn.Close() })
 	f := &fixture{t: t, ctx: context.Background(), db: conn, q: sqlcgen.New(conn), store: titles.New(conn), exts: map[string]sqlcgen.Extension{}}
-	// The order the server records for its metadata sources at startup.
+	// The metadata source order the server records at startup.
 	if err := titles.SetProviderOrder(f.ctx, f.q, []string{"anilist", "mangabaka"}); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func (f *fixture) listing(pkg, id, title string) titles.Listing {
 	return titles.Listing{Extension: f.exts[pkg], ExternalID: id, Title: title, Description: title + " description", WithDetails: true}
 }
 
-// title creates a title from a source and gives that source chapters numbered nums.
+// title creates a title from a source with chapters numbered nums.
 func (f *fixture) title(pkg, id, name string, nums ...float64) (sqlcgen.Medium, sqlcgen.MediaSource) {
 	f.t.Helper()
 	m, src, err := f.store.ForSource(f.ctx, f.listing(pkg, id, name))
@@ -93,7 +93,7 @@ func (f *fixture) chapters(src sqlcgen.MediaSource, nums ...float64) {
 
 func fmtNum(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
 
-// visible maps each chapter number of the title's chapter list to the package serving it.
+// visible maps each chapter number to the package serving it.
 func (f *fixture) visible(mediaID int64) map[float64]string {
 	f.t.Helper()
 	rows, err := f.db.QueryContext(f.ctx, `SELECT c.number, s.package_name FROM chapters c JOIN media_sources s ON s.id = c.source_id
@@ -143,7 +143,7 @@ func TestForSourceFindsTheTitleThroughAnyOfItsSources(t *testing.T) {
 	if got.Title != "Title A" {
 		t.Fatalf("a non-active source's listing renamed the title to %q", got.Title)
 	}
-	// Each source keeps what it says about the entry, for comparing a title's sources.
+	// Each source keeps what it says about the entry.
 	if src.Title != "Renamed on B" || src.CoverUrl.String != "https://b.example/cover.jpg" || src.Description.String != "Renamed on B description" {
 		t.Fatalf("source listing %+v", src)
 	}
@@ -160,7 +160,7 @@ func TestTheChapterListIsTheActiveSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.chapters(b, 2, 3, 4)
-	// Sources number chapters their own way, so nothing is filled in from another source.
+	// Sources number chapters their own way, so nothing is filled in across sources.
 	want := map[float64]string{1: "src.a", 2: "src.a", 3: "src.a"}
 	if got := f.visible(m.ID); !equal(got, want) {
 		t.Fatalf("chapter list %v, want %v", got, want)
@@ -235,8 +235,7 @@ func TestMergingTitlesCombinesThem(t *testing.T) {
 	if got := f.visible(into.ID); !equal(got, map[float64]string{1: "src.a", 2: "src.a", 3: "src.a"}) {
 		t.Fatalf("merged chapter list %v, want the kept title's own", got)
 	}
-	// The merged title's reading state stays on its own chapters, now part of the kept title; nothing
-	// is matched across sources by number.
+	// The merged title's reading state stays on its own chapters; nothing is matched across sources by number.
 	if n := f.int(`SELECT COUNT(*) FROM reading_progress WHERE chapter_id = ? AND media_id = ?`, merged3, into.ID); n != 1 {
 		t.Fatal("the merged title's progress didn't move with its chapter")
 	}
@@ -406,7 +405,7 @@ func TestForSourcesRecordsAPageInOneGo(t *testing.T) {
 	}
 }
 
-// The page server reads into the next chapter by number, on the same source.
+// The page server reads into the next chapter number on the same source.
 func TestNextChapterIsTheNextNumberOnTheSameSource(t *testing.T) {
 	f := newFixture(t)
 	_, a := f.title("src.a", "/a", "T", 1, 2, 2.5, 3)
@@ -432,8 +431,7 @@ func TestNextChapterIsTheNextNumberOnTheSameSource(t *testing.T) {
 	}
 }
 
-// A merged title's key stays an alias of the title it merged into; once its source leaves (split off or
-// removed) the alias goes, so the key is free for a title of its own and that title syncs.
+// A merged key aliases its new title until its source leaves; then the key is free to sync on its own.
 func TestASourceLeavingATitleFreesItsKey(t *testing.T) {
 	f := newFixture(t)
 	into, _ := f.title("src.a", "/a", "A", 1)
@@ -454,7 +452,7 @@ func TestASourceLeavingATitleFreesItsKey(t *testing.T) {
 	if n := f.int(`SELECT COUNT(*) FROM media_sync_aliases WHERE key = ?`, titles.Key("src.b", "/b")); n != 0 {
 		t.Fatal("the merged title's alias outlived the split")
 	}
-	// Other devices learn the source left the original title and arrived at the split one.
+	// Other devices learn the source left the original and arrived at the split.
 	if n := f.int(`SELECT COUNT(*) FROM sync_dirty WHERE kind = 'title_source' AND key = ? AND field = ? AND op = 'remove'`,
 		titles.Key("src.a", "/a"), titles.Key("src.b", "/b")); n != 1 {
 		t.Fatalf("%d removals recorded for the original title, want 1", n)
@@ -478,8 +476,7 @@ func TestASourceLeavingATitleFreesItsKey(t *testing.T) {
 	}
 }
 
-// Splitting off the source a title was first added from: that key stays with the original, and the split
-// title takes it marked as split, the same key every device derives.
+// Splitting off the first-added source: its key stays with the original; the split takes it marked as split.
 func TestSplittingTheFirstSourceUsesTheSplitKey(t *testing.T) {
 	f := newFixture(t)
 	m, a := f.title("src.a", "/a", "A", 1)
@@ -549,11 +546,11 @@ func TestMergingSettlesAMatchAgainstAnUnlink(t *testing.T) {
 	f := newFixture(t)
 	into, _ := f.title("src.a", "/a", "Kept", 1)
 	from, _ := f.title("src.b", "/b", "Merged", 1)
-	// into was unlinked from AniList by hand; from has an automatic AniList match.
+	// into was unlinked from AniList by hand; from has an automatic match.
 	f.exec(`INSERT INTO metadata_dismissed (media_id, provider) VALUES (?, 'anilist')`, into.ID)
 	f.exec(`INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (?, 'anilist', '7', 0.9, 0)`, from.ID)
 	f.exec(`INSERT INTO metadata_records (media_id, provider) VALUES (?, 'anilist')`, from.ID)
-	// into has a MangaBaka match picked by hand; from was unlinked from MangaBaka.
+	// into has a manual MangaBaka match; from was unlinked from MangaBaka.
 	f.exec(`INSERT INTO metadata_links (media_id, provider, provider_id, confidence, locked) VALUES (?, 'mangabaka', '9', 1, 1)`, into.ID)
 	f.exec(`INSERT INTO metadata_dismissed (media_id, provider) VALUES (?, 'mangabaka')`, from.ID)
 

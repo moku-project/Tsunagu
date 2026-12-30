@@ -7,22 +7,20 @@ import (
 	"time"
 )
 
-// FirewallStatus says whether this computer's firewall keeps other devices from starting a sync connection to it.
+// FirewallStatus says whether the firewall blocks incoming sync connections.
 type FirewallStatus struct {
 	Blocked bool `json:"blocked"`
-	// CanAllow means AllowFirewall can open it from here, after the system asks for an admin password.
+	// CanAllow means AllowFirewall can open it after an admin prompt.
 	CanAllow bool `json:"canAllow,omitempty"`
-	// NixOS firewalls are set in the system configuration, so the fix is a config line instead.
+	// NixOS firewalls are set in system config, so the fix is a config line.
 	NixOS bool `json:"nixos,omitempty"`
 }
 
-// mdnsPort is where devices nearby are found.
 const mdnsPort = 5353
 
-// ErrFirewallCancelled means the user dismissed the admin prompt.
 var ErrFirewallCancelled = errors.New("cancelled")
 
-// Checking runs system tools, so the answer is kept for a minute.
+// Checking runs system tools, so the answer is cached for a minute.
 type firewallCache struct {
 	mu       sync.Mutex
 	status   FirewallStatus
@@ -56,7 +54,7 @@ func (e *Engine) storeFirewall(port int, st FirewallStatus) {
 	c.mu.Unlock()
 }
 
-// AllowFirewall opens the sync port in this computer's firewall, asking the user for an admin password first.
+// AllowFirewall opens the sync port after an admin prompt.
 func (e *Engine) AllowFirewall(ctx context.Context) error {
 	port := e.SyncPort()
 	if port == 0 {

@@ -1,5 +1,5 @@
 -- name: ListReadingProgressByMedia :many
--- Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
+-- Copies mirrored onto chapters another source serves are left out.
 SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE rp.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources) ORDER BY rp.updated_at DESC;
 
@@ -15,7 +15,7 @@ ON CONFLICT(media_id, chapter_id) DO UPDATE SET
 RETURNING *;
 
 -- name: RecordReadingProgress :one
--- Like UpsertReadingProgress, but never clears completed.
+-- Never clears completed.
 INSERT INTO reading_progress (media_id, chapter_id, progress, completed, position_seconds, duration_seconds)
 VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT(media_id, chapter_id) DO UPDATE SET
@@ -38,7 +38,7 @@ WHERE rp.media_id IN (sqlc.slice('media_ids')) AND c.source_id IN (SELECT source
 ORDER BY rp.media_id, rp.updated_at DESC;
 
 -- name: LatestReadingProgressByMediaIDs :many
--- Newest progress row per title; the same rule as the library's LAST_READ_AT sort.
+-- Newest progress per title, as the library's LAST_READ_AT sort uses.
 SELECT rp.* FROM reading_progress rp
 WHERE rp.id IN (
   SELECT (
@@ -75,7 +75,7 @@ ON CONFLICT(media_id, chapter_id) DO UPDATE SET
 WHERE reading_progress.completed = 0;
 
 -- name: ListReadingProgressBySource :many
--- Progress on one source's chapters, mirrored copies included.
+-- Mirrored copies included.
 SELECT rp.* FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
 WHERE c.source_id = ? ORDER BY rp.updated_at DESC;
 
@@ -87,11 +87,11 @@ ON CONFLICT(chapter_id) DO UPDATE SET page = excluded.page;
 SELECT * FROM reading_pages WHERE chapter_id IN (sqlc.slice('chapter_ids'));
 
 -- name: SetReadingProgressTime :exec
--- Written the way CURRENT_TIMESTAMP writes it, so it sorts among the rest.
+-- Same format as CURRENT_TIMESTAMP, so it sorts among the rest.
 UPDATE reading_progress SET updated_at = datetime(CAST(sqlc.arg(read_at_ms) AS INTEGER) / 1000, 'unixepoch') WHERE chapter_id = sqlc.arg(chapter_id);
 
 -- name: ImportChapterHistory :exec
--- Skipped when this chapter's history already reaches that far, so restoring a backup twice doesn't count it twice.
+-- Skipped when history already reaches that far, so restoring twice doesn't double count.
 INSERT OR IGNORE INTO reading_sessions (id, media_id, start_chapter_id, end_chapter_id, started_at, ended_at, duration_ms)
 SELECT sqlc.arg(id), sqlc.arg(media_id), sqlc.arg(chapter_id), sqlc.arg(chapter_id), sqlc.arg(started_at), sqlc.arg(ended_at), sqlc.arg(duration_ms)
 WHERE NOT EXISTS (

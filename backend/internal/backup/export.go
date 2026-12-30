@@ -11,7 +11,7 @@ import (
 	"tsunagu/backend/internal/tracker"
 )
 
-// Keyed by the spellings titles.Status stores; Mihon's "publishing finished" is stored as completed.
+// Keyed by titles.Status spellings; Mihon's "publishing finished" is stored as completed.
 var mangaStatusToInt = map[string]int32{
 	"ongoing":   1,
 	"completed": 2,

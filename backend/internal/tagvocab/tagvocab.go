@@ -1,4 +1,4 @@
-// Package tagvocab maps the genre and tag names sources and providers use onto one vocabulary.
+// Package tagvocab maps source and provider genre and tag names onto one vocabulary.
 package tagvocab
 
 import (
@@ -158,7 +158,7 @@ var index = func() map[string]Tag {
 	return m
 }()
 
-// key folds case, accents, punctuation and spacing, so "Sci-fi" and "sci fi" compare equal.
+// key folds case, accents, punctuation and spacing, so "Sci-fi" equals "sci fi".
 func key(s string) string {
 	var b strings.Builder
 	space := true
@@ -197,7 +197,7 @@ func strip(raw string) string {
 	}))
 }
 
-// splitCamel spaces a one-word name like "MaleProtagonist"; one starting lowercase, like "iPhone", is a word.
+// splitCamel spaces "MaleProtagonist"; one starting lowercase, like "iPhone", is a word.
 func splitCamel(name string) string {
 	r := []rune(name)
 	if len(r) == 0 || !unicode.IsUpper(r[0]) || strings.ContainsRune(name, ' ') {
@@ -225,7 +225,7 @@ func lookup(name string) (Tag, bool) {
 	return Tag{}, false
 }
 
-// Canonical gives the vocabulary's tag for a name, else the name tidied; false for a name with no letters.
+// Canonical gives the vocabulary tag for a name, else the name tidied; false for no letters.
 func Canonical(raw string) (Tag, bool) {
 	name := strip(raw)
 	// A lone Latin letter, like "S", is a source's stray mark, not a tag.
@@ -238,7 +238,7 @@ func Canonical(raw string) (Tag, bool) {
 	return Tag{Name: tidy(name)}, true
 }
 
-// Expand splits a name like "Action & Adventure" when every part is in the vocabulary.
+// Expand splits "Action & Adventure" when every part is in the vocabulary.
 func Expand(raw string) []Tag {
 	name := strip(raw)
 	if _, ok := lookup(name); !ok {
@@ -263,7 +263,6 @@ func Expand(raw string) []Tag {
 	return nil
 }
 
-// tidy collapses spacing and title-cases a name written all in one case.
 func tidy(name string) string {
 	s := strings.Join(strings.Fields(name), " ")
 	if s != strings.ToLower(s) && s != strings.ToUpper(s) {

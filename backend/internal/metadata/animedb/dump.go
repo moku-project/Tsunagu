@@ -24,22 +24,22 @@ import (
 )
 
 const (
-	// repo carries on the original manami-project database, archived in July 2026.
+	// Continues the manami-project database, archived in July 2026.
 	repo       = "https://github.com/cedya77/anime-offline-database"
 	releaseURL = "https://api.github.com/repos/cedya77/anime-offline-database/releases/latest"
 	assetName  = "anime-offline-database.jsonl.zst"
 	dbFile     = "anime.sqlite"
-	// The unpacked file is about 60 MB; this only stops a broken stream filling the disk.
+	// The file unpacks to about 60 MB; this only stops a broken stream filling the disk.
 	maxBytes      = 1 << 30
 	anilistPrefix = "https://anilist.co/anime/"
 )
 
-// preferred are the sites whose page names an entry, in order; every entry is listed on at least one site.
+// preferred are the sites whose page names an entry, in order; every entry is on at least one.
 var preferred = []string{anilistPrefix, "https://myanimelist.net/anime/", "https://kitsu.app/anime/", "https://anidb.net/anime/"}
 
 type download struct{}
 
-// Every is a week, as often as the database is published.
+// Weekly, as the database is published.
 func (download) Every() time.Duration { return 7 * 24 * time.Hour }
 
 type release struct {
@@ -77,13 +77,13 @@ func (download) Latest(ctx context.Context, client *http.Client) (metadata.File,
 		if !ok {
 			return metadata.File{}, errors.New("the latest anime database release lists no checksum")
 		}
-		// The database unpacks to about ten times the file, and its names and sites take a little more.
+		// The database unpacks to about ten times the file, plus names and sites.
 		return metadata.File{URL: a.URL, SHA256: sum, Size: a.Size, Unpacked: 15 * a.Size}, nil
 	}
 	return metadata.File{}, fmt.Errorf("the latest anime database release has no %s", assetName)
 }
 
-// Unpack writes the entries into a database as the file streams in, so the file never touches the disk.
+// Unpack streams entries into a database, so the file never touches the disk.
 func (download) Unpack(ctx context.Context, r io.Reader, dir string) (metadata.Dump, error) {
 	dec, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1))
 	if err != nil {
@@ -105,7 +105,7 @@ func (download) Open(ctx context.Context, dir string) (metadata.Dump, error) {
 	return open(ctx, path)
 }
 
-// entry is one line of the file; the first line describes the file and lists no sites.
+// The first line describes the file and lists no sites.
 type entry struct {
 	Sources  []string           `json:"sources"`
 	Title    string             `json:"title"`
@@ -226,7 +226,7 @@ func (d *dump) AniList(ctx context.Context, fn func(entry, anilist int64)) error
 	return rows.Err()
 }
 
-// Find goes by any site the entry lists, so a match stays put when the entry gains a site that names it.
+// Find goes by any listed site, so a match holds when the entry gains a site.
 func (d *dump) Find(ctx context.Context, providerID string) (int64, error) {
 	var id int64
 	err := d.db.QueryRowContext(ctx, `SELECT anime FROM sources WHERE url = ?`, providerID).Scan(&id)
@@ -305,7 +305,7 @@ func (e entry) candidate() metadata.Candidate {
 	for _, n := range e.Synonyms {
 		c.Names = append(c.Names, titlematch.Name{Text: n, Kind: "synonym"})
 	}
-	// Its tags are pooled from many sites, too loosely to name genres; titles nobody else names genres for take them from these.
+	// Its tags are pooled loosely from many sites; titles with no other genres take them from these.
 	seen := map[string]bool{}
 	for _, raw := range e.Tags {
 		t, ok := tagvocab.Canonical(raw)

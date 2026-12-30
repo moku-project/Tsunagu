@@ -12,7 +12,7 @@ import (
 var (
 	mangaImages     = newSegCache(DefaultMangaImageCacheBytes, mangaImageIdle)
 	mangaImageGroup singleflight.Group
-	// Half the extension host's 8 image slots, so a page being read finds one free.
+	// Half the extension host's 8 image slots, so the page being read finds one free.
 	prefetchSem = make(chan struct{}, 4)
 )
 
@@ -20,7 +20,6 @@ func mangaImageKey(extensionID, url string) string {
 	return extensionID + "\x00" + url
 }
 
-// mangaFetchTimeout bounds one shared page fetch.
 const mangaFetchTimeout = 60 * time.Second
 
 func fetchMangaImage(ctx context.Context, client *sandbox.Client, extensionID, url string) ([]byte, string, error) {
@@ -33,7 +32,7 @@ func fetchMangaImage(ctx context.Context, client *sandbox.Client, extensionID, u
 	})
 }
 
-// sharedImageFetch uses its own context so one caller cancelling doesn't fail the rest.
+// sharedImageFetch has its own context so one caller cancelling doesn't fail the rest.
 func sharedImageFetch(ctx context.Context, key string, fetch func(context.Context) ([]byte, string, error)) ([]byte, string, error) {
 	if data, ct, ok := mangaImages.get(key); ok {
 		return data, ct, nil
@@ -67,7 +66,6 @@ func sharedImageFetch(ctx context.Context, key string, fetch func(context.Contex
 	}
 }
 
-// prefetchMangaImages warms the image cache in the background, in order.
 func prefetchMangaImages(client *sandbox.Client, extensionID string, urls []string) {
 	var todo []string
 	for _, u := range urls {

@@ -50,7 +50,7 @@ class ExtensionServiceImpl(
 
     private val verboseErrors = System.getenv("SANDBOX_VERBOSE_ERRORS")?.toBoolean() == true
 
-    // Fair, so a page waits its turn in arrival order rather than behind whichever fetch grabs a slot first.
+    // Fair, so pages wait in arrival order.
     private val imageFetches = Semaphore(MAX_IMAGE_FETCHES, true)
 
     private fun compactCause(e: Throwable): String =
@@ -60,7 +60,7 @@ class ExtensionServiceImpl(
     private fun appFrames(e: Throwable, limit: Int = 4): String {
         val root = generateSequence(e) { it.cause }.last()
         return root.stackTrace
-            // Extensions and their helper libraries use many package names, so keep every frame that isn't the runtime's.
+            // Extensions and helpers span many packages, so keep every non-runtime frame.
             .filter { frame -> RUNTIME_PACKAGES.none { frame.className.startsWith(it) } }
             .take(limit)
             .joinToString("; ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
@@ -193,8 +193,7 @@ class ExtensionServiceImpl(
             responseObserver.onNext(Sandbox.SearchResponse.newBuilder().setHasNextPage(false).build())
             responseObserver.onCompleted()
         } catch (e: Throwable) {
-            // Classified like every other call so callers can tell "no results"
-            // from "source blocked by Cloudflare / offline".
+            // Classified like other calls so callers can tell "no results" from "blocked or offline".
             logExtensionFailure(e)
             responseObserver.onError(internal(e))
         }
@@ -471,7 +470,7 @@ class ExtensionServiceImpl(
         }
     }
 
-    // Sources reject overlapping updates for one title, and the server asks for details and chapters at once.
+    // Sources reject overlapping updates per title, and the server asks for details and chapters at once.
     private val entryLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
     private suspend fun <T> withEntryLock(extensionId: String, entryId: String, block: suspend () -> T): T =
@@ -595,7 +594,7 @@ class ExtensionServiceImpl(
         responseObserver: StreamObserver<Sandbox.SeasonList>,
     ) {
         handleAnime(responseObserver, request.extensionId) { source ->
-            // Only asked of a title whose details had seasons; the cached model saying so may be gone.
+            // Only asked for titles whose details had seasons; the cached model may be gone.
             val stub = animeStub(request.extensionId, request.sourceEntryId).apply { fetch_type = FetchType.Seasons }
             val update = runBlocking {
                 withEntryLock(request.extensionId, request.sourceEntryId) {
@@ -646,7 +645,7 @@ class ExtensionServiceImpl(
         val (client, headers) = when (val s = extension.source) {
             is HttpSource -> s.client to s.headers
             is AnimeHttpSource -> s.client to s.headers
-            // Browsers send the origin with a trailing slash; sites that check Referer expect that form.
+            // Browsers send the origin with a trailing slash; Referer-checking sites expect it.
             is NovelPlugin -> NovelJsBridge.client to okhttp3.Headers.headersOf("Referer", s.site.trimEnd('/') + "/")
             else -> {
                 responseObserver.onError(internal(IllegalStateException("extension ${request.extensionId} has no HTTP client")))
@@ -884,7 +883,7 @@ class ExtensionServiceImpl(
         Sandbox.ChapterSummary.newBuilder()
             .setSourceChapterId(chapter.url)
             .setName(chapter.name)
-            // toDouble() widens the Float (19.1f becomes 19.100000381...); its shortest string form keeps the intended value.
+            // toDouble() widens the Float (19.1f to 19.100000381...); its shortest string keeps the intended value.
             .setNumber(chapter.chapter_number.toString().toDouble())
             .setUploadTimestamp(chapter.date_upload)
             .setScanlator(chapter.scanlator ?: "")

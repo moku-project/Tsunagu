@@ -3,7 +3,7 @@ package tsunagu.loader
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.Opcodes
 
-// Supertypes from class headers, never loaded: extension classes often extend Android types the sandbox lacks.
+// Supertypes from class headers, never loaded: extensions often extend Android types the sandbox lacks.
 internal class ClassHierarchy(
     private val program: Map<String, ByteArray>,
     private val classpath: ClassLoader,
@@ -39,7 +39,7 @@ internal class ClassHierarchy(
 
     private fun superclasses(type: String): Sequence<String> = generateSequence(type) { header(it).superName }
 
-    // A type found nowhere is treated as a plain class: only its name matters until the code reaches it.
+    // Unknown types are treated as plain classes; only the name matters until code reaches it.
     private fun header(type: String): Header = headers.getOrPut(type) {
         val bytes = program["$type.class"] ?: classpath.getResourceAsStream("$type.class")?.use { it.readBytes() }
         if (bytes == null) {

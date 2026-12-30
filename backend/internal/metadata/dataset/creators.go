@@ -18,9 +18,9 @@ var (
 	}
 )
 
-// creators compares who made a work; names are spelled many ways, so only agreement counts, never a mismatch.
+// creators only counts agreement, never a mismatch: names are spelled many ways.
 type creators struct {
-	// names are each name with its parts sorted, and with its spaces dropped.
+	// Each name with its parts sorted, and with spaces dropped.
 	names map[string]bool
 	words map[string]bool
 }
@@ -52,7 +52,7 @@ func creatorsOf(lists ...string) creators {
 	return c
 }
 
-// agree reports whether both sides name the same person: one whole name, or two parts of names.
+// agree: one whole name, or two name parts, match.
 func (c creators) agree(o creators) bool {
 	for n := range c.names {
 		if o.names[n] {

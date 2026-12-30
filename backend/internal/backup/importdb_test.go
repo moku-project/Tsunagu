@@ -13,8 +13,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// The import used to write row by row on the request's context: slow, and a
-// dropped request left titles half imported. ImportDB commits in batches.
+// A dropped request must not leave titles half imported.
 func TestImportDBInBatches(t *testing.T) {
 	ctx := context.Background()
 	conn, err := tdb.Open(filepath.Join(t.TempDir(), "test.db"))
@@ -70,7 +69,7 @@ func TestImportDBInBatches(t *testing.T) {
 	}
 }
 
-// Entries from two languages of one extension restore apart even under the same URL.
+// Two languages of one extension restore apart even under the same URL.
 func TestImportRestoresEveryLanguageOfAnExtension(t *testing.T) {
 	ctx := context.Background()
 	conn, err := tdb.Open(filepath.Join(t.TempDir(), "test.db"))

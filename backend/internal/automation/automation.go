@@ -25,7 +25,6 @@ const (
 	appOpenCooldown = 15 * time.Minute
 )
 
-// Trigger says why a library update was requested.
 type Trigger int
 
 const (
@@ -34,7 +33,6 @@ const (
 	TriggerScheduled
 )
 
-// Rules are the effective automation rules for one series.
 type Rules struct {
 	AutoDownload     bool
 	DownloadAhead    int
@@ -50,10 +48,10 @@ type Manager struct {
 	dm *download.Manager
 	sy *syncpkg.Syncer
 
-	// startUpdate syncs the given series in the background; swapped out in tests.
+	// startUpdate syncs series in the background; swapped out in tests.
 	startUpdate func(ids []int64) bool
 
-	// Serializes rules so concurrent read marks don't enqueue/delete the same chapters.
+	// Serializes rules so concurrent read marks don't enqueue or delete the same chapters.
 	mu sync.Mutex
 }
 
@@ -64,7 +62,6 @@ func New(q *sqlcgen.Queries, dm *download.Manager, sy *syncpkg.Syncer) *Manager 
 	return m
 }
 
-// Run ticks until ctx ends; the caller runs it in its own goroutine.
 func (m *Manager) Run(ctx context.Context) {
 	// Give the sandbox and extension reload a moment after server start.
 	if !sleep.For(ctx, 2*time.Minute) {
@@ -130,7 +127,6 @@ func RulesFor(s sqlcgen.AutomationSetting, ov *sqlcgen.MediaAutomation) Rules {
 	return r
 }
 
-// Effective returns the rules that currently apply to a series.
 func (m *Manager) Effective(ctx context.Context, mediaID int64) (Rules, error) {
 	s, err := m.q.GetAutomationSettings(ctx)
 	if err != nil {
@@ -208,7 +204,7 @@ func (m *Manager) ChaptersRead(ctx context.Context, mediaID int64, chapterIDs []
 	}
 
 	if rules.MaxKeepChapters > 0 {
-		// Keep unread chapters first (nearest first), then the newest read ones.
+		// Keep unread chapters first (nearest first), then the newest read.
 		queued := make(map[int64]bool, len(toQueue))
 		for _, id := range toQueue {
 			queued[id] = true
@@ -298,7 +294,6 @@ func (m *Manager) runDueDeletions(ctx context.Context) {
 	}
 }
 
-// onSeriesChecked runs after a library update synced one series.
 func (m *Manager) onSeriesChecked(ctx context.Context, mediaID int64, newChapterIDs []int64) {
 	if err := m.q.SetMediaChaptersCheckedAt(ctx, sqlcgen.SetMediaChaptersCheckedAtParams{
 		ChaptersCheckedAt: sql.NullTime{Time: time.Now().UTC(), Valid: true},

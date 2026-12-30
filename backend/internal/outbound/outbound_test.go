@@ -10,8 +10,7 @@ import (
 	"time"
 )
 
-// A server that sends headers and then stalls used to hang a download
-// forever; http.DefaultClient has no timeouts at all.
+// A server that sends headers then stalls must not hang a download.
 func TestIdleReadTimeout(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -31,7 +31,7 @@ type CoverProxyHandler struct {
 	failed map[string]time.Time // covers that just failed, by entry and candidate URLs
 }
 
-// A failed cover is not fetched again for a while, so a grid of dead covers doesn't refetch on every render.
+// Failed covers aren't refetched for a while, so a grid of dead covers doesn't refetch every render.
 const coverRetryAfter = 10 * time.Minute
 
 func (h *CoverProxyHandler) recentlyFailed(key string) bool {
@@ -71,7 +71,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	width := thumbWidth(r)
 
-	// "original" skips cover_override so the picker can show and restore the source's cover; it shares the entry id, so it needs its own cache slot.
+	// "original" skips cover_override for the picker; it shares the entry id, so it gets its own cache slot.
 	original := r.URL.Query().Get("source") == "original"
 
 	entry, err := h.Q.GetMedia(ctx, entryID)
@@ -122,7 +122,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	// direct fetch skips the extension, so Cloudflare-gated covers always fail it
+	// Direct fetch skips the extension, so Cloudflare-gated covers always fail it.
 	if localPath == "" && h.Sc != nil && entry.ExtensionID.Valid {
 		if ext, extErr := h.Q.GetExtension(ctx, entry.ExtensionID.Int64); extErr == nil {
 			for _, u := range candidates {
@@ -160,7 +160,7 @@ func thumbWidth(r *http.Request) int {
 	return image.SnapWidth(n)
 }
 
-// thumbOf swaps path for its resized copy when a width was asked for, keeping the original if resizing fails.
+// thumbOf swaps path for its resized copy, keeping the original if resizing fails.
 func thumbOf(path string, width int) string {
 	if width == 0 {
 		return path
@@ -184,7 +184,7 @@ func serveCover(w http.ResponseWriter, path string, width int) bool {
 	return true
 }
 
-// freshCachedCover finds a cover saved under name in the last day; the source's own cover can change, so it isn't kept for good.
+// freshCachedCover finds a cover saved in the last day; source covers can change.
 func freshCachedCover(dir, name string) string {
 	matches, _ := filepath.Glob(filepath.Join(dir, name+".*"))
 	for _, p := range matches {
@@ -219,7 +219,6 @@ const (
 	remoteImageMaxAge = 30 * 24 * time.Hour
 )
 
-// maybePrune cleans the cache in the background at most once an hour.
 func (h *RemoteCoverProxyHandler) maybePrune() {
 	h.pruneMu.Lock()
 	defer h.pruneMu.Unlock()

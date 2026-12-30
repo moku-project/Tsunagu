@@ -144,8 +144,7 @@ func TestMemorySettings(t *testing.T) {
 	TrimMemory() // must not panic while stopped
 }
 
-// The Android app stops and starts the server in-process. Background tasks
-// started with context.Background() outlived each Stop and piled up.
+// Background tasks must not outlive Stop when Android restarts the server in-process.
 func TestRestartDoesNotLeakGoroutines(t *testing.T) {
 	dir := t.TempDir()
 	cycle := func() {

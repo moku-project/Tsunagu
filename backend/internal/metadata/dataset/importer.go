@@ -1,4 +1,4 @@
-// Package dataset downloads the databases sources publish, matches titles against them and keeps the matches; the databases too, when asked.
+// Package dataset downloads sources' databases, matches titles against them and keeps the matches.
 package dataset
 
 import (
@@ -25,28 +25,24 @@ import (
 )
 
 const (
-	// retryAfter is how soon a skipped or failed import tries again.
 	retryAfter = 6 * time.Hour
 	startDelay = 2 * time.Minute
-	// stallAfter is how long a download may go without a byte.
 	stallAfter = 30 * time.Second
 )
 
-// Recomputer re-ranks titles once their tags change.
 type Recomputer interface {
 	RecomputeAll(ctx context.Context) error
 }
 
 // Settings are read on every pass, so changes apply without a restart.
 type Settings struct {
-	// Enabled and Keep report an error when the setting can't be read, so nothing is deleted on a guess.
+	// Errors mean the setting couldn't be read, so nothing is deleted on a guess.
 	Enabled      func() (bool, error)
 	AllowMetered func() bool
-	// Keep leaves the database on disk after an import, so titles added later match against it straight away.
+	// Keep leaves the database on disk so later titles match against it at once.
 	Keep func() (bool, error)
 }
 
-// Importer keeps one source's matches as fresh as its download.
 type Importer struct {
 	db        *sql.DB
 	q         *sqlcgen.Queries
@@ -60,19 +56,16 @@ type Importer struct {
 
 	mu      sync.Mutex
 	running bool
-	// step, got and size say how far the running import is, for Status.
-	step Step
-	got  atomic.Int64
-	size int64
-	// stop ends the import under way.
-	stop context.CancelFunc
+	step    Step
+	got     atomic.Int64
+	size    int64
+	stop    context.CancelFunc
 
 	keptMu    sync.RWMutex
 	kept      *kept
 	keptBytes int64
 }
 
-// New makes an importer for a source with a download, which unpacks it under dir.
 func New(conn *sql.DB, dir string, src metadata.Source, s Settings, r Recomputer) *Importer {
 	return &Importer{
 		db: conn, q: sqlcgen.New(conn), dir: dir, src: src, settings: s, recompute: r,
@@ -81,7 +74,6 @@ func New(conn *sql.DB, dir string, src metadata.Source, s Settings, r Recomputer
 	}
 }
 
-// Step is what a running import is doing.
 type Step string
 
 const (
@@ -93,7 +85,7 @@ const (
 type Status struct {
 	Running bool
 	Step    Step
-	// Progress is how much of the download has arrived, from 0 to 1, while Step is StepDownload.
+	// 0 to 1, while Step is StepDownload.
 	Progress    float64
 	ImportedAt  time.Time
 	AttemptedAt time.Time
@@ -101,16 +93,15 @@ type Status struct {
 	Every       time.Duration
 	Matched     int
 	Error       string
-	// Skipped means the network or disk check stopped the last attempt, rather than a failure.
+	// Skipped means the network or disk check stopped the last attempt.
 	Skipped bool
-	// Keep asks for the database to stay on disk; Kept says it's there.
-	Keep bool
-	Kept bool
-	// Size is the bytes the kept copy takes, or the last download took; 0 before the first.
+	Keep    bool
+	Kept    bool
+	// Size of the kept copy, or the last download; 0 before the first.
 	Size int64
 }
 
-// nextDue is when the next import runs: every after the last one, but never sooner than retryAfter after the last try.
+// nextDue is every after the last import, but never sooner than retryAfter after the last try.
 func (s Status) nextDue() time.Time {
 	due := s.ImportedAt.Add(s.Every)
 	if retry := s.AttemptedAt.Add(retryAfter); retry.After(due) {
@@ -119,7 +110,7 @@ func (s Status) nextDue() time.Time {
 	return due
 }
 
-// due is when the next import runs; one asked to keep the database and holding none runs as soon as it may try again.
+// due: a source asked to keep its database and holding none runs as soon as it may retry.
 func (im *Importer) due(s Status) time.Time {
 	if im.keeps() && !im.holding() {
 		return s.AttemptedAt.Add(retryAfter)
@@ -161,7 +152,6 @@ func (im *Importer) Status(ctx context.Context) Status {
 	if v, err := im.q.GetSetting(ctx, im.key("size")); err == nil && !s.Kept {
 		s.Size, _ = strconv.ParseInt(v, 10, 64)
 	}
-	// A download that is overdue runs as soon as the loop gets to it.
 	s.NextRunAt = im.due(s)
 	if now := time.Now(); s.NextRunAt.Before(now) {
 		s.NextRunAt = now
@@ -169,7 +159,7 @@ func (im *Importer) Status(ctx context.Context) Status {
 	return s
 }
 
-// Wake makes the loop look again after a setting changed: a source switched off stops its import, and a due one reads as running straight away.
+// Wake rechecks after a setting change: a disabled source stops, a due one starts.
 func (im *Importer) Wake(ctx context.Context) {
 	if !im.enabled() {
 		im.mu.Lock()
@@ -183,7 +173,7 @@ func (im *Importer) Wake(ctx context.Context) {
 	im.signal()
 }
 
-// RunNow imports right away, on any connection; someone asked for it. A source switched off never imports.
+// RunNow imports right away on any connection; disabled sources never import.
 func (im *Importer) RunNow() {
 	im.mu.Lock()
 	defer im.mu.Unlock()
@@ -202,7 +192,6 @@ func (im *Importer) signal() {
 	}
 }
 
-// Run imports whenever the last import has gone stale, until ctx ends.
 func (im *Importer) Run(ctx context.Context) {
 	im.removeLeftovers()
 	im.settleKept(ctx)
@@ -226,7 +215,6 @@ func (im *Importer) Run(ctx context.Context) {
 	}
 }
 
-// pass imports if one is due or forced, and says how long until the next look.
 func (im *Importer) pass(ctx context.Context, force bool) time.Duration {
 	every := im.src.Download.Every()
 	im.settleKept(ctx)
@@ -338,7 +326,6 @@ func (im *Importer) setStep(s Step, size int64) {
 
 func (im *Importer) tempPattern() string { return im.src.Key + "-*" }
 
-// removeLeftovers deletes downloads a crash left behind.
 func (im *Importer) removeLeftovers() {
 	old, _ := filepath.Glob(filepath.Join(im.dir, im.tempPattern()))
 	for _, p := range old {
@@ -346,7 +333,6 @@ func (im *Importer) removeLeftovers() {
 	}
 }
 
-// MatchTitles matches titles with no match yet against the kept database, if there is one.
 func (im *Importer) MatchTitles(ctx context.Context, ids []int64) []int64 {
 	im.keptMu.RLock()
 	defer im.keptMu.RUnlock()
@@ -374,7 +360,6 @@ const keptSuffix = ".kept"
 
 func (im *Importer) keptDir() string { return filepath.Join(im.dir, im.src.Key+keptSuffix) }
 
-// RemoveRetired deletes the kept databases in dir of sources no longer offered.
 func RemoveRetired(dir string, offered map[string]*Importer) {
 	kept, _ := filepath.Glob(filepath.Join(dir, "*"+keptSuffix))
 	for _, p := range kept {
@@ -393,7 +378,7 @@ func (im *Importer) holding() bool {
 	return im.kept != nil
 }
 
-// settleKept opens the kept database while it should be kept, and deletes it once it shouldn't.
+// settleKept opens the kept database while it should be kept, and deletes it once not.
 func (im *Importer) settleKept(ctx context.Context) {
 	im.keptMu.Lock()
 	defer im.keptMu.Unlock()
@@ -423,7 +408,6 @@ func (im *Importer) settleKept(ctx context.Context) {
 	}
 }
 
-// adopt keeps a freshly imported database in place of the last one.
 func (im *Importer) adopt(ctx context.Context, tmp string) {
 	im.keptMu.Lock()
 	defer im.keptMu.Unlock()
@@ -442,7 +426,7 @@ func (im *Importer) adopt(ctx context.Context, tmp string) {
 	im.kept, im.keptBytes = k, dirSize(dir)
 }
 
-// matchUnmatched matches every title with no match yet, once an index rebuilt with new name keys may find more of them.
+// matchUnmatched rematches unmatched titles once a rebuilt index may find more.
 func (im *Importer) matchUnmatched(ctx context.Context) {
 	res, err := im.kept.match(ctx, im.db, im.src, nil)
 	if err != nil {

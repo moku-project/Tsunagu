@@ -24,8 +24,7 @@ type fixture struct {
 	dir  string
 }
 
-// newFixture creates one manga with five chapters in reading order (ids 1-5);
-// downloaded lists the chapter ids that have a finished download on disk.
+// newFixture creates one manga with chapters 1-5; downloaded lists those with files on disk.
 func newFixture(t *testing.T, downloaded ...int64) *fixture {
 	t.Helper()
 	dir := t.TempDir()
@@ -188,7 +187,6 @@ func TestUnreadCancelsDelayedDelete(t *testing.T) {
 	}
 }
 
-// The cap drops read chapters first and keeps the next ones to read.
 func TestMaxKeepKeepsNextUnread(t *testing.T) {
 	f := newFixture(t, 1, 2, 3)
 	f.exec(`UPDATE automation_settings SET max_keep_chapters = 1`)
@@ -201,7 +199,7 @@ func TestMaxKeepKeepsNextUnread(t *testing.T) {
 	}
 }
 
-// Download-ahead must not queue past the cap only for the cap to delete it again.
+// Download-ahead must not queue past the cap only for the cap to delete it.
 func TestMaxKeepLimitsDownloadAhead(t *testing.T) {
 	f := newFixture(t, 1)
 	f.exec(`UPDATE automation_settings SET max_keep_chapters = 2, download_ahead = 4`)
@@ -288,8 +286,7 @@ func TestFilterTargets(t *testing.T) {
 	}
 }
 
-// stubUpdates replaces the real sync with a recorder and returns the IDs of
-// every update started.
+// stubUpdates replaces the sync with a recorder of started update IDs.
 func (f *fixture) stubUpdates() *[][]int64 {
 	var started [][]int64
 	f.m.startUpdate = func(ids []int64) bool {
@@ -315,7 +312,7 @@ func TestAppOpenUpdate(t *testing.T) {
 		t.Fatalf("updated %v, want [[1]] (paused series skipped)", *started)
 	}
 
-	// Finishing the update starts the cooldown, so a quick reopen doesn't refetch everything.
+	// The cooldown starts when an update finishes, so a quick reopen doesn't refetch.
 	f.m.onUpdateFinished(ctx)
 	if ok, _ := f.m.StartLibraryUpdate(ctx, nil, TriggerAppOpen); ok {
 		t.Fatal("reopening within the cooldown started another update")
@@ -453,7 +450,7 @@ func TestAutoDownloadOffWhenAutomationDisabled(t *testing.T) {
 	}
 }
 
-// A series whose extension was uninstalled must still have deletable downloads.
+// A series whose extension was uninstalled keeps deletable downloads.
 func TestDeleteDownloadsOfOrphanedSeries(t *testing.T) {
 	f := newFixture(t, 1, 2)
 	f.exec(`UPDATE media SET extension_id = NULL WHERE id = 1`)
@@ -472,8 +469,7 @@ func TestDeleteDownloadsOfOrphanedSeries(t *testing.T) {
 	}
 }
 
-// Local series have no source to sync; including them made every scheduled tick
-// fail them and respawn the sandbox.
+// Local series have no source, so scheduled updates skip them.
 func TestUpdateTargetsSkipLocalMedia(t *testing.T) {
 	f := newFixture(t)
 	f.exec(`INSERT INTO media (id, external_id, content_type, title, added_at) VALUES (6, 'local', 'manga', 'Local', CURRENT_TIMESTAMP)`)
@@ -486,7 +482,7 @@ func TestUpdateTargetsSkipLocalMedia(t *testing.T) {
 	}
 }
 
-// A chapter that is queued or already downloaded must not get a second job.
+// A queued or downloaded chapter gets no second job.
 func TestEnqueueDownloadSkipsActiveChapters(t *testing.T) {
 	f := newFixture(t, 1)
 	ctx := context.Background()

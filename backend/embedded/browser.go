@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Browser verification sessions pin one source and one public URL, and are not exposed over HTTP.
+// Sessions pin one source and one public URL, and aren't exposed over HTTP.
 
 const (
 	maxBrowserSessions = 8
@@ -96,7 +96,6 @@ func CompleteBrowserVerification(sessionID, stateJSON string) error {
 	return nil
 }
 
-// CancelBrowserVerification ends a session without changing anything.
 func CancelBrowserVerification(sessionID string) {
 	browserMu.Lock()
 	defer browserMu.Unlock()

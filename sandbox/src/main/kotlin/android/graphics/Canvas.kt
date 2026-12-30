@@ -56,7 +56,7 @@ class Canvas(private val bitmap: Bitmap) {
     }
 
     private inline fun withPaint(paint: Paint?, draw: () -> Unit) {
-        // Android filters scaled bitmaps only when the paint asks; a null paint draws nearest-neighbour.
+        // Android filters scaled bitmaps only when the paint asks; a null paint is nearest-neighbour.
         g.setRenderingHint(
             RenderingHints.KEY_INTERPOLATION,
             if (paint?.isFilterBitmap == true) RenderingHints.VALUE_INTERPOLATION_BILINEAR else RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR,

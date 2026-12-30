@@ -28,7 +28,7 @@ type ImportChapterHistoryParams struct {
 	DurationMs int64         `json:"duration_ms"`
 }
 
-// Skipped when this chapter's history already reaches that far, so restoring a backup twice doesn't count it twice.
+// Skipped when history already reaches that far, so restoring twice doesn't double count.
 func (q *Queries) ImportChapterHistory(ctx context.Context, arg ImportChapterHistoryParams) error {
 	_, err := q.db.ExecContext(ctx, importChapterHistory,
 		arg.ID,
@@ -53,7 +53,7 @@ WHERE rp.id IN (
 )
 `
 
-// Newest progress row per title; the same rule as the library's LAST_READ_AT sort.
+// Newest progress per title, as the library's LAST_READ_AT sort uses.
 func (q *Queries) LatestReadingProgressByMediaIDs(ctx context.Context, mediaIds []int64) ([]ReadingProgress, error) {
 	query := latestReadingProgressByMediaIDs
 	var queryParams []interface{}
@@ -258,7 +258,7 @@ SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position
 WHERE rp.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources) ORDER BY rp.updated_at DESC
 `
 
-// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
+// Copies mirrored onto chapters another source serves are left out.
 func (q *Queries) ListReadingProgressByMedia(ctx context.Context, mediaID int64) ([]ReadingProgress, error) {
 	rows, err := q.db.QueryContext(ctx, listReadingProgressByMedia, mediaID)
 	if err != nil {
@@ -345,7 +345,7 @@ SELECT rp.id, rp.media_id, rp.chapter_id, rp.progress, rp.completed, rp.position
 WHERE c.source_id = ? ORDER BY rp.updated_at DESC
 `
 
-// Progress on one source's chapters, mirrored copies included.
+// Mirrored copies included.
 func (q *Queries) ListReadingProgressBySource(ctx context.Context, sourceID int64) ([]ReadingProgress, error) {
 	rows, err := q.db.QueryContext(ctx, listReadingProgressBySource, sourceID)
 	if err != nil {
@@ -436,7 +436,7 @@ type RecordReadingProgressParams struct {
 	DurationSeconds sql.NullFloat64 `json:"duration_seconds"`
 }
 
-// Like UpsertReadingProgress, but never clears completed.
+// Never clears completed.
 func (q *Queries) RecordReadingProgress(ctx context.Context, arg RecordReadingProgressParams) (ReadingProgress, error) {
 	row := q.db.QueryRowContext(ctx, recordReadingProgress,
 		arg.MediaID,
@@ -484,7 +484,7 @@ type SetReadingProgressTimeParams struct {
 	ChapterID int64 `json:"chapter_id"`
 }
 
-// Written the way CURRENT_TIMESTAMP writes it, so it sorts among the rest.
+// Same format as CURRENT_TIMESTAMP, so it sorts among the rest.
 func (q *Queries) SetReadingProgressTime(ctx context.Context, arg SetReadingProgressTimeParams) error {
 	_, err := q.db.ExecContext(ctx, setReadingProgressTime, arg.ReadAtMs, arg.ChapterID)
 	return err

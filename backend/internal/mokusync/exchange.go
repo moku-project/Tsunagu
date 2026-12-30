@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// batchLimit caps the ops in one exchange; a bigger backlog continues in further rounds.
+// batchLimit caps ops per exchange; bigger backlogs continue in more rounds.
 var batchLimit = 5000
 
 type ExchangeRequest struct {
@@ -19,23 +19,22 @@ type ExchangeRequest struct {
 	Base     VersionVector `json:"base"`
 	Ops      []Op          `json:"ops"`
 	Complete bool          `json:"complete"`
-	// WaitMillis holds the reply until the receiver has something new or the time runs out.
+	// WaitMillis holds the reply until something's new or time runs out.
 	WaitMillis int64 `json:"wait,omitempty"`
-	// Port is the caller's own sync port, so the receiver can dial it back at its current address.
+	// Port is the caller's sync port, so the receiver can dial back at its current address.
 	Port int             `json:"port,omitempty"`
 	Seen map[string]Seen `json:"seen,omitempty"`
 }
 
-// Seen is what a device last said it holds, and when.
 type Seen struct {
 	VV VersionVector `json:"vv"`
 	At int64         `json:"at"`
 }
 
-// maxWait bounds a held exchange below common proxy and client timeouts.
+// maxWait keeps held exchanges below common proxy and client timeouts.
 const maxWait = 30 * time.Second
 
-// ExchangeResponse carries every op the caller lacks (up to batchLimit) and the receiver's version vector.
+// ExchangeResponse carries the ops the caller lacks (up to batchLimit) and the receiver's version vector.
 type ExchangeResponse struct {
 	Node string          `json:"node"`
 	Name string          `json:"name"`
@@ -45,14 +44,13 @@ type ExchangeResponse struct {
 	Seen map[string]Seen `json:"seen,omitempty"`
 }
 
-// Peer is another Tsunagu this instance can exchange ops with.
 type Peer interface {
 	Exchange(ctx context.Context, req ExchangeRequest) (ExchangeResponse, error)
 }
 
-// Serve answers an exchange: it merges the caller's ops, then returns what the caller lacks.
+// Serve merges the caller's ops, then returns what the caller lacks.
 func (e *Engine) Serve(ctx context.Context, req ExchangeRequest) (ExchangeResponse, error) {
-	// Taken before reading, so a change that lands while we read still wakes a held reply.
+	// Taken before reading, so a change landing mid-read still wakes a held reply.
 	changed := e.notify.wait()
 	if req.WaitMillis > 0 {
 		e.watchers.begin(req.Node)
@@ -83,7 +81,7 @@ func (e *Engine) serve(ctx context.Context, req ExchangeRequest) (ExchangeRespon
 		if err != nil {
 			return err
 		}
-		// The caller's ops are a complete delta only if nothing it assumed we had has gone missing.
+		// The caller's ops are a complete delta only if nothing it assumed we had is missing.
 		complete := req.Complete && !mine.Lacks(req.Base)
 		if err := e.apply(ctx, tx, req.Ops); err != nil {
 			return err
@@ -102,7 +100,7 @@ func (e *Engine) serve(ctx context.Context, req ExchangeRequest) (ExchangeRespon
 		if resp.VV, err = versionVector(ctx, tx); err != nil {
 			return err
 		}
-		// After a full reply the caller holds everything we do; after a partial one, only what it said.
+		// After a full reply the caller holds everything we do; after a partial, only what it said.
 		known := resp.VV
 		if resp.More {
 			known = req.VV
@@ -115,12 +113,12 @@ func (e *Engine) serve(ctx context.Context, req ExchangeRequest) (ExchangeRespon
 	return resp, err
 }
 
-// SyncWith exchanges ops with peer until neither side lacks anything the other has.
+// SyncWith exchanges ops until neither side lacks anything.
 func (e *Engine) SyncWith(ctx context.Context, peer Peer, peerNode string) error {
 	return e.syncWith(ctx, peer, peerNode, 0)
 }
 
-// syncWith asks the peer to hold its first reply for up to wait, so it doubles as a change feed.
+// syncWith asks the peer to hold its first reply up to wait, doubling as a change feed.
 func (e *Engine) syncWith(ctx context.Context, peer Peer, peerNode string, wait time.Duration) error {
 	for round := 0; round < 64; round++ {
 		if _, err := e.Capture(ctx); err != nil {
@@ -164,7 +162,7 @@ func (e *Engine) syncWith(ctx context.Context, peer Peer, peerNode string, wait 
 			if err := e.mergeSeen(ctx, tx, resp.Node, resp.VV, resp.Seen); err != nil {
 				return err
 			}
-			// The response held everything we lacked, so its version vector now describes us too.
+			// The response held everything we lacked, so its version vector describes us too.
 			if !resp.More {
 				if err := mergeVV(ctx, tx, resp.VV); err != nil {
 					return err
@@ -212,11 +210,11 @@ func savePeer(ctx context.Context, tx *sql.Tx, node, name string, vv VersionVect
 	return err
 }
 
-// LocalPeer connects two engines in one process; tests and same-host setups use it.
+// LocalPeer connects two engines in one process.
 type LocalPeer struct{ E *Engine }
 
 func (p LocalPeer) Exchange(ctx context.Context, req ExchangeRequest) (ExchangeResponse, error) {
-	// A JSON round trip keeps in-process syncs honest about what crosses the wire.
+	// A JSON round trip keeps in-process syncs honest about the wire.
 	b, err := json.Marshal(req)
 	if err != nil {
 		return ExchangeResponse{}, err

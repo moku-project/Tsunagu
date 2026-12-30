@@ -8,13 +8,12 @@ import (
 	"fmt"
 )
 
-// Apply merges ops from another instance and writes the results into the library.
 func (e *Engine) Apply(ctx context.Context, ops []Op) error {
 	return e.write(ctx, func(tx *sql.Tx) error { return e.apply(ctx, tx, ops) })
 }
 
 func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
-	// Local edits not captured yet must become ops first, so they compete with these by clock.
+	// Uncaptured local edits become ops first, so they compete with these by clock.
 	if _, err := e.capture(ctx, tx); err != nil {
 		return err
 	}
@@ -73,14 +72,14 @@ func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
 	if len(order) > 0 {
 		e.remoteChanged.Store(true)
 	}
-	// The projection fired the triggers; those records describe remote changes, not local ones.
+	// The projection fired triggers; those records describe remote changes.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_dirty WHERE id > ?`, baseline); err != nil {
 		return fmt.Errorf("clear projected changes: %w", err)
 	}
 	return nil
 }
 
-// applyOp merges one op into the CRDT state. It reports whether the visible value changed.
+// applyOp merges one op into the CRDT state and reports whether the visible value changed.
 func (e *Engine) applyOp(ctx context.Context, tx *sql.Tx, op Op) (bool, error) {
 	var seen int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE((SELECT seq FROM sync_vv WHERE origin = ?), 0)`, op.Origin).Scan(&seen); err != nil {
@@ -160,7 +159,7 @@ func (e *Engine) applyOp(ctx context.Context, tx *sql.Tx, op Op) (bool, error) {
 				return false, err
 			}
 			origin, seq, _ := parseTag(tag)
-			// A removed add is dead everywhere the remove reaches; the remove itself is the tombstone.
+			// A removed add is dead wherever the remove reaches; the remove is the tombstone.
 			if _, err := tx.ExecContext(ctx, `DELETE FROM sync_ops WHERE origin = ? AND seq = ? AND type = 'add'`, origin, seq); err != nil {
 				return false, err
 			}
@@ -215,7 +214,7 @@ func liveTags(ctx context.Context, q querier, kind, key, element string) ([]stri
 	return tags, rows.Err()
 }
 
-// noteReordered records a title whose active source may have changed, and with it its genres.
+// noteReordered records a title whose active source, and so genres, may have changed.
 func (e *Engine) noteReordered(ctx context.Context, tx *sql.Tx, t target) error {
 	title, ok, err := resolveMedia(ctx, tx, t.key)
 	if err != nil || !ok {
@@ -228,7 +227,7 @@ func (e *Engine) noteReordered(ctx context.Context, tx *sql.Tx, t target) error 
 	return nil
 }
 
-// noteRegrouped records the title a source sync moved, and the title the source now sits in.
+// noteRegrouped records the title a source moved from and the one it moved to.
 func (e *Engine) noteRegrouped(ctx context.Context, tx *sql.Tx, t target) error {
 	if e.regrouped == nil {
 		e.regrouped = map[int64]bool{}

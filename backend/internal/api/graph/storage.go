@@ -15,7 +15,6 @@ import (
 	"tsunagu/backend/internal/image"
 )
 
-// storageInfoCacheTTL bounds how often the directory walks below re-run.
 const storageInfoCacheTTL = 20 * time.Second
 
 func (r *Resolver) storageInfoModel() (*model.StorageInfo, error) {
@@ -68,7 +67,7 @@ func (r *Resolver) storageInfoModel() (*model.StorageInfo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("disk stats: %w", err)
 	}
-	// DataDir/DBPath are often unset or relative; resolve against media dir.
+	// DataDir/DBPath may be unset or relative; resolve against the media dir.
 	dataDir := c.DataDir
 	if dataDir == "" {
 		dataDir = r.MediaDir

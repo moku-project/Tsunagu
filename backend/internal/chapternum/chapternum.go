@@ -28,7 +28,7 @@ func FromTitle(title string) float64 {
 	return 0
 }
 
-// Undoes Kotlin Float->Double noise (19.1 -> 19.100000381...) before persisting.
+// Undoes Kotlin Float->Double noise (19.1 -> 19.100000381...).
 func Round(num float64) float64 {
 	return math.Round(num*100) / 100
 }

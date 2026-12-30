@@ -34,7 +34,7 @@ func (s *seasonsServer) GetEpisodes(_ context.Context, r *sandboxv1.EntryRequest
 	return &sandboxv1.EpisodeList{Episodes: []*sandboxv1.EpisodeSummary{{SourceEpisodeId: r.SourceEntryId + "/1", Name: "Episode 1", Number: 1}}}, nil
 }
 
-// A source learns whether it's a series before its first episode sync, and a series syncs no episodes of its own.
+// A source learns whether it's a series before its first episode sync; a series syncs no episodes itself.
 func TestSeriesSyncsNoEpisodes(t *testing.T) {
 	dir := t.TempDir()
 	conn, err := db.Open(filepath.Join(dir, "t.db"))

@@ -38,8 +38,7 @@ func pageRows(t *testing.T, conn *sql.DB) int {
 	return n
 }
 
-// Downloaded chapters share manga_pages. A library scan used to delete the
-// rows of every download whose drive wasn't mounted at the time.
+// A library scan must not delete downloads' rows on an unmounted drive.
 func TestScanLeavesRowsOutsideTheLibraryAlone(t *testing.T) {
 	conn, s, mediaDir := pruneFixture(t)
 	if err := os.MkdirAll(filepath.Join(mediaDir, "local"), 0o755); err != nil {
@@ -59,7 +58,7 @@ func TestScanLeavesRowsOutsideTheLibraryAlone(t *testing.T) {
 	}
 }
 
-// With the library folder missing (an unplugged drive) nothing is pruned.
+// A missing library folder (unplugged drive) prunes nothing.
 func TestScanSkipsPruneWhenLibraryMissing(t *testing.T) {
 	conn, s, mediaDir := pruneFixture(t)
 	missing := filepath.Join(mediaDir, "local", "manga", "T", "Ch1", "001.jpg")
@@ -74,8 +73,7 @@ func TestScanSkipsPruneWhenLibraryMissing(t *testing.T) {
 	}
 }
 
-// Rows inside the library are still pruned when their file is gone, but an
-// archive that can't be read keeps its rows.
+// Rows whose file is gone are pruned, but an unreadable archive keeps its rows.
 func TestScanPrunesOnlyMissingFiles(t *testing.T) {
 	conn, s, mediaDir := pruneFixture(t)
 	lib := filepath.Join(mediaDir, "local")

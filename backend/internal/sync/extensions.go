@@ -80,7 +80,7 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 	if err != nil {
 		return installed, err
 	}
-	// The sandbox loaded it while peeking, so its languages and pages can be asked for now.
+	// The sandbox loaded it while peeking, so its languages and pages are available now.
 	if loaded, err := c.ListLoadedExtensions(ctx); err == nil {
 		installed = s.RecordLoaded(ctx, installed, loaded.GetExtensions())
 	}
@@ -250,7 +250,7 @@ func (s *Syncer) UninstallExtension(ctx context.Context, packageName string) (sq
 	return updated, nil
 }
 
-// RecordLoaded keeps what the sandbox reports about an extension it loaded, with a source of its own for each further language.
+// RecordLoaded stores what the sandbox reports, with a source for each further language.
 func (s *Syncer) RecordLoaded(ctx context.Context, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) sqlcgen.Extension {
 	keep := []string{}
 	for _, l := range loaded {
@@ -274,12 +274,12 @@ func (s *Syncer) RecordLoaded(ctx context.Context, ext sqlcgen.Extension, loaded
 	return ext
 }
 
-// ExtensionSources is an extension's own source, then one per further language it offers.
+// ExtensionSources is an extension's own source, then one per further language.
 func (s *Syncer) ExtensionSources(ctx context.Context, packageName string) ([]sqlcgen.Extension, error) {
 	return s.q.ListExtensionSources(ctx, packageName)
 }
 
-// SetExtensionEnabled shows or hides a source among those to browse; its titles keep working either way.
+// SetExtensionEnabled shows or hides a source for browsing; its titles keep working.
 func (s *Syncer) SetExtensionEnabled(ctx context.Context, packageName string, on bool) (sqlcgen.Extension, error) {
 	return s.q.SetExtensionEnabled(ctx, sqlcgen.SetExtensionEnabledParams{Enabled: on, PackageName: packageName})
 }

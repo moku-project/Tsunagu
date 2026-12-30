@@ -34,7 +34,7 @@ func TestPreviewShowsWhatPairingMerges(t *testing.T) {
 		t.Fatalf("preview\n got %+v\nwant %+v", got, want)
 	}
 
-	// Pairing with a device other than the previewed one fails and leaves the code usable.
+	// Pairing with a device other than the previewed one fails and keeps the code usable.
 	if _, err := phone.e.ConnectTo(phone.ctx, srv.Client(), srv.URL, code, "someone-else"); err == nil {
 		t.Fatal("paired with a device that wasn't previewed")
 	}

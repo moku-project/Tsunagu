@@ -36,7 +36,7 @@ object Embedded {
         // No JIT on iOS: GraalJS must run on Truffle's interpreter.
         System.setProperty("truffle.UseFallbackRuntime", "true")
         System.setProperty("polyglot.engine.WarnInterpreterOnly", "false")
-        // iOS can't load Truffle's native attach helper, so point it at nothing to take the no-attach path.
+        // iOS can't load Truffle's native attach helper, so point it at nothing.
         System.setProperty("truffle.attach.library", File(data, "no-truffleattach").path)
         System.setProperty("polyglotimpl.AttachLibraryFailureAction", "ignore")
         System.getProperty("java.home")?.let { System.setProperty("org.graalvm.launcher.home", it) }

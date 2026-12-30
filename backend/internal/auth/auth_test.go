@@ -108,8 +108,7 @@ func TestSessionAcrossManagerInstances(t *testing.T) {
 	}
 }
 
-// Changing the password, or turning it off and on again, left sessions issued
-// under the old one valid: the secret signing them never changed.
+// Changing or toggling the password must invalidate old sessions.
 func TestPasswordChangeSignsEveryoneOut(t *testing.T) {
 	ctx := context.Background()
 	m := newManager(t)

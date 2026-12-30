@@ -16,7 +16,7 @@ import (
 	"tsunagu/backend/internal/sync"
 )
 
-// syncResolver fetches a synced library title through the same path as opening it in the app.
+// syncResolver fetches a synced title the same way opening it in the app does.
 type syncResolver struct {
 	sy *sync.Syncer
 	sc *sandbox.SupervisedClient
@@ -39,7 +39,7 @@ func (s *Server) listenForPeers(ctx context.Context, e *mokusync.Engine, addr st
 	if err != nil {
 		host, want, _ := net.SplitHostPort(addr)
 		var fallbackErr error
-		// Last start's fallback comes first, so paired devices find this one where they left it.
+		// Last start's fallback first, so paired devices find this one where they left it.
 		if last := e.FallbackPort(ctx); last != 0 {
 			ln, fallbackErr = net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(last)))
 		}
@@ -55,7 +55,7 @@ func (s *Server) listenForPeers(ctx context.Context, e *mokusync.Engine, addr st
 			log.Printf("moku-sync: remember port %d: %v", got, err)
 		}
 		log.Printf("moku-sync: %s unavailable (%v), listening on %s instead; firewall rules and addresses for port %s won't reach it", addr, err, ln.Addr(), want)
-		// A port that changes every start defeats firewall rules and typed addresses, so the apps say so.
+		// A port changing every start defeats firewall rules and typed addresses, so the apps say so.
 		e.SetListenProblem(fmt.Sprintf("Port %s is in use by another program, so this device listens on port %d until Moku restarts "+
 			"with %s free. Firewall rules and addresses that name port %s won't reach it.", want, got, want, want))
 	}
@@ -64,7 +64,7 @@ func (s *Server) listenForPeers(ctx context.Context, e *mokusync.Engine, addr st
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
-	// Closing the listener too frees the port on return, even before Serve has started.
+	// Closing the listener frees the port on return, even before Serve starts.
 	s.cleanups = append(s.cleanups, func() { _ = srv.Close(); _ = ln.Close() })
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {

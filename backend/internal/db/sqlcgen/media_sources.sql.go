@@ -331,7 +331,7 @@ type ListSourcesOfTitlesRow struct {
 	ChapterCount int64       `json:"chapter_count"`
 }
 
-// Every source of the given titles in order, with its extension's install state and chapter count.
+// With each extension's install state and chapter count.
 func (q *Queries) ListSourcesOfTitles(ctx context.Context, mediaIds []int64) ([]ListSourcesOfTitlesRow, error) {
 	query := listSourcesOfTitles
 	var queryParams []interface{}
@@ -555,7 +555,7 @@ type UpdateMediaSourceListingParams struct {
 	ID            int64       `json:"id"`
 }
 
-// What the source says about its entry; fields a listing leaves out keep what was there.
+// Fields a listing leaves out keep their value.
 func (q *Queries) UpdateMediaSourceListing(ctx context.Context, arg UpdateMediaSourceListingParams) (MediaSource, error) {
 	row := q.db.QueryRowContext(ctx, updateMediaSourceListing,
 		arg.ExtensionName,

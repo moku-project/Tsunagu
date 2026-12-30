@@ -9,8 +9,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// Switching a title to another source carries what was read onto the new source's matching chapters,
-// as a migration always did, without overwriting progress the new source already has.
+// Switching source carries reads onto the new source's matching chapters without overwriting its own progress.
 func TestSwitchingSourceCarriesReadState(t *testing.T) {
 	dir := t.TempDir()
 	conn, err := db.Open(filepath.Join(dir, "t.db"))

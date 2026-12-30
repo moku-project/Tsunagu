@@ -23,7 +23,7 @@ func (r *mutationResolver) MigrateMedia(ctx context.Context, fromMediaID string,
 	if err != nil {
 		return nil, err
 	}
-	// Detached from the request: a client that drops mid-migration mustn't cut it off halfway.
+	// Detached: a client dropping mid-migration mustn't cut it off.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationTimeout)
 	defer cancel()
 	m, err := r.migrateOne(ctx, fromID, toExtensionID, toExternalID)

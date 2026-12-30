@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// Kills the whole process group so Chrome children started by FlareSolverr die with it.
+// Kills the whole process group so FlareSolverr's Chrome children die with it.
 func killTree(c *exec.Cmd) error {
 	return syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
 }

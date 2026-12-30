@@ -19,7 +19,7 @@ import tsunagu.source.SourceHttpServers
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 
-// An episode's videos as Aniyomi's EpisodeLoader gets them: from hosters on extensions-lib 16+, else getVideoList.
+// An episode's videos as Aniyomi gets them: hosters on extensions-lib 16+, else getVideoList.
 object AnimeVideoLoader {
     private val logger = KotlinLogging.logger {}
     private val hosterMethods = setOf("getHosterList", "hosterListRequest", "hosterListParse")

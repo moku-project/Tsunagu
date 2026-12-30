@@ -25,12 +25,12 @@ type Syncer struct {
 	fetches      singleflight.Group
 	detailsWake  chan struct{}
 	prefetchWake chan struct{}
-	// browseAllowed keeps titles the content filter hides out of every listed page stored.
+	// browseAllowed keeps filter-hidden titles out of every stored page.
 	browseAllowed func(title string, genres []string) bool
 
 	updateMu   sync.Mutex
 	updateProg LibraryUpdateProgress
-	// updates holds the one update StartLibraryUpdate queued; Running keeps a second out.
+	// updates holds the one queued update; Running keeps a second out.
 	updates chan []int64
 
 	enricher  Enricher
@@ -63,7 +63,6 @@ func (s *Syncer) allowed(title string, genres []string) bool {
 
 func (s *Syncer) SetPreferAPK(v bool) { s.preferAPK = v }
 
-// SetLibraryUpdateHooks registers callbacks for library update progress.
 func (s *Syncer) SetLibraryUpdateHooks(
 	onChecked func(ctx context.Context, mediaID int64, newChapterIDs []int64),
 	onFinished func(ctx context.Context),
@@ -104,7 +103,7 @@ func nonEmpty(s []string) []string {
 	return out
 }
 
-// runShared runs fn once for all concurrent callers of key, waiting at most hydrateWait while it finishes in the background.
+// runShared runs fn once for concurrent callers of key, waiting at most hydrateWait.
 func (s *Syncer) runShared(key string, fn func()) {
 	done := s.fetches.DoChan(key, func() (any, error) {
 		fn()

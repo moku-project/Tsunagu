@@ -61,7 +61,6 @@ type envOverride struct {
 	FileValue string
 }
 
-// overrideFromEnv applies an environment variable to one setting for this run only.
 func (c *Config) overrideFromEnv(key, envVar, value string, dst *string) {
 	if c.envOverrides == nil {
 		c.envOverrides = map[string]envOverride{}
@@ -167,7 +166,7 @@ func Load(opts Options) (*Config, string, map[string]bool, error) {
 	return &c, path, active, nil
 }
 
-// The caller's data dir wins over a saved one; iOS moves the app container on every update.
+// The caller's data dir wins; iOS moves the app container on every update.
 func (c *Config) rebaseDataDir(dataDir string) {
 	if dataDir == "" || c.DataDir == dataDir {
 		return

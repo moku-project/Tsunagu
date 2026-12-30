@@ -52,7 +52,7 @@ func TestRunnerKeepsPairedInstancesInStep(t *testing.T) {
 	watchWait = 2 * time.Second
 	hub := newNode(t, "hub", nil)
 	phone := newNode(t, "phone", []int{5, 4, 3, 2, 1, 0})
-	// Real clocks here: the runner stamps changes as they happen.
+	// Real clocks: the runner stamps changes as they happen.
 	hub.e.wall, phone.e.wall = nil, nil
 	srv := serve(t, hub)
 	code, _, err := hub.e.PairingCode(hub.ctx)

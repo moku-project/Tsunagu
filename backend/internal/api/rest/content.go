@@ -26,7 +26,7 @@ type ContentHandler struct {
 	Q  *sqlcgen.Queries
 	Sc *sandbox.SupervisedClient
 	Sr *streamresolve.Resolver
-	// Serving picks which of a title's sources serves a chapter, falling back when one can't.
+	// Serving picks which source serves a chapter, falling back when one can't.
 	Serving *titles.Serving
 }
 
@@ -243,13 +243,13 @@ func (h *ContentHandler) prefetchChapter(w http.ResponseWriter, _ *http.Request,
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// readAhead is how many pages past the one being read are fetched ahead of the reader.
+// readAhead is how many pages past the current one are prefetched.
 const readAhead = 3
 
-// chapterPrefetchPages is how many of a chapter's first pages the prefetch endpoint warms.
+// chapterPrefetchPages is how many first pages the prefetch endpoint warms.
 const chapterPrefetchPages = 6
 
-// warmed records chapters whose next chapter was warmed, since every page request near the end asks again.
+// warmed records chapters already warmed, since every page near the end asks again.
 var warmed sync.Map // chapter id -> time.Time
 
 const warmEvery = 10 * time.Minute
@@ -263,7 +263,6 @@ func sweepWarmed() {
 	})
 }
 
-// warmNextChapter warms the first pages of the chapter after chapterID, as the reader nears its end.
 func (h *ContentHandler) warmNextChapter(chapterID int64, pages int) {
 	if v, loaded := warmed.LoadOrStore(chapterID, time.Now()); loaded {
 		if time.Since(v.(time.Time)) < warmEvery {

@@ -11,14 +11,14 @@ import (
 )
 
 const (
-	// prefetchPages of a new source's popular list are stored, so browsing by genre finds its titles before anyone opens it.
+	// prefetchPages of a new source's popular list are stored, so genre browsing finds its titles early.
 	prefetchPages = 4
 	prefetchGap   = 2 * time.Second
-	// prefetchStartDelay lets the extensions reload before sources left empty by an earlier run are asked.
+	// prefetchStartDelay lets extensions reload before empty sources are asked.
 	prefetchStartDelay = 2 * time.Minute
 )
 
-// WakePrefetch looks for sources with no stored titles now, for after an extension is installed and loaded.
+// WakePrefetch looks for sources with no stored titles now, after an install.
 func (s *Syncer) WakePrefetch() {
 	select {
 	case s.prefetchWake <- struct{}{}:
@@ -26,7 +26,7 @@ func (s *Syncer) WakePrefetch() {
 	}
 }
 
-// RunPrefetch stores the first pages of each installed source no title has come from yet, trying each once a run.
+// RunPrefetch stores the first pages of each installed source with no titles yet, once a run.
 func (s *Syncer) RunPrefetch(ctx context.Context, sc *sandbox.SupervisedClient) {
 	tried := map[int64]bool{}
 	start := time.After(prefetchStartDelay)

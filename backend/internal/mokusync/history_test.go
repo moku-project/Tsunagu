@@ -24,7 +24,7 @@ func TestSessionsSyncBetweenDevices(t *testing.T) {
 		t.Fatalf("sessions differ:\n%s\n%v", d, b.sessions())
 	}
 
-	// Clearing history on one device hides it on the other; deleting removes it.
+	// Clearing hides on the other device; deleting removes.
 	b.wall++
 	b.exec(`UPDATE reading_sessions SET hidden = 1 WHERE id = 's1'`)
 	b.capture()
@@ -36,7 +36,7 @@ func TestSessionsSyncBetweenDevices(t *testing.T) {
 		t.Fatalf("after hide and delete:\n%s\n%v", d, a.sessions())
 	}
 
-	// A title deleted on one device takes its sessions there, not everywhere.
+	// A title deleted on one device takes its sessions there only.
 	b.exec(`DELETE FROM media WHERE external_id = ?`, mediaExt(2))
 	b.capture()
 	b.syncWith(a)

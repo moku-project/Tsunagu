@@ -231,7 +231,7 @@ WHERE m.added_at IS NOT NULL
                   AND r.fetched_at >= datetime('now', '-30 days'))
 `
 
-// Library titles a provider matched but kept no tags for, and not fetched from it in the last month.
+// Library titles a provider matched without tags, not fetched from it in the last month.
 func (q *Queries) ListMediaIDsWithoutProviderTags(ctx context.Context, provider string) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaIDsWithoutProviderTags, provider)
 	if err != nil {

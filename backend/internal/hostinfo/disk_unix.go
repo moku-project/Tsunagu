@@ -4,7 +4,7 @@ package hostinfo
 
 import "golang.org/x/sys/unix"
 
-// DiskStats gives the size of the disk holding path and the space left on it, in bytes.
+// DiskStats returns the size of the disk holding path and its free space, in bytes.
 func DiskStats(path string) (totalBytes, freeBytes int64, err error) {
 	var st unix.Statfs_t
 	if err := unix.Statfs(path, &st); err != nil {

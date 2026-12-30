@@ -8,8 +8,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-// Some sources return page links that each require another HTTP request.
-// Bound that work without serializing the whole chapter or changing page order.
+// Some sources' page links each need another request; bound that without serializing or reordering.
 internal suspend fun resolvePageURLs(
     pages: List<Page>,
     resolve: suspend (Page) -> String,

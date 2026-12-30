@@ -42,7 +42,7 @@ func (s *Syncer) LibraryUpdateTargets(ctx context.Context, folderID *int64) ([]i
 	return ids, nil
 }
 
-// StartLibraryUpdate queues an update of ids for RunLibraryUpdates, unless one is already running.
+// StartLibraryUpdate queues an update of ids unless one is running.
 func (s *Syncer) StartLibraryUpdate(ids []int64) bool {
 	s.updateMu.Lock()
 	if s.updateProg.Running {
@@ -60,7 +60,6 @@ func (s *Syncer) StartLibraryUpdate(ids []int64) bool {
 	return true
 }
 
-// RunLibraryUpdates runs the updates StartLibraryUpdate queues, one at a time, until ctx ends.
 func (s *Syncer) RunLibraryUpdates(ctx context.Context, sc *sandbox.SupervisedClient) {
 	for {
 		select {

@@ -18,7 +18,7 @@ const createNoWindow = 0x08000000
 // The installer adds a rule under the same name.
 const firewallRuleName = "Moku Sync"
 
-// errorCancelled is ERROR_CANCELLED, what the script exits with when the UAC prompt is dismissed.
+// errorCancelled is ERROR_CANCELLED, the exit code when UAC is dismissed.
 const errorCancelled = 1223
 
 func hidden(cmd *exec.Cmd, cmdline string) *exec.Cmd {
@@ -43,7 +43,7 @@ func (e *Engine) allowFirewall(ctx context.Context, port int) error {
 	if err != nil {
 		return err
 	}
-	// Only devices on the same network, whatever Windows calls it: home networks are often marked Public.
+	// Same-network devices only, whatever Windows calls it: home networks are often Public.
 	add := fmt.Sprintf(`netsh advfirewall firewall add rule name="%s" dir=in action=allow program="%s" enable=yes profile=any remoteip=localsubnet`,
 		firewallRuleName, exe)
 	cmdline := fmt.Sprintf(`/c netsh advfirewall firewall delete rule name="%s" & %s protocol=TCP localport=%d && %s protocol=UDP localport=%d`,

@@ -44,7 +44,7 @@ GROUP BY c.media_id;
 SELECT * FROM chapters WHERE source_id = ? AND external_id = ?;
 
 -- name: ListChapterAlternates :many
--- The same numbered chapter on the title's other sources, best first, for when its own source fails.
+-- The same chapter on the title's other sources, best first, for when its own source fails.
 SELECT o.* FROM chapters c
 JOIN chapters o ON o.media_id = c.media_id AND o.number = c.number AND o.source_id != c.source_id
 JOIN media_sources s ON s.id = o.source_id
@@ -57,7 +57,7 @@ UPDATE chapters SET external_id = ? WHERE id = ?;
 
 -- name: NextUnreadChapterByMediaIDs :many
 
--- Split lookups instead of one OR so each can use an index; the OR rescanned every chapter.
+-- Split lookups so each uses an index; one OR rescanned every chapter.
 SELECT c.*
 FROM chapters c
 WHERE c.id IN (
@@ -89,7 +89,6 @@ WHERE c.media_id IN (sqlc.slice('media_ids'))
   );
 
 -- name: LatestSeenChapterByMediaIDs :many
--- Chapter found most recently on an active source of each title.
 SELECT c.* FROM chapters c
 WHERE c.id IN (
   SELECT (
@@ -247,7 +246,6 @@ LIMIT ?2;
 
 -- name: CountUnreadChaptersByMediaIDs :many
 
--- A chapter number is read once any scanlator's release of it is.
 SELECT c.media_id AS media_id, COUNT(DISTINCT CASE WHEN c.number > 0 THEN c.number ELSE -c.id END) AS unread_count
 FROM chapters c
 WHERE c.media_id IN (sqlc.slice('media_ids'))
@@ -268,7 +266,7 @@ SELECT id, title FROM chapters WHERE number IS NULL OR number <= 0;
 UPDATE chapters SET number = ? WHERE id = ?;
 
 -- name: GetChapterContentType :one
--- Works after the extension is removed, unlike GetChapterDownloadContext, so orphaned downloads can be deleted.
+-- Works after the extension is removed, so orphaned downloads can be deleted.
 SELECT m.content_type FROM chapters c JOIN media m ON m.id = c.media_id WHERE c.id = ?;
 
 -- name: ClearChapterFirstSeen :exec
@@ -321,7 +319,7 @@ WHERE c.media_id IN (sqlc.slice('media_ids')) AND c.bookmarked AND c.source_id I
 GROUP BY c.media_id;
 
 -- name: ListSourceMangaPagePaths :many
--- Page rows of source titles; local rows point at the user's own files, so they're left out.
+-- Source titles only; local rows point at the user's own files.
 SELECT mp.chapter_id, mp.page_number, mp.local_path FROM manga_pages mp
 JOIN chapters c ON c.id = mp.chapter_id
 JOIN media_sources s ON s.id = c.source_id
@@ -329,7 +327,7 @@ WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
   AND s.kind = 'extension';
 
 -- name: GetNextChapterID :one
--- The chapter a reader opens after the given one: the next number on the same source.
+-- The next number on the same source.
 SELECT n.id FROM chapters c
 JOIN chapters n ON n.source_id = c.source_id AND n.number > c.number
 WHERE c.id = ?

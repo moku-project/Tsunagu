@@ -17,7 +17,7 @@ type NearbyDevice struct {
 	Paired bool `json:"paired"`
 }
 
-// find runs discovery and makes every result carry its address list, which an app's own browser may leave out.
+// find makes every result carry its address list, which an app's browser may leave out.
 func (e *Engine) find(ctx context.Context) ([]Nearby, error) {
 	found, err := e.discover(ctx, e.node)
 	if err != nil {
@@ -93,7 +93,7 @@ func (e *Engine) rediscover(ctx context.Context) (int, error) {
 	return moved, nil
 }
 
-// replaceable keeps addresses the user chose on purpose, like a hostname or HTTPS proxy, untouched.
+// replaceable keeps user-chosen addresses, like a hostname or HTTPS proxy, untouched.
 func replaceable(address string) bool {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "http" {
@@ -115,7 +115,6 @@ func (e *Engine) Addresses() []string {
 	return out
 }
 
-// BrowseLAN is the discovery Tsunagu uses outside tests.
 func BrowseLAN(ctx context.Context, self string) ([]Nearby, error) {
 	return Browse(ctx, browseWait, self)
 }

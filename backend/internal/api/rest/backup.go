@@ -24,7 +24,7 @@ type BackupImportHandler struct {
 	Q   *sqlcgen.Queries
 	DB  *sql.DB
 	Cfg *config.Store
-	// Rerank runs after an import; imported titles arrive unranked, and an unranked title passes every content filter.
+	// Imported titles arrive unranked, and unranked titles pass every filter.
 	Rerank func()
 }
 
@@ -111,7 +111,7 @@ func (h *DatabaseRestoreHandler) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	// Libraries with cached pages run to hundreds of MB; stream the part instead of buffering a form.
+	// Cached-page libraries run to hundreds of MB; stream the part instead of buffering a form.
 	mr, err := r.MultipartReader()
 	if err != nil {
 		http.Error(w, "invalid upload", http.StatusBadRequest)

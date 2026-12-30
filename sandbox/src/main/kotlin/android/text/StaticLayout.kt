@@ -56,7 +56,7 @@ class StaticLayout @Deprecated("Use StaticLayout.Builder") constructor(
             }
             offset = end + 1
         }
-        // Android pads the first line to the font's top and the last to its bottom, and adds no spacing after the last.
+        // Android pads the first line to the font top and the last to its bottom, with no trailing spacing.
         var top = 0
         pieces.forEachIndexed { i, (glyphs, lineAscent, lineDescent) ->
             val ascent = if (includepad && i == 0) maxOf(lineAscent, ceil(-bounds.minY).toInt()) else lineAscent
@@ -110,7 +110,7 @@ class StaticLayout @Deprecated("Use StaticLayout.Builder") constructor(
     }
 
     private companion object {
-        // Each run between span edges gets the paint its character styles make of the layout's own.
+        // Each run between span edges gets the paint its styles make of the layout's.
         fun styled(text: CharSequence, start: Int, end: Int, paint: TextPaint): AttributedString {
             val out = AttributedString(text.subSequence(start, end).toString())
             val spanned = text as? Spanned

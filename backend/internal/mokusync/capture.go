@@ -10,7 +10,7 @@ import (
 	"strconv"
 )
 
-// enqueueExisting records the library as it stood before sync existed, since the triggers only see later writes.
+// enqueueExisting records the pre-sync library, since triggers only see later writes.
 func enqueueExisting(ctx context.Context, db querier) error {
 	const now = `CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)`
 	for _, q := range []string{
@@ -30,7 +30,7 @@ func enqueueExisting(ctx context.Context, db querier) error {
 		`INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
 			SELECT 'chapter', ck.key, 'bookmarked', 'set', ` + now + ` FROM chapters c
 			JOIN sync_chapter_keys ck ON ck.chapter_id = c.id WHERE c.bookmarked ORDER BY c.id`,
-		// Titles read from more than one source share them all, and their order.
+		// Multi-source titles share all their sources and their order.
 		`INSERT INTO sync_dirty (kind, key, field, op, recorded_at)
 			SELECT 'title_source', m.sync_key, s.package_name || char(31) || s.external_id, 'add', ` + now + `
 			FROM media_sources s JOIN media m ON m.id = s.media_id
@@ -47,9 +47,9 @@ func enqueueExisting(ctx context.Context, db querier) error {
 	return nil
 }
 
-// Capture turns local writes recorded by the triggers into ops. It returns how many ops it created.
+// Capture turns trigger-recorded local writes into ops and returns how many.
 func (e *Engine) Capture(ctx context.Context) (int, error) {
-	// Checked before taking the write lock, so an idle library costs one read per tick.
+	// Checked before the write lock, so an idle library costs one read per tick.
 	var pending bool
 	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sync_dirty)`).Scan(&pending); err != nil {
 		return 0, fmt.Errorf("check sync_dirty: %w", err)
@@ -96,7 +96,7 @@ func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
 	}
 
 	n := 0
-	// Registers only need their latest value, so repeated writes to one field become one op.
+	// Registers need only their latest value, so repeated writes become one op.
 	seen := map[target]bool{}
 	for i := len(dirty) - 1; i >= 0; i-- {
 		d := dirty[i]
@@ -213,7 +213,7 @@ func (e *Engine) captureMember(ctx context.Context, tx *sql.Tx, d dirtyRow, wall
 		}
 		return 1, e.emit(ctx, tx, Op{Kind: d.kind, Key: keys[0], Field: d.field, Type: OpAdd}, wall)
 	}
-	// A removal covers folders merged into this one too, or their copy would keep the title shown.
+	// A removal covers folders merged into this one, or their copy would keep the title shown.
 	n := 0
 	for i, k := range keys {
 		if len(tags[i]) == 0 {
@@ -263,7 +263,7 @@ func (e *Engine) mergeArrivedFolders(ctx context.Context, tx *sql.Tx, before map
 		wall = e.wall()
 	}
 	for _, p := range pairs {
-		// The smaller ID wins, so every device that merges the same pair picks the same direction.
+		// The smaller ID wins, so every device merges the same pair the same way.
 		winner, loser := min(p.a, p.b), max(p.a, p.b)
 		if err := e.emit(ctx, tx, Op{Kind: KindFolder, Key: loser, Field: "merged_into", Type: OpSet, Value: mustJSON(winner)}, wall); err != nil {
 			return err

@@ -13,7 +13,7 @@ import (
 // Ignores silent devices; if one returns, titles deleted meanwhile can reappear.
 var staleAfter = 60 * 24 * time.Hour
 
-// mergeSeen records what node just said it holds, and what it relayed about other devices.
+// mergeSeen records what node holds and what it relayed about other devices.
 func (e *Engine) mergeSeen(ctx context.Context, tx *sql.Tx, node string, vv VersionVector, relayed map[string]Seen) error {
 	if node != "" && node != e.node {
 		if err := upsertSeen(ctx, tx, node, Seen{VV: vv, At: nowMillis()}); err != nil {
@@ -50,7 +50,7 @@ func upsertSeen(ctx context.Context, tx *sql.Tx, node string, s Seen) error {
 			cur[o], grew = n, true
 		}
 	}
-	// Report times only matter at the scale of staleAfter, so a quiet exchange writes nothing.
+	// Report times only matter at staleAfter scale, so quiet exchanges write nothing.
 	if !grew && s.At-at < time.Minute.Milliseconds() {
 		return nil
 	}
@@ -59,7 +59,6 @@ func upsertSeen(ctx context.Context, tx *sql.Tx, node string, s Seen) error {
 	return err
 }
 
-// seenMatrix is what this device knows every device holds, itself included.
 func (e *Engine) seenMatrix(ctx context.Context, q querier) (map[string]Seen, error) {
 	mine, err := versionVector(ctx, q)
 	if err != nil {
@@ -161,10 +160,9 @@ func (e *Engine) Compact(ctx context.Context) (int, error) {
 	return dropped, err
 }
 
-// inboundGrace covers the gap between one held exchange ending and the watcher's next one starting.
+// inboundGrace covers the gap between one held exchange and the watcher's next.
 const inboundGrace = 10 * time.Second
 
-// inbound tracks which peers are watching this instance with held exchanges.
 type inbound struct {
 	mu sync.Mutex
 	m  map[string]*watchMark

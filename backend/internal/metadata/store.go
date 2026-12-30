@@ -10,7 +10,7 @@ import (
 	"tsunagu/backend/internal/titles"
 )
 
-// WriteCandidate stores a provider's match for a title and resolves the title again.
+// WriteCandidate stores a provider's match and resolves the title again.
 func WriteCandidate(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, c Candidate, confidence float64, locked bool) error {
 	provider := c.Provider
 	if old, err := qtx.GetMetadataLink(ctx, sqlcgen.GetMetadataLinkParams{MediaID: mediaID, Provider: provider}); err == nil && old.CoverUrl != c.CoverURL {
@@ -61,7 +61,6 @@ func WriteCandidate(ctx context.Context, qtx *sqlcgen.Queries, mediaID int64, c 
 	return titles.Resolve(ctx, qtx, mediaID)
 }
 
-// setProviderTags replaces the genres and tags a provider lists for a title.
 func setProviderTags(ctx context.Context, q *sqlcgen.Queries, mediaID int64, provider string, c Candidate) error {
 	if err := q.ClearMetadataTags(ctx, sqlcgen.ClearMetadataTagsParams{MediaID: mediaID, Provider: provider}); err != nil {
 		return fmt.Errorf("clear %s tags of media %d: %w", provider, mediaID, err)

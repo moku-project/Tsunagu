@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// checkCode tests a pairing code, spending it when consume is set. Wrong codes count toward voiding all open ones.
+// checkCode tests a pairing code, spending it when consume is set; wrong codes count toward voiding all.
 func (e *Engine) checkCode(ctx context.Context, code string, consume bool) error {
 	hash, now := hashSecret(strings.ToUpper(strings.TrimSpace(code))), time.Now().UnixMilli()
 	var n int64
@@ -41,7 +41,7 @@ type previewRequest struct {
 	Code string `json:"code"`
 }
 
-// previewResponse is what a code holder may see before pairing: the same library pairing would hand over.
+// previewResponse shows a code holder the library pairing would hand over.
 type previewResponse struct {
 	Node         string   `json:"node"`
 	Name         string   `json:"name"`
@@ -106,29 +106,28 @@ func customFolderNames(ctx context.Context, q querier) ([]string, error) {
 	return out, rows.Err()
 }
 
-// PairPreview says what pairing with a device would merge, so the user can back out before anything mixes.
+// PairPreview says what pairing would merge, so the user can back out first.
 type PairPreview struct {
-	// Address is the one that answered, to pair at.
 	Address string `json:"address"`
 	Node    string `json:"node"`
 	Name    string `json:"name"`
-	// Titles in their library, and how many of those this device doesn't have yet.
+	// Their titles, and how many of those this device lacks.
 	Titles    int `json:"titles"`
 	NewTitles int `json:"newTitles"`
-	// SentTitles are this device's titles they don't have yet.
+	// SentTitles are this device's titles they lack.
 	SentTitles   int `json:"sentTitles"`
 	Folders      int `json:"folders"`
 	ReadChapters int `json:"readChapters"`
-	// MergingFolders are their folders that will merge with a same-name folder here.
+	// MergingFolders are theirs that merge with a same-name folder here.
 	MergingFolders []string `json:"mergingFolders"`
 }
 
-// Preview asks the instance at address what pairing would bring in, without spending the code.
+// Preview asks what pairing would bring in, without spending the code.
 func (e *Engine) Preview(ctx context.Context, client *http.Client, address, code string) (PairPreview, error) {
 	return e.PreviewAny(ctx, client, address, nil, code)
 }
 
-// PreviewAny is Preview for a device known by several addresses; Address says which one answered.
+// PreviewAny is Preview over several addresses; Address says which answered.
 func (e *Engine) PreviewAny(ctx context.Context, client *http.Client, address string, addresses []string, code string) (PairPreview, error) {
 	if !e.Named() {
 		return PairPreview{}, ErrUnnamed

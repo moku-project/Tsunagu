@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// fakeResolver stands in for fetching from a source: it adds the title and its chapters to the node.
+// fakeResolver adds the title and its chapters to the node, as a source fetch would.
 type fakeResolver struct {
 	n     *node
 	fail  bool
@@ -102,7 +102,7 @@ func TestProjectPendingSkipsWhenNothingNewArrived(t *testing.T) {
 	if _, err := b.e.ProjectPending(b.ctx); err != nil {
 		t.Fatal(err)
 	}
-	// Nothing was inserted, so the pass shouldn't even look at the pending values.
+	// Nothing was inserted, so the pass shouldn't look at pending values.
 	b.exec(`UPDATE sync_pending SET field = 'poisoned' WHERE kind = 'library'`)
 	if n, err := b.e.ProjectPending(b.ctx); err != nil || n != 0 {
 		t.Fatalf("pass ran with no new rows: applied %d, err %v", n, err)

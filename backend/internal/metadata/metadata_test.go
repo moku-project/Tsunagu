@@ -33,7 +33,7 @@ func TestBestMatch(t *testing.T) {
 
 func TestBestMatchUsesEveryName(t *testing.T) {
 	cands := []Candidate{cand("16498", "Attack on Titan", "Shingeki no Kyojin", "進撃の巨人")}
-	// The display title matches nothing, but another source calls it by its romaji name.
+	// The display title matches nothing, but another source uses its romaji name.
 	got, score := bestMatch([]string{"AoT", "Shingeki no Kyojin (Manga)"}, cands)
 	if got.ProviderID != "16498" || score < AutoApplyScore {
 		t.Errorf("a source's name should find the entry, got id=%s score=%.2f", got.ProviderID, score)

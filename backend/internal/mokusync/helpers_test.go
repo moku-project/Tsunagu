@@ -17,7 +17,7 @@ const (
 	testChapters = 5
 )
 
-// node is one Tsunagu instance with its own database, seeded with the same titles as every other node.
+// node is one instance with its own database, seeded with the same titles as the rest.
 type node struct {
 	t    testing.TB
 	ctx  context.Context
@@ -26,7 +26,7 @@ type node struct {
 	wall int64
 }
 
-// newNode inserts titles in the given order, so local row IDs differ between nodes the way they do between devices.
+// newNode inserts titles in order, so row IDs differ between nodes like between devices.
 func newNode(t testing.TB, name string, order []int) *node {
 	t.Helper()
 	conn, err := db.Open(filepath.Join(t.TempDir(), "tsunagu.db"))
@@ -170,7 +170,6 @@ func (n *node) strings(q string, args ...any) []string {
 	return out
 }
 
-// crdtState lists every register and present set element, with clocks.
 func (n *node) crdtState() []string {
 	regs := n.strings(`SELECT kind || ' ' || replace(key, char(31), '|') || ' ' || field || ' = ' || value || ' @' || clock
 		FROM sync_registers ORDER BY kind, key, field`)
@@ -179,8 +178,7 @@ func (n *node) crdtState() []string {
 	return append(regs, elems...)
 }
 
-// libraryState describes the library as the app sees it, keyed by source IDs instead of local row IDs.
-// A chapter with no progress row reads the same as one with an untouched row.
+// libraryState is the library as the app sees it, keyed by source IDs; no progress row equals an untouched one.
 func (n *node) libraryState() []string {
 	out := n.strings(`SELECT 'library ' || external_id FROM media WHERE added_at IS NOT NULL ORDER BY external_id`)
 	out = append(out, n.strings(`SELECT 'chapter ' || m.external_id || c.external_id || ' read=' || COALESCE(rp.completed, 0)
@@ -246,7 +244,6 @@ func diff(a, b []string) string {
 	return strings.Join(out, "\n")
 }
 
-// mediaID is the local id of title m, found by the source it was created from.
 func (n *node) mediaID(m int) int64 {
 	n.t.Helper()
 	var id int64

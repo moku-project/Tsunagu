@@ -57,7 +57,7 @@ class NovelPlugin(
             try {
                 context.interrupt(java.time.Duration.ofSeconds(5))
             } catch (_: Throwable) {
-                // Still busy in host code (a network wait); its own timeouts end that.
+                // Still in host code (a network wait); its own timeouts end that.
             }
             throw e
         }
@@ -89,7 +89,7 @@ class NovelPlugin(
         val bindings = context.getBindings("js")
         val runNextTimer = bindings.getMember("__runNextTimer")
         while (!box.getMember("done").asBoolean() && runNextTimer.execute().asBoolean()) {
-            // each pass fires the earliest timer; its microtasks drain when execute returns
+            // Each pass fires the earliest timer; its microtasks drain when execute returns.
         }
         bindings.getMember("__clearTimers").execute()
         if (!box.getMember("done").asBoolean()) {

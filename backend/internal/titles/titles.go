@@ -1,4 +1,4 @@
-// Package titles keeps titles and their ordered sources; the first source is the active one.
+// Package titles keeps titles and their ordered sources; the first is active.
 package titles
 
 import (
@@ -10,7 +10,6 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// Listing is what a source says about one of its entries.
 type Listing struct {
 	Extension   sqlcgen.Extension
 	ExternalID  string
@@ -22,11 +21,11 @@ type Listing struct {
 	Artist      string
 	// Genres the source lists; a details call's replace a search's.
 	Genres []string
-	// WithDetails is set when the listing came from the source's details call rather than a search.
+	// WithDetails: from the details call rather than a search.
 	WithDetails bool
 }
 
-// Key is how Moku Sync names a source's entry: the same format it has always used for titles.
+// Key is how Moku Sync names a source's entry, the same format it always used.
 func Key(packageName, externalID string) string {
 	return packageName + "\x1f" + externalID
 }
@@ -37,13 +36,13 @@ var (
 	ErrWrongSources = errors.New("the order must list each of the title's sources exactly once")
 	ErrSameTitle    = errors.New("a title can't be merged into itself")
 	ErrKindMismatch = errors.New("titles of different content types can't share sources")
-	// ErrDifferentWorks refuses to merge titles matched to different metadata entries, unless forced.
+	// ErrDifferentWorks refuses to merge titles matched to different entries unless forced.
 	ErrDifferentWorks = errors.New("these titles are matched to different works")
 )
 
 func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
-// ForSource finds or makes the title for a source's entry and records what the listing says about it.
+// ForSource finds or makes the entry's title and records the listing.
 func ForSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	m, src, err := forSource(ctx, q, l)
 	if err != nil || !l.WithDetails {
@@ -95,7 +94,6 @@ func forSource(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medi
 	return m, src, err
 }
 
-// create makes a title from an entry no title has yet, with the entry as its only source.
 func create(ctx context.Context, q *sqlcgen.Queries, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	key, err := freeKey(ctx, q, Key(l.Extension.PackageName, l.ExternalID))
 	if err != nil {
@@ -171,7 +169,7 @@ func applyListing(ctx context.Context, q *sqlcgen.Queries, mediaID int64, l List
 	return m, nil
 }
 
-// listedGenres keeps the genres a search listed for a source that has none yet; it reports whether the title's genres changed.
+// listedGenres keeps a search's genres for a source with none; reports whether genres changed.
 func listedGenres(ctx context.Context, q *sqlcgen.Queries, src sqlcgen.MediaSource, l Listing) (bool, error) {
 	if l.WithDetails || len(l.Genres) == 0 {
 		return false, nil
@@ -189,7 +187,7 @@ func listedGenres(ctx context.Context, q *sqlcgen.Queries, src sqlcgen.MediaSour
 	return true, Resolve(ctx, q, src.MediaID)
 }
 
-// EnsureLocalSource returns a local-library title's source, creating it if the title has none yet.
+// EnsureLocalSource returns a local title's source, creating it if missing.
 func EnsureLocalSource(ctx context.Context, q *sqlcgen.Queries, m sqlcgen.Medium) (sqlcgen.MediaSource, error) {
 	src, err := q.GetLocalMediaSource(ctx, m.ID)
 	if err == nil || !errors.Is(err, sql.ErrNoRows) {

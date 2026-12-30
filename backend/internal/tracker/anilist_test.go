@@ -129,7 +129,7 @@ func TestListLibrary(t *testing.T) {
 								"name":   "Reading",
 								"status": "CURRENT",
 								"entries": []map[string]any{
-									// Duplicate of 1001 to test deduplication
+									// Duplicate of 1001, to test deduplication.
 									{
 										"id":       101,
 										"status":   "CURRENT",
@@ -190,7 +190,7 @@ func TestListLibrary(t *testing.T) {
 	a := NewAniList("client-id")
 	auth := Auth{AccessToken: "token", Username: "testuser"}
 
-	// Manga test: should get Chainsaw Man and Dandadan, but skip Monogatari Novel
+	// Manga: Chainsaw Man and Dandadan, not Monogatari Novel.
 	entries, err := a.ListLibrary(context.Background(), auth, "manga", []Status{StatusReading})
 	if err != nil {
 		t.Fatalf("ListLibrary error: %v", err)
@@ -213,7 +213,7 @@ func TestListLibrary(t *testing.T) {
 		t.Errorf("unexpected entry 1: %+v", entries[1])
 	}
 
-	// Novel test: should only get Monogatari Novel
+	// Novel: only Monogatari Novel.
 	novelEntries, err := a.ListLibrary(context.Background(), auth, "novel", nil)
 	if err != nil {
 		t.Fatalf("ListLibrary error: %v", err)

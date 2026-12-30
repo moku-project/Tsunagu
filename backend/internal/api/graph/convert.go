@@ -456,7 +456,6 @@ func folderContentTypesToString(cts []model.ContentType) string {
 	return strings.Join(parts, ",")
 }
 
-// nonEmptyPtr returns nil for an empty string.
 func nonEmptyPtr(s string) *string {
 	if s == "" {
 		return nil
@@ -516,7 +515,6 @@ func toMediaSource(row sqlcgen.ListSourcesOfTitlesRow) *model.MediaSource {
 	}
 }
 
-// providerOr is the provider asked for, or AniList when none was.
 func providerOr(p *string) string {
 	if p == nil || *p == "" {
 		return metadata.AniList

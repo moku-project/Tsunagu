@@ -1,4 +1,3 @@
-// Package dbtest helps tests that fill a database with raw inserts.
 package dbtest
 
 import (
@@ -7,7 +6,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// AttachMissingSources does what migration 0026 does, for tests using raw inserts.
+// AttachMissingSources does what migration 0026 does, for raw-insert tests.
 func AttachMissingSources(ctx context.Context, db sqlcgen.DBTX) error {
 	if _, err := db.ExecContext(ctx, `INSERT INTO media_sources (id, media_id, kind, extension_id, extension_name, package_name, external_id, title)
 		SELECT m.id, m.id, CASE WHEN m.extension_id IS NULL AND m.external_id LIKE 'local%' THEN 'local' ELSE 'extension' END,

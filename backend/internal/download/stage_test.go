@@ -30,9 +30,7 @@ func stageFixture(t *testing.T) (*Manager, *sql.DB, string) {
 	return &Manager{q: sqlcgen.New(conn), mediaDir: root, downloadsDir: root}, conn, root
 }
 
-// A failed or cancelled job ran discardPartial, which removed the chapter's
-// whole folder and its page rows, so a failed re-download deleted the copy
-// that was already there. Now only the staging folder goes.
+// A failed re-download removes only the staging folder, not the existing copy.
 func TestDiscardPartialKeepsExistingCopy(t *testing.T) {
 	m, conn, _ := stageFixture(t)
 	dctx, err := m.q.GetChapterDownloadContext(context.Background(), 1)
@@ -85,8 +83,7 @@ func TestCommitStageReplacesLeftovers(t *testing.T) {
 	}
 }
 
-// A chapter with files on record but no download history (the queue was
-// cleared) could be queued again, and a failure then deleted the files.
+// Files on record without download history can't be requeued and deleted by a failure.
 func TestEnqueueRefusesChapterWithFiles(t *testing.T) {
 	m, conn, root := stageFixture(t)
 	mustExec(t, conn, `INSERT INTO manga_pages (chapter_id, page_number, local_path) VALUES (1, 1, ?)`, filepath.Join(root, "x.jpg"))

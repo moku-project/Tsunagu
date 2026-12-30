@@ -30,7 +30,7 @@ class QuickJs private constructor(private val context: Context) : Closeable {
     }
 }
 
-// QuickJs returns strings, booleans, Integer or Double numbers and Object[] arrays; anything else is null.
+// QuickJs returns strings, booleans, Integer or Double and Object[]; anything else is null.
 private fun Value.toJava(): Any? = when {
     isNull -> null
     isBoolean -> asBoolean()

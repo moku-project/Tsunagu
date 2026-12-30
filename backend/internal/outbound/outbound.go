@@ -13,11 +13,10 @@ import (
 const (
 	DialTimeout   = 15 * time.Second
 	HeaderTimeout = 30 * time.Second
-	// IdleRead is how long a connection may go without delivering a byte.
+	// IdleRead is how long a connection may go without a byte.
 	IdleRead = 60 * time.Second
 )
 
-// Client is shared by every long outbound download.
 var Client = NewClient(IdleRead)
 
 func NewClient(idle time.Duration) *http.Client {

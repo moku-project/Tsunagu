@@ -31,7 +31,7 @@ func DownloadToFileWith(client *http.Client, url, destDir, destName string) (str
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("fetching %s: status %d", url, resp.StatusCode)
 	}
-	// Bot checks such as DDoS-Guard answer 200 with an HTML page; caching that would serve it as the cover forever.
+	// Bot checks like DDoS-Guard answer 200 with HTML; caching that would serve it as the cover forever.
 	body := bufio.NewReader(resp.Body)
 	if head, _ := body.Peek(512); IsWebPage(head) {
 		return "", fmt.Errorf("fetching %s: got a web page, not an image", url)
@@ -49,7 +49,7 @@ func DownloadToFileWith(client *http.Client, url, destDir, destName string) (str
 	return path, nil
 }
 
-// IsWebPage reports whether b sniffs as HTML. Only HTML: SVG covers sniff as XML or plain text and are real images.
+// IsWebPage reports whether b sniffs as HTML; SVG covers sniff as XML or text and are real images.
 func IsWebPage(b []byte) bool {
 	return len(b) > 0 && strings.HasPrefix(http.DetectContentType(b), "text/html")
 }

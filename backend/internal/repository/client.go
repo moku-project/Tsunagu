@@ -34,7 +34,7 @@ var validPackageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 func IsValidPackageName(s string) bool { return validPackageName.MatchString(s) }
 
-// BasePackage is the extension a source belongs to: sources for its further languages are named "package#sourceId".
+// BasePackage is a source's extension: further languages are named "package#sourceId".
 func BasePackage(source string) string {
 	pkg, _, _ := strings.Cut(source, "#")
 	return pkg
@@ -178,7 +178,7 @@ func fetchIndexAt(indexURL string) ([]ParsedExtension, error) {
 		return nil, fetchErrorf("failed to fetch %s: HTTP %d", indexURL, resp.StatusCode)
 	}
 
-	// Repo indexes are JSON, never legitimately huge -- cap fetch/decompress size.
+	// Repo indexes are JSON and never legitimately huge; cap fetch and decompress size.
 	const maxIndexBytes = 32 << 20
 
 	rawBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))

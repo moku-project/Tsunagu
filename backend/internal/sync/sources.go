@@ -54,7 +54,7 @@ func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID in
 	if src, err = s.learnSeasons(ctx, src, details); err != nil {
 		return sqlcgen.Medium{}, err
 	}
-	// The added source's chapters, once, so its chapter count is known and it's ready to switch to.
+	// The added source's chapters, once, so its count is known and it's ready to switch to.
 	if err := s.syncSourceChapters(ctx, c, src); err != nil {
 		return sqlcgen.Medium{}, fmt.Errorf("fetch chapters of the added source: %w", err)
 	}
@@ -62,7 +62,7 @@ func (s *Syncer) AttachSource(ctx context.Context, c *sandbox.Client, mediaID in
 		if _, err := s.SetActiveSource(ctx, src.ID); err != nil {
 			return sqlcgen.Medium{}, err
 		}
-		// Now the active source, its details become the title's.
+		// As the active source, its details become the title's.
 		if _, err := s.upsertEntryFromDetails(ctx, c, ext, details); err != nil {
 			return sqlcgen.Medium{}, err
 		}
@@ -117,7 +117,6 @@ func (s *Syncer) RemoveSource(ctx context.Context, sourceID int64, deleteDownloa
 	return s.q.GetMedia(ctx, mediaID)
 }
 
-// SplitSource moves a source out into a title of its own.
 func (s *Syncer) SplitSource(ctx context.Context, sourceID int64) (sqlcgen.Medium, error) {
 	src, err := s.q.GetMediaSource(ctx, sourceID)
 	if err != nil {
@@ -131,7 +130,7 @@ func (s *Syncer) SplitSource(ctx context.Context, sourceID int64) (sqlcgen.Mediu
 	return s.q.GetMedia(ctx, split.ID)
 }
 
-// MergeTitles folds one title into another; titles matched to different works only with force.
+// MergeTitles folds one title into another; titles matched to different works need force.
 func (s *Syncer) MergeTitles(ctx context.Context, intoID, fromID int64, force bool) (sqlcgen.Medium, error) {
 	if err := s.titles.Merge(ctx, intoID, fromID, force); err != nil {
 		return sqlcgen.Medium{}, err
@@ -140,10 +139,8 @@ func (s *Syncer) MergeTitles(ctx context.Context, intoID, fromID int64, force bo
 	return s.q.GetMedia(ctx, intoID)
 }
 
-// Titles exposes the title store to callers that create titles outside a sync.
 func (s *Syncer) Titles() *titles.Store { return s.titles }
 
-// activeSource returns the id of a title's active source, or 0 when it has none.
 func (s *Syncer) activeSource(ctx context.Context, mediaID int64) (int64, error) {
 	sources, err := s.q.ListMediaSources(ctx, mediaID)
 	if err != nil || len(sources) == 0 {
@@ -208,7 +205,7 @@ func (s *Syncer) carryReadState(ctx context.Context, mediaID, fromSource, toSour
 	return tx.Commit()
 }
 
-// A season's own details often describe its series, so whether a source has seasons is learned once.
+// A season's details often describe its series, so whether a source has seasons is learned once.
 func (s *Syncer) learnSeasons(ctx context.Context, src sqlcgen.MediaSource, details *sandboxv1.EntryDetails) (sqlcgen.MediaSource, error) {
 	if src.HasSeasons.Valid {
 		return src, nil
@@ -230,7 +227,7 @@ func (s *Syncer) setHasSeasons(ctx context.Context, src sqlcgen.MediaSource, has
 	return src, nil
 }
 
-// RecordSeasons stores the seasons the content filter allows and returns them beside what each was stored as.
+// RecordSeasons stores filter-allowed seasons and returns them with what each became.
 func (s *Syncer) RecordSeasons(ctx context.Context, ext sqlcgen.Extension, all []*sandboxv1.EntryDetails) ([]*sandboxv1.EntryDetails, []titles.Found, error) {
 	var seasons []*sandboxv1.EntryDetails
 	listings := make([]titles.Listing, 0, len(all))

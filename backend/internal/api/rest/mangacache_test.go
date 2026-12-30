@@ -17,8 +17,7 @@ import (
 	"time"
 )
 
-// The shared fetch ran on the first caller's context, so when that caller
-// gave up every other caller waiting on the same page failed with it.
+// One caller giving up must not fail others waiting on the same page.
 func TestSharedImageFetchOutlivesFirstCaller(t *testing.T) {
 	key := "test\x00https://example.com/p1.jpg"
 	started := make(chan struct{})
@@ -63,7 +62,7 @@ func TestSharedImageFetchOutlivesFirstCaller(t *testing.T) {
 	mangaImages.clear()
 }
 
-// The /proxy/img cache was written on every request and never read.
+// The /proxy/img cache must be read, not only written.
 func TestRemoteImageServedFromFreshCache(t *testing.T) {
 	dir := t.TempDir()
 	h := &RemoteCoverProxyHandler{CoverCacheDir: dir, lastPrune: time.Now()}
@@ -79,7 +78,7 @@ func TestRemoteImageServedFromFreshCache(t *testing.T) {
 	}
 }
 
-// ?w= serves a resized copy of a cached cover and keeps the original for full-size requests.
+// ?w= serves a resized cached cover and keeps the original for full-size requests.
 func TestRemoteImageServedAtRequestedWidth(t *testing.T) {
 	dir := t.TempDir()
 	h := &RemoteCoverProxyHandler{CoverCacheDir: dir, lastPrune: time.Now()}

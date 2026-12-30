@@ -218,7 +218,7 @@ object BytecodeEditor {
                     "Method" to "$opcode: ${owner.replaceDirectly()}: $name: ${desc.replaceIndirectly()}"
                 }
                 val target = owner.replaceDirectly()
-                // Dex doesn't record whether a static or special call's owner is an interface; the JVM requires it.
+                // Dex doesn't record whether a static or special call's owner is an interface; the JVM needs it.
                 val onInterface = if (target != null && (opcode == Opcodes.INVOKESTATIC || opcode == Opcodes.INVOKESPECIAL)) hierarchy.isInterface(target) else itf
                 super.visitMethodInsn(opcode, target, name, desc.replaceIndirectly(), onInterface)
             }

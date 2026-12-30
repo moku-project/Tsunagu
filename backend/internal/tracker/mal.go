@@ -56,7 +56,7 @@ func NewMAL(cfg MALConfig) *MAL {
 	}
 }
 
-// MAL matches redirect_uri literally against the registered http://localhost:6007 and rejects a loopback IP.
+// MAL matches redirect_uri literally against http://localhost:6007 and rejects loopback IPs.
 func loopbackAsLocalhost(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -303,14 +303,13 @@ func malSplitID(remoteID string) (kind, id string) {
 
 func malJoinID(kind, id string) string { return kind + ":" + id }
 
-// MALID reads the MyAnimeList id out of a stored remote id.
 func MALID(remoteID string) (int, bool) {
 	_, id := malSplitID(remoteID)
 	n, err := strconv.Atoi(id)
 	return n, err == nil && n > 0
 }
 
-// MALURL is an entry's MyAnimeList page, which lists novels under manga.
+// MALURL is an entry's MyAnimeList page; MAL lists novels under manga.
 func MALURL(contentType, id string) string {
 	kind := "manga"
 	if contentType == contenttype.Anime {
@@ -467,7 +466,7 @@ func malNodeFields(kind string) string {
 	return "id,title,num_chapters,status,my_list_status{status,score,num_chapters_read,is_rereading,start_date,finish_date}"
 }
 
-// malPushForm always sends the reread flag, so leaving a reread clears it on MAL.
+// malPushForm always sends the reread flag, so leaving a reread clears it.
 func malPushForm(kind string, t Track) url.Values {
 	form := url.Values{}
 	form.Set("status", canonicalToMALStatus(t.Status, kind))

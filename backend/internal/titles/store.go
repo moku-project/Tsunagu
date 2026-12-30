@@ -10,14 +10,14 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// Store runs the operations that change a title's sources, each in one transaction.
+// Store runs title-source changes, each in one transaction.
 type Store struct {
 	db *sql.DB
-	// stored hears of every batch of titles once it's committed.
+	// stored hears of every committed batch of titles.
 	stored func(ids []int64)
 }
 
-// OnStored calls fn with every batch of titles stored from now on; set it before titles are stored.
+// OnStored calls fn with every batch stored from now on; set it before storing.
 func (s *Store) OnStored(fn func(ids []int64)) { s.stored = fn }
 
 func New(db *sql.DB) *Store { return &Store{db: db} }
@@ -34,15 +34,13 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx, *sqlcgen.Queries) error
 	return tx.Commit()
 }
 
-// Found is one entry's title and source, from ForSources.
 type Found struct {
 	Title  sqlcgen.Medium
 	Source sqlcgen.MediaSource
-	// GenresAdded is set when the title took its genres from this listing.
+	// GenresAdded: the title took its genres from this listing.
 	GenresAdded bool
 }
 
-// ForSource stores one listing, as ForSources does.
 func (s *Store) ForSource(ctx context.Context, l Listing) (sqlcgen.Medium, sqlcgen.MediaSource, error) {
 	found, err := s.ForSources(ctx, []Listing{l})
 	if err != nil {
@@ -51,7 +49,7 @@ func (s *Store) ForSource(ctx context.Context, l Listing) (sqlcgen.Medium, sqlcg
 	return found[0].Title, found[0].Source, nil
 }
 
-// ForSources runs ForSource for several entries, like a page of search results, in one transaction.
+// ForSources runs ForSource for several entries, like a search page, in one transaction.
 func (s *Store) ForSources(ctx context.Context, listings []Listing) ([]Found, error) {
 	run := func() ([]Found, error) {
 		out := make([]Found, len(listings))
@@ -73,7 +71,7 @@ func (s *Store) ForSources(ctx context.Context, listings []Listing) ([]Found, er
 	}
 	out, err := run()
 	if db.IsUniqueViolation(err) {
-		// Another request created one of these titles first; it's there now.
+		// Another request created one of these first; it's there now.
 		out, err = run()
 	}
 	if err == nil && s.stored != nil {
@@ -175,7 +173,7 @@ func without(sources []sqlcgen.MediaSource, id int64) []int64 {
 	return out
 }
 
-// Reorder sets the order of a title's sources; the first becomes active.
+// Reorder sets a title's source order; the first becomes active.
 func (s *Store) Reorder(ctx context.Context, mediaID int64, order []int64) error {
 	return s.tx(ctx, func(_ *sql.Tx, q *sqlcgen.Queries) error {
 		sources, err := q.ListMediaSources(ctx, mediaID)
@@ -199,10 +197,9 @@ func (s *Store) Reorder(ctx context.Context, mediaID int64, order []int64) error
 	})
 }
 
-// DeleteDownloads removes the downloaded files and download rows of the given chapters.
 type DeleteDownloads func(ctx context.Context, chapterIDs []int64) error
 
-// Remove detaches a source from its title, with its chapters, their downloads and reading state.
+// Remove detaches a source with its chapters, downloads and reading state.
 func (s *Store) Remove(ctx context.Context, sourceID int64, deleteDownloads DeleteDownloads) (mediaID int64, err error) {
 	q := sqlcgen.New(s.db)
 	src, err := q.GetMediaSource(ctx, sourceID)
@@ -216,7 +213,7 @@ func (s *Store) Remove(ctx context.Context, sourceID int64, deleteDownloads Dele
 	if len(sources) <= 1 {
 		return src.MediaID, ErrLastSource
 	}
-	// Files first: the rows that say where they are go with the chapters.
+	// Files first: the rows locating them go with the chapters.
 	downloaded, err := q.ListDownloadedChapterIDsBySource(ctx, sourceID)
 	if err != nil {
 		return src.MediaID, err
@@ -262,7 +259,7 @@ func dropAlias(ctx context.Context, tx sqlcgen.DBTX, src sqlcgen.MediaSource) er
 
 const SplitSuffix = "\x1fsplit"
 
-// SplitKey is deterministic so every device derives the same key for a split.
+// SplitKey is deterministic so every device derives the same key.
 func SplitKey(from sqlcgen.Medium, src sqlcgen.MediaSource) string {
 	k := Key(src.PackageName, src.ExternalID)
 	if from.SyncKey.Valid && from.SyncKey.String == k {
@@ -279,7 +276,7 @@ func (s *Store) Split(ctx context.Context, sourceID int64) (newTitle sqlcgen.Med
 	return newTitle, err
 }
 
-// split is Split in the caller's transaction; SplitTx runs it for a split another device made.
+// split is Split in the caller's transaction; SplitTx runs it for another device's split.
 func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium, error) {
 	q := sqlcgen.New(tx)
 	src, err := q.GetMediaSource(ctx, sourceID)
@@ -353,7 +350,7 @@ func split(ctx context.Context, tx sqlcgen.DBTX, sourceID int64) (sqlcgen.Medium
 			return sqlcgen.Medium{}, err
 		}
 	}
-	// The split title has its source's genres and nothing from the providers it was matched to.
+	// The split title has its source's genres and nothing from its old matches.
 	if err := Resolve(ctx, q, newTitle.ID); err != nil {
 		return sqlcgen.Medium{}, err
 	}

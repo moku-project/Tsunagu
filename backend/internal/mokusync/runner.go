@@ -10,12 +10,12 @@ import (
 	"tsunagu/backend/internal/sleep"
 )
 
-// watchWait is how long a peer holds a watcher's exchange open waiting for a change.
+// watchWait is how long a peer holds a watcher's exchange waiting for a change.
 var watchWait = 25 * time.Second
 
 var compactEvery = 10 * time.Minute
 
-// Covers the gap after pairing before the peer has saved this node's token.
+// Covers the gap after pairing before the peer saved this node's token.
 var unpairedAfter = time.Minute
 
 func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle time.Duration) {
@@ -35,7 +35,7 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 			return
 		case <-tick.C:
 		case <-e.wake.wait():
-			// Held requests from before the device slept are likely dead; start over at once.
+			// Held requests from before sleep are likely dead; start over at once.
 			woke = true
 			for key, stop := range watchers {
 				stop()
@@ -55,7 +55,7 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 			log.Printf("moku-sync: list peers: %v", err)
 			continue
 		}
-		// With nothing paired there is no one to push to, so local changes are gathered at the idle pace.
+		// With nothing paired, local changes are gathered at the idle pace.
 		if len(peers) == 0 {
 			tick.Reset(idle)
 		} else {
@@ -74,7 +74,7 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 				watchers[key] = stop
 				go e.watch(wctx, p, nodes[i], interval)
 			}
-			// Local changes are pushed right away; an unreachable peer gets them from its watcher's next exchange.
+			// Local changes push at once; unreachable peers get them via their watcher.
 			if _, failing := e.failing.Load(nodes[i]); n > 0 && !failing {
 				if err := e.SyncWith(ctx, p, nodes[i]); err != nil && ctx.Err() == nil {
 					log.Printf("moku-sync: push to %s: %v", p.Address, err)
@@ -87,7 +87,7 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 				delete(watchers, key)
 			}
 		}
-		// After a wake the device may be on another network, so paired devices are looked for right away.
+		// After a wake the device may be on another network, so look for peers now.
 		if (woke && len(peers) > 0) || (e.unreachable.Load() > 0 && time.Since(lastDiscover) >= time.Minute) {
 			lastDiscover = time.Now()
 			if n, err := e.rediscover(ctx); err != nil && ctx.Err() == nil {
@@ -111,10 +111,10 @@ func (e *Engine) Run(ctx context.Context, client *http.Client, interval, idle ti
 	}
 }
 
-// Wake makes the runner sync with every paired instance now, for when the app returns to the foreground.
+// Wake syncs with every paired instance now, for when the app returns to the foreground.
 func (e *Engine) Wake() { e.wake.broadcast() }
 
-// When both dial, the higher node ID gives way so only one connection remains.
+// When both dial, the higher node ID yields so one connection remains.
 func (e *Engine) yields(node string) bool {
 	if !e.watchers.watching(node) {
 		return false
@@ -123,12 +123,12 @@ func (e *Engine) yields(node string) bool {
 	return failing || e.node > node
 }
 
-// watch keeps a held exchange open with one peer, backing off while it's unreachable.
+// watch keeps a held exchange open with one peer, backing off while unreachable.
 func (e *Engine) watch(ctx context.Context, p HTTPPeer, node string, interval time.Duration) {
 	backoff := interval
 	failing := false
 	var refusedSince time.Time
-	// The failing mark outlives this watcher: dropping it when a yield stops the watcher would start another at once.
+	// The failing mark outlives this watcher, or a yield would start another at once.
 	defer func() {
 		if failing {
 			e.unreachable.Add(-1)
@@ -153,9 +153,9 @@ func (e *Engine) watch(ctx context.Context, p HTTPPeer, node string, interval ti
 		}
 		wait := interval
 		if err != nil {
-			// Peers are often asleep or away; log once per outage, not on every retry.
+			// Peers are often asleep; log once per outage, not every retry.
 			if !failing {
-				// A paired device being closed or asleep is normal; the pairing screen is where setup advice helps.
+				// A sleeping paired device is normal; setup advice belongs on the pairing screen.
 				cause := err
 				if ue := (*unreachableError)(nil); errors.As(err, &ue) {
 					cause = ue.err
@@ -173,7 +173,7 @@ func (e *Engine) watch(ctx context.Context, p HTTPPeer, node string, interval ti
 				e.failing.Delete(node)
 			}
 			failing, backoff = false, interval
-			// A peer that answers at once without holding still gets polled at a steady pace.
+			// A peer answering without holding is polled at a steady pace.
 			if time.Since(start) >= interval {
 				wait = 0
 			}

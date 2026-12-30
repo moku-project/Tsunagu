@@ -38,7 +38,7 @@ object NativeHttp {
     val interceptor: Interceptor = NativeTransportInterceptor()
 }
 
-// RealCall exposes the client, so later interceptors added through newBuilder() still run.
+// RealCall exposes the client, so interceptors added via newBuilder() still run.
 @OptIn(okhttp3.internal.OkHttpInternalApi::class)
 private class NativeTransportInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -168,7 +168,7 @@ private class SendStep(private val client: OkHttpClient) : Interceptor {
             .build()
     }
 
-    // Headers and cookies are already final, so a bare copy of the client only moves bytes.
+    // Headers and cookies are final, so a bare client copy only moves bytes.
     private fun fallback(request: Request): Response {
         val bare = client.newBuilder().apply {
             interceptors().clear()

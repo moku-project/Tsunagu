@@ -50,7 +50,7 @@ class BytecodeFixesTest {
         val entries = mutableMapOf(
             "t/A.class" to classBytes("t/A", "java/lang/Object") { it.visitVarInsn(ALOAD, 0); it.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false) },
             "t/B.class" to classBytes("t/B", "t/A"),
-            // Builds an A of its own before calling past B to A, as R8 leaves it.
+            // Builds its own A before calling past B to A, as R8 leaves it.
             "t/C.class" to classBytes("t/C", "t/B") {
                 it.visitTypeInsn(NEW, "t/A"); it.visitInsn(DUP); it.visitMethodInsn(INVOKESPECIAL, "t/A", "<init>", "()V", false); it.visitInsn(POP)
                 it.visitVarInsn(ALOAD, 0); it.visitMethodInsn(INVOKESPECIAL, "t/A", "<init>", "()V", false)

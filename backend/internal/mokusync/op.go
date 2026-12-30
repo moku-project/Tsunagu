@@ -10,15 +10,14 @@ import (
 type OpType string
 
 const (
-	// OpSet writes an LWW register.
 	OpSet OpType = "set"
-	// OpAdd adds an element to an observed-remove set under the op's own tag.
+	// OpAdd adds an observed-remove set element under the op's own tag.
 	OpAdd OpType = "add"
-	// OpRemove removes the add tags it observed; a concurrent add under a new tag survives.
+	// OpRemove removes the add tags it saw; a concurrent add under a new tag survives.
 	OpRemove OpType = "remove"
 )
 
-// Item kinds. Keys join extension package and source IDs with KeySep.
+// Keys join extension package and source IDs with KeySep.
 const (
 	KindChapter      = "chapter"       // key: package, media ID, chapter ID; fields completed, position, bookmarked
 	KindLibrary      = "library"       // set with key "", elements are media keys
@@ -28,7 +27,7 @@ const (
 
 const KeySep = "\x1f"
 
-// Op is one change. Origin and Seq identify it everywhere; Clock orders it against concurrent changes.
+// Op is one change: Origin and Seq identify it; Clock orders it against concurrent ones.
 type Op struct {
 	Origin string          `json:"o"`
 	Seq    int64           `json:"n"`
@@ -41,7 +40,6 @@ type Op struct {
 	Tags   []string        `json:"g,omitempty"`
 }
 
-// Tag names this op as an add in an observed-remove set.
 func (o Op) Tag() string { return o.Origin + ":" + strconv.FormatInt(o.Seq, 10) }
 
 func parseTag(tag string) (string, int64, error) {
@@ -84,10 +82,8 @@ func (o Op) validate() error {
 	return nil
 }
 
-// VersionVector holds the highest seq seen from each origin.
 type VersionVector map[string]int64
 
-// Lacks reports whether v is missing ops that other has.
 func (v VersionVector) Lacks(other VersionVector) bool {
 	for origin, seq := range other {
 		if v[origin] < seq {

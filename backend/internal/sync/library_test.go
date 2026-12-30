@@ -10,7 +10,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 )
 
-// Titles imported together share added_at; paging through them must return each once.
+// Titles imported together share added_at; paging must return each once.
 func TestLibraryPagesReturnEveryTitleOnce(t *testing.T) {
 	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {

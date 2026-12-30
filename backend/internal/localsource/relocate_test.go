@@ -34,7 +34,7 @@ func TestRelocateMigratesFilesAndSwitchesDir(t *testing.T) {
 		t.Errorf("MovedFiles = %d, want >= 1", res.MovedFiles)
 	}
 
-	// Old location should be gone, new one should hold the migrated file.
+	// The old location is gone and the new one holds the file.
 	if _, err := os.Stat(filepath.Join(mediaDir, "local")); !os.IsNotExist(err) {
 		t.Errorf("old local dir still exists: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestRelocateMigratesFilesAndSwitchesDir(t *testing.T) {
 		t.Errorf("LocalDir() = %q, want %q", got, newDir)
 	}
 
-	// A rescan from the new location should still find the series.
+	// A rescan from the new location still finds the series.
 	res2, err := s.Scan(ctx)
 	if err != nil {
 		t.Fatalf("rescan after relocate: %v", err)
@@ -81,9 +81,7 @@ func TestRelocateSameDirIsNoop(t *testing.T) {
 	}
 }
 
-// The same folder reached by another path (here a symlink) used to pass the
-// string compare: every file was skipped as "same size" and then the folder
-// was removed, deleting the library.
+// The same folder via another path (a symlink) must not be deleted as moved.
 func TestRelocateToSameFolderByAnotherPathKeepsLibrary(t *testing.T) {
 	q := openTestDB(t)
 	mediaDir := t.TempDir()

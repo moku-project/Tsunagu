@@ -195,7 +195,6 @@ type CountUnreadChaptersByMediaIDsRow struct {
 	UnreadCount int64 `json:"unread_count"`
 }
 
-// A chapter number is read once any scanlator's release of it is.
 func (q *Queries) CountUnreadChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountUnreadChaptersByMediaIDsRow, error) {
 	query := countUnreadChaptersByMediaIDs
 	var queryParams []interface{}
@@ -397,7 +396,7 @@ const getChapterContentType = `-- name: GetChapterContentType :one
 SELECT m.content_type FROM chapters c JOIN media m ON m.id = c.media_id WHERE c.id = ?
 `
 
-// Works after the extension is removed, unlike GetChapterDownloadContext, so orphaned downloads can be deleted.
+// Works after the extension is removed, so orphaned downloads can be deleted.
 func (q *Queries) GetChapterContentType(ctx context.Context, id int64) (string, error) {
 	row := q.db.QueryRowContext(ctx, getChapterContentType, id)
 	var content_type string
@@ -464,7 +463,7 @@ ORDER BY n.number, n.source_order DESC
 LIMIT 1
 `
 
-// The chapter a reader opens after the given one: the next number on the same source.
+// The next number on the same source.
 func (q *Queries) GetNextChapterID(ctx context.Context, id int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, getNextChapterID, id)
 	var id_2 int64
@@ -554,7 +553,6 @@ WHERE c.id IN (
 )
 `
 
-// Chapter found most recently on an active source of each title.
 func (q *Queries) LatestSeenChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error) {
 	query := latestSeenChapterByMediaIDs
 	var queryParams []interface{}
@@ -842,7 +840,7 @@ ORDER BY EXISTS (SELECT 1 FROM downloads d WHERE d.chapter_id = o.id AND d.statu
     s.priority, s.id, o.source_order
 `
 
-// The same numbered chapter on the title's other sources, best first, for when its own source fails.
+// The same chapter on the title's other sources, best first, for when its own source fails.
 func (q *Queries) ListChapterAlternates(ctx context.Context, id int64) ([]Chapter, error) {
 	rows, err := q.db.QueryContext(ctx, listChapterAlternates, id)
 	if err != nil {
@@ -1332,7 +1330,7 @@ WHERE mp.local_path IS NOT NULL AND mp.local_path != ''
   AND s.kind = 'extension'
 `
 
-// Page rows of source titles; local rows point at the user's own files, so they're left out.
+// Source titles only; local rows point at the user's own files.
 func (q *Queries) ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error) {
 	rows, err := q.db.QueryContext(ctx, listSourceMangaPagePaths)
 	if err != nil {
@@ -1463,7 +1461,7 @@ WHERE c.id IN (
 )
 `
 
-// Split lookups instead of one OR so each can use an index; the OR rescanned every chapter.
+// Split lookups so each uses an index; one OR rescanned every chapter.
 func (q *Queries) NextUnreadChapterByMediaIDs(ctx context.Context, mediaIds []int64) ([]Chapter, error) {
 	query := nextUnreadChapterByMediaIDs
 	var queryParams []interface{}

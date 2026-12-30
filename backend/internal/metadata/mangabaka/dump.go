@@ -24,14 +24,13 @@ import (
 const (
 	manifestURL = "https://api.mangabaka.org/v2/database/manifest.json"
 	fileBase    = "https://api.mangabaka.org/v2/database/"
-	// The unpacked dump is about 600 MB; this only stops a broken stream filling the disk.
+	// The dump unpacks to about 600 MB; this only stops a broken stream filling the disk.
 	maxDumpBytes = 8 << 30
 )
 
-// download is the MangaBaka database: every series, its names, tags and AniList entry.
 type download struct{}
 
-// Every is a month: tags change slowly, and the file is about 200 MB.
+// Monthly: tags change slowly, and the file is about 200 MB.
 func (download) Every() time.Duration { return 30 * 24 * time.Hour }
 
 type manifest struct {
@@ -70,7 +69,7 @@ func (download) Latest(ctx context.Context, client *http.Client) (metadata.File,
 	return metadata.File{}, errors.New("MangaBaka lists no dump this server can read")
 }
 
-// newest picks the latest dump this server can read, by date, whatever order the manifest lists them in.
+// newest picks the latest readable dump by date, whatever the manifest order.
 func newest(m manifest) (metadata.File, bool) {
 	var best metadata.File
 	var bestDate string
@@ -80,7 +79,6 @@ func newest(m manifest) (metadata.File, bool) {
 		}
 		for _, f := range d.Files {
 			if f.Format == "tar.zst" {
-				// The unpacked database is about three times the archive.
 				best, bestDate = metadata.File{URL: fileBase + f.File, SHA256: f.SHA256, Size: f.Size, Unpacked: 3 * f.Size}, d.Date
 			}
 		}
@@ -88,9 +86,9 @@ func newest(m manifest) (metadata.File, bool) {
 	return best, bestDate != ""
 }
 
-// Unpack takes series.sqlite out of the archive as it streams in, so the archive never touches the disk.
+// Unpack streams series.sqlite out of the archive, so the archive never touches the disk.
 func (download) Unpack(ctx context.Context, r io.Reader, dir string) (metadata.Dump, error) {
-	// One goroutine, so the decoder never reads ahead of what it hands on.
+	// One goroutine, so the decoder never reads ahead.
 	dec, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1))
 	if err != nil {
 		return nil, err
@@ -138,7 +136,7 @@ func extract(tr *tar.Reader, name, dest string) (bool, error) {
 	}
 }
 
-// dump reads series.sqlite; merged maps a series to the one it was merged into.
+// merged maps a series to the one it was merged into.
 type dump struct {
 	db     *sql.DB
 	merged map[int64]int64
@@ -183,7 +181,6 @@ func (d *dump) load(ctx context.Context) error {
 
 func (d *dump) Close() error { return d.db.Close() }
 
-// follow gives the series id was merged into, if it was.
 func (d *dump) follow(id int64) int64 {
 	for range 8 {
 		into, ok := d.merged[id]

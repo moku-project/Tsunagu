@@ -44,9 +44,9 @@ type Resolver struct {
 	Am  *auth.Manager
 	Ms  *mokusync.Engine
 	Wu  *webui.Manager
-	// Imports are the downloads of the sources that publish one, by source.
+	// Downloads of the sources that publish one, by source.
 	Imports map[string]*dataset.Importer
-	// Sv picks which of a title's sources serves a chapter, falling back when one can't.
+	// Sv picks which source serves a chapter, falling back when one can't.
 	Sv *titles.Serving
 
 	migrationsOnce      sync.Once
@@ -74,7 +74,7 @@ func (r *Resolver) validateChapterMedia(ctx context.Context, mediaID, chapterID 
 	return nil
 }
 
-// bulk is set when a whole folder is refreshed, which leaves slow lookups to the background.
+// bulk leaves slow lookups to the background on whole-folder refreshes.
 func (r *mutationResolver) refreshMediaFull(ctx context.Context, c *sandbox.Client, id int64, syncChapters, bulk bool) (sqlcgen.Medium, error) {
 	entry, err := r.Sy.RefreshMetadata(ctx, c, id, syncChapters)
 	if err != nil {
@@ -95,7 +95,7 @@ func (r *Resolver) serving() *titles.Serving {
 	return r.Sv
 }
 
-// sourceChanged lets a metadata source's download act on a new setting, and gives the source as it now stands.
+// sourceChanged applies a new setting to a metadata source's download and returns the source.
 func (r *Resolver) sourceChanged(ctx context.Context, key string) (*model.MetadataSource, error) {
 	if im := r.Imports[key]; im != nil {
 		im.Wake(ctx)

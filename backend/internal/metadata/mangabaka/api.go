@@ -19,7 +19,7 @@ import (
 
 const apiURL = "https://api.mangabaka.org/v2/series"
 
-// api looks series up on MangaBaka, which allows 30 requests a minute: enough for single titles, not bulk.
+// api looks series up on MangaBaka, at 30 requests a minute: fine for single titles, not bulk.
 type api struct {
 	http  *http.Client
 	limit *ratelimit.Limiter
@@ -29,10 +29,8 @@ func newAPI() *api {
 	return &api{http: &http.Client{Timeout: 15 * time.Second}, limit: ratelimit.New(2 * time.Second)}
 }
 
-// pageURL is a series' page.
 func pageURL(id int64) string { return "https://mangabaka.org/" + strconv.FormatInt(id, 10) }
 
-// coverURL sizes a cover from its URL template.
 func coverURL(template string) string {
 	if template == "" {
 		return ""
@@ -56,7 +54,6 @@ func statusOf(s string) string {
 	return ""
 }
 
-// weightOf puts a tag's weight on the 0-100 scale tags use.
 func weightOf(w string) int {
 	switch w {
 	case "defining":
@@ -71,10 +68,8 @@ func weightOf(w string) int {
 	return 0
 }
 
-// adult reports whether a content rating is erotica or pornography.
 func adult(rating string) bool { return rating == "erotica" || rating == "pornographic" }
 
-// series is a series as the API and the database dump both describe it.
 type series struct {
 	ID            int64         `json:"id"`
 	Type          string        `json:"type"`
@@ -159,7 +154,7 @@ func (b *api) Search(ctx context.Context, query string, ct metadata.ContentType)
 	return out, nil
 }
 
-// Fetch gives a series with its tags, following a merge to the series it became.
+// Fetch follows a merge to the series it became.
 func (b *api) Fetch(ctx context.Context, providerID string) (*metadata.Candidate, error) {
 	id := providerID
 	for range 3 {
@@ -178,7 +173,7 @@ func (b *api) Fetch(ctx context.Context, providerID string) (*metadata.Candidate
 	return nil, fmt.Errorf("mangabaka: series %s merges in a loop", providerID)
 }
 
-// candidate maps a series to a match: its English primary name is its title.
+// candidate's title is its English primary name.
 func (s series) candidate() metadata.Candidate {
 	c := metadata.Candidate{
 		Provider:   Key,

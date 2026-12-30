@@ -211,7 +211,7 @@ RETURNING id, chapter_id, status, progress, downloaded_bytes, bytes_per_sec, pos
 `
 
 // No row when the chapter is already queued, downloading, or downloaded.
-// Files on record block it whatever the history says, since a new download would replace them.
+// Files on record block it whatever the history says.
 func (q *Queries) EnqueueDownload(ctx context.Context, chapterID int64) (Download, error) {
 	row := q.db.QueryRowContext(ctx, enqueueDownload, chapterID)
 	var i Download

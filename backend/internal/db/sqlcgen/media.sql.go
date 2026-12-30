@@ -260,7 +260,7 @@ type GetMediaBySourceParams struct {
 	ExternalID  string `json:"external_id"`
 }
 
-// The title a source's entry belongs to, whether or not it is the title's active source.
+// Whether or not it's the title's active source.
 func (q *Queries) GetMediaBySource(ctx context.Context, arg GetMediaBySourceParams) (Medium, error) {
 	row := q.db.QueryRowContext(ctx, getMediaBySource, arg.PackageName, arg.ExternalID)
 	var i Medium
@@ -320,7 +320,7 @@ type InsertSourceMediaParams struct {
 	SyncKey       sql.NullString `json:"sync_key"`
 }
 
-// A new title from its first source; sync_key is set here because the library trigger reads it on insert.
+// sync_key is set here because the library trigger reads it on insert.
 func (q *Queries) InsertSourceMedia(ctx context.Context, arg InsertSourceMediaParams) (Medium, error) {
 	row := q.db.QueryRowContext(ctx, insertSourceMedia,
 		arg.ExtensionID,
@@ -376,7 +376,7 @@ type ListDescriptionsByMediaIDsRow struct {
 	Description string `json:"description"`
 }
 
-// A title's description: a provider's, else its active source's.
+// A provider's description, else the active source's.
 func (q *Queries) ListDescriptionsByMediaIDs(ctx context.Context, ids []int64) ([]ListDescriptionsByMediaIDsRow, error) {
 	query := listDescriptionsByMediaIDs
 	var queryParams []interface{}
@@ -616,7 +616,7 @@ type ListMediaNeedingDetailsRow struct {
 	ExtensionID sql.NullInt64 `json:"extension_id"`
 }
 
-// Titles a source listed but nobody opened, newest first, skipping any tried in the last day.
+// Listed but never opened, newest first, skipping any tried in the last day.
 func (q *Queries) ListMediaNeedingDetails(ctx context.Context, limit int64) ([]ListMediaNeedingDetailsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMediaNeedingDetails, limit)
 	if err != nil {
@@ -706,7 +706,7 @@ DELETE FROM media WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM reading_progress x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM reading_sessions x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM tracker_links x WHERE x.media_id = m.id)
-      -- Browsed titles are matched automatically too, so only a match picked by hand counts as something recorded.
+      -- Browsed titles are auto-matched too, so only a manual match counts.
       AND NOT EXISTS (SELECT 1 FROM metadata_links x WHERE x.media_id = m.id AND x.locked = 1)
       AND NOT EXISTS (SELECT 1 FROM media_folders x WHERE x.media_id = m.id)
       AND NOT EXISTS (SELECT 1 FROM media_automation x WHERE x.media_id = m.id)
@@ -721,7 +721,7 @@ DELETE FROM media WHERE id IN (
 RETURNING id
 `
 
-// Titles that were only ever browsed: outside the library, nothing recorded against them, untouched for 30 days.
+// Only ever browsed: outside the library, nothing recorded, untouched for 30 days.
 func (q *Queries) PruneBrowsedMedia(ctx context.Context) ([]int64, error) {
 	rows, err := q.db.QueryContext(ctx, pruneBrowsedMedia)
 	if err != nil {
@@ -889,7 +889,6 @@ type SetResolvedDetailsParams struct {
 	ID          int64          `json:"id"`
 }
 
-// description is a provider's, null when the active source's applies.
 func (q *Queries) SetResolvedDetails(ctx context.Context, arg SetResolvedDetailsParams) error {
 	_, err := q.db.ExecContext(ctx, setResolvedDetails,
 		arg.Description,

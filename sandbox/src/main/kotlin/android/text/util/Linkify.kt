@@ -14,7 +14,7 @@ object Linkify {
     private val webUrl = Regex("""\b(?:https?://|www\.)[^\s<>"]*[^\s<>".,;:!?)\]']""", RegexOption.IGNORE_CASE)
     private val email = Regex("""\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b""")
 
-    // Phone numbers and map addresses need a locale-aware parser; only web URLs and emails are linked.
+    // Phone and address linking need a locale-aware parser; only URLs and emails are linked.
     @JvmStatic
     fun addLinks(text: Spannable, mask: Int): Boolean {
         if (mask == 0) return false
@@ -23,7 +23,7 @@ object Linkify {
             if (mask and WEB_URLS != 0) webUrl.findAll(text).forEach { add(it.range to if (it.value.startsWith("www.", ignoreCase = true)) "http://${it.value}" else it.value) }
             if (mask and EMAIL_ADDRESSES != 0) email.findAll(text).forEach { add(it.range to "mailto:${it.value}") }
         }.sortedWith(compareBy({ it.first.first }, { -it.first.count() }))
-        // As Android's pruneOverlaps: of two overlapping matches the longer one stays.
+        // Like Android's pruneOverlaps: the longer of two overlapping matches stays.
         val kept = mutableListOf<Pair<IntRange, String>>()
         for (match in found) {
             val last = kept.lastOrNull()

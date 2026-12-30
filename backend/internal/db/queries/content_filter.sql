@@ -37,7 +37,7 @@ SELECT m.title, CAST(COALESCE(m.description,
 FROM media m WHERE m.id = ?;
 
 -- name: ListMediaIDsWithoutProviderTags :many
--- Library titles a provider matched but kept no tags for, and not fetched from it in the last month.
+-- Library titles a provider matched without tags, not fetched from it in the last month.
 SELECT m.id
 FROM media m
 JOIN metadata_links ml ON ml.media_id = m.id AND ml.provider = sqlc.arg(provider)
