@@ -204,8 +204,8 @@ func TestListLibrary(t *testing.T) {
 	if len(gotStatusIn) != 1 || gotStatusIn[0] != "CURRENT" {
 		t.Errorf("statusIn sent = %v, want [CURRENT]", gotStatusIn)
 	}
-	if entries[0].Status != StatusReading || entries[0].RemoteStatus != "CURRENT" {
-		t.Errorf("entry 0 status = %v / %q, want Reading / CURRENT", entries[0].Status, entries[0].RemoteStatus)
+	if entries[0].Status != StatusReading {
+		t.Errorf("entry 0 status = %v, want Reading", entries[0].Status)
 	}
 
 	if entries[0].RemoteID != "1001" || entries[0].Title != "Chainsaw Man" || entries[0].TitleEnglish != "Chainsaw Man" || entries[0].TitleRomaji != "Chainsaw Man" || entries[0].Progress != 24 || entries[0].Score != 8.5 {

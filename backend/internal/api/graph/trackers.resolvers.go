@@ -7,12 +7,7 @@ package graph
 
 import (
 	"context"
-	"database/sql"
-	"fmt"
-	"strings"
 	"tsunagu/backend/internal/api/graph/model"
-	"tsunagu/backend/internal/db/sqlcgen"
-	"tsunagu/backend/internal/localsource"
 )
 
 func (r *mutationResolver) TrackerLogin(ctx context.Context, trackerKey string, token string) (*model.Tracker, error) {
@@ -40,69 +35,6 @@ func (r *mutationResolver) BindTrack(ctx context.Context, mediaID string, tracke
 		return nil, err
 	}
 	return toTrackLink(link, trackerKey), nil
-}
-
-func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey string, remoteID string, contentType model.ContentType, title string, coverURL *string) (*model.Media, error) {
-	key := strings.ToLower(strings.TrimSpace(trackerKey))
-	rid := strings.TrimSpace(remoteID)
-	name := strings.TrimSpace(title)
-	if key == "" || rid == "" {
-		return nil, fmt.Errorf("trackerKey and remoteId are required")
-	}
-	if name == "" {
-		return nil, fmt.Errorf("title is required")
-	}
-	ct := contentTypeToString(&contentType)
-	if ct == "" {
-		return nil, fmt.Errorf("unsupported content type")
-	}
-	cover := ""
-	if coverURL != nil {
-		cover = strings.TrimSpace(*coverURL)
-	}
-	externalID := key + ":" + rid
-
-	existing, err := r.Q.GetLocalMediaByExternalID(ctx, externalID)
-	if err != nil && err != sql.ErrNoRows {
-		return nil, err
-	}
-
-	var row sqlcgen.Medium
-	if err == sql.ErrNoRows {
-		row, err = r.Q.CreateSourcelessMedia(ctx, sqlcgen.CreateSourcelessMediaParams{
-			ExtensionName: r.Tk.Name(key),
-			ExternalID:    externalID,
-			ContentType:   ct,
-			Title:         name,
-			CoverPath:     sql.NullString{String: cover, Valid: cover != ""},
-		})
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		if existing.ExtensionName == localsource.ExtensionName {
-			return nil, fmt.Errorf("external id %s is already used by local media", externalID)
-		}
-		row, err = r.Q.UpdateSourcelessMedia(ctx, sqlcgen.UpdateSourcelessMediaParams{
-			Title:     name,
-			CoverPath: sql.NullString{String: cover, Valid: cover != ""},
-			ID:        existing.ID,
-		})
-		if err != nil {
-			return nil, err
-		}
-		if !row.AddedAt.Valid {
-			row, err = r.Q.AddMediaToLibrary(ctx, row.ID)
-			if err != nil {
-				return nil, err
-			}
-		}
-	}
-
-	if _, err := r.Tk.Bind(ctx, key, row.ID, rid); err != nil {
-		return nil, err
-	}
-	return toMedia(row), nil
 }
 
 func (r *mutationResolver) UpdateTrack(ctx context.Context, linkID string, status *int32, score *float64, lastChapterRead *float64) (*model.TrackLink, error) {
@@ -177,17 +109,4 @@ func (r *queryResolver) TrackSearch(ctx context.Context, trackerKey string, quer
 		return nil, err
 	}
 	return mapAll(res, toTrackSearchResult), nil
-}
-
-func (r *queryResolver) TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) ([]*model.TrackerLibraryEntry, error) {
-	ct := contentTypeToString(&contentType)
-	wanted, err := trackerLibraryStatuses(statuses, statusValues)
-	if err != nil {
-		return nil, err
-	}
-	res, err := r.Tk.ListLibrary(ctx, trackerKey, ct, wanted)
-	if err != nil {
-		return nil, err
-	}
-	return mapAll(res, toTrackerLibraryEntry), nil
 }

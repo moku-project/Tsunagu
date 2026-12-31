@@ -2,7 +2,6 @@ package graph
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 
 	"tsunagu/backend/internal/api/graph/model"
@@ -47,30 +46,6 @@ func trackStatusOptions() []*model.TrackStatus {
 	return out
 }
 
-// Prefers canonical status values, falling back to the AniList words older clients send.
-func trackerLibraryStatuses(legacy []string, values []int32) ([]tracker.Status, error) {
-	if values != nil {
-		out := make([]tracker.Status, 0, len(values))
-		for _, v := range values {
-			s := tracker.Status(v)
-			if !s.Valid() {
-				return nil, fmt.Errorf("unknown tracker status %d", v)
-			}
-			out = append(out, s)
-		}
-		return out, nil
-	}
-	out := make([]tracker.Status, 0, len(legacy))
-	for _, k := range legacy {
-		s, ok := tracker.LegacyStatus(k)
-		if !ok {
-			return nil, fmt.Errorf("unknown tracker status %q", k)
-		}
-		out = append(out, s)
-	}
-	return out, nil
-}
-
 func toTrackSearchResult(r tracker.SearchResult) *model.TrackSearchResult {
 	m := &model.TrackSearchResult{
 		RemoteID: r.RemoteID,
@@ -95,49 +70,6 @@ func toTrackSearchResult(r tracker.SearchResult) *model.TrackSearchResult {
 	if r.MediaType != "" {
 		v := r.MediaType
 		m.MediaType = &v
-	}
-	return m
-}
-
-func toTrackerLibraryEntry(e tracker.LibraryEntry) *model.TrackerLibraryEntry {
-	m := &model.TrackerLibraryEntry{
-		RemoteID:    e.RemoteID,
-		Title:       e.Title,
-		Status:      e.RemoteStatus,
-		StatusValue: int32(e.Status),
-		Synonyms:    e.Synonyms,
-		Progress:    e.Progress,
-		Score:       e.Score,
-	}
-	if m.Synonyms == nil {
-		m.Synonyms = []string{}
-	}
-	if e.TitleNative != "" {
-		v := e.TitleNative
-		m.TitleNative = &v
-	}
-	if e.TitleRomaji != "" {
-		v := e.TitleRomaji
-		m.TitleRomaji = &v
-	}
-	if e.TitleEnglish != "" {
-		v := e.TitleEnglish
-		m.TitleEnglish = &v
-	}
-	if u := proxyImageURL(e.CoverURL); u != "" {
-		m.CoverURL = &u
-	}
-	if e.MediaType != "" {
-		v := e.MediaType
-		m.MediaType = &v
-	}
-	if e.URL != "" {
-		v := e.URL
-		m.URL = &v
-	}
-	if e.TotalChapters > 0 {
-		v := int32(e.TotalChapters)
-		m.TotalChapters = &v
 	}
 	return m
 }

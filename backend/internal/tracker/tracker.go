@@ -100,7 +100,6 @@ type LibraryEntry struct {
 	// Synonyms are other names the tracker lists, without repeats of the titles above.
 	Synonyms      []string
 	Status        Status
-	RemoteStatus  string
 	Progress      float64
 	Score         float64
 	CoverURL      string
@@ -157,17 +156,6 @@ func Synonyms(titles []string, names []string) []string {
 		out = append(out, n)
 	}
 	return out
-}
-
-// LegacyStatus reads the AniList words trackerLibrary took before canonical statuses.
-func LegacyStatus(key string) (Status, bool) {
-	key = strings.ToUpper(strings.TrimSpace(key))
-	for st, word := range aniListStatuses {
-		if word == key {
-			return st, true
-		}
-	}
-	return 0, false
 }
 
 type CallbackAuther interface {

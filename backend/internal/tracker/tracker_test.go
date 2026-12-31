@@ -2,18 +2,11 @@ package tracker
 
 import "testing"
 
-func TestLegacyStatus(t *testing.T) {
+func TestAniListStatusRoundTrip(t *testing.T) {
 	for _, s := range AllStatuses {
-		got, ok := LegacyStatus(statusToAniList(s))
-		if !ok || got != s {
-			t.Errorf("LegacyStatus(%q) = %v, %v; want %v", statusToAniList(s), got, ok, s)
+		if got := statusFromAniList(statusToAniList(s)); got != s {
+			t.Errorf("%q read back as %v, want %v", statusToAniList(s), got, s)
 		}
-	}
-	if got, ok := LegacyStatus(" current "); !ok || got != StatusReading {
-		t.Errorf("LegacyStatus should ignore case and spaces, got %v, %v", got, ok)
-	}
-	if _, ok := LegacyStatus("watching"); ok {
-		t.Error("LegacyStatus should only read AniList words")
 	}
 }
 

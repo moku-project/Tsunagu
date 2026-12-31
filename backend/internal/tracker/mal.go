@@ -497,7 +497,6 @@ func (m *MAL) ListLibrary(ctx context.Context, a Auth, contentType string, statu
 				TitleNative:   strings.TrimSpace(n.AltTitles.Ja),
 				Synonyms:      Synonyms([]string{n.Title, n.AltTitles.En, n.AltTitles.Ja}, n.AltTitles.Synonyms),
 				Status:        status,
-				RemoteStatus:  ls.Status,
 				Progress:      ls.NumChaptersRead,
 				Score:         ls.Score,
 				CoverURL:      firstNonEmpty(n.MainPic.Large, n.MainPic.Medium),

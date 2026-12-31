@@ -204,7 +204,7 @@ func TestMALListLibrary(t *testing.T) {
 		t.Fatalf("manga list should skip novels: %v", ids)
 	}
 	if e := all[0]; e.Title != "Shingeki no Kyojin" || e.TitleRomaji != "Shingeki no Kyojin" || e.TitleEnglish != "Attack on Titan" ||
-		e.Status != StatusReading || e.RemoteStatus != "reading" || e.Progress != 30 || e.Score != 7 ||
+		e.Status != StatusReading || e.Progress != 30 || e.Score != 7 ||
 		e.CoverURL != "l.jpg" || e.MediaType != "MANGA" || e.URL != "https://myanimelist.net/manga/1" || e.TotalChapters != 50 {
 		t.Errorf("entry 0: %+v", e)
 	}

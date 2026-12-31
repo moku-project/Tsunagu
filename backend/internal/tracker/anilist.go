@@ -400,7 +400,6 @@ func (a *AniList) ListLibrary(ctx context.Context, auth Auth, contentType string
 					TitleNative:   item.Media.Title.Native,
 					Synonyms:      Synonyms([]string{item.Media.Title.Romaji, item.Media.Title.English, item.Media.Title.Native}, item.Media.Synonyms),
 					Status:        statusFromAniList(status),
-					RemoteStatus:  status,
 					Progress:      item.Progress,
 					Score:         item.Score,
 					CoverURL:      item.Media.CoverImage.Large,
@@ -562,8 +561,10 @@ var aniListStatuses = map[Status]string{
 }
 
 func statusFromAniList(s string) Status {
-	if st, ok := LegacyStatus(s); ok {
-		return st
+	for st, word := range aniListStatuses {
+		if word == s {
+			return st
+		}
 	}
 	return StatusPlanToRead
 }

@@ -515,7 +515,6 @@ type ComplexityRoot struct {
 		CreateDatabaseBackup       func(childComplexity int) int
 		CreateFolder               func(childComplexity int, name string, parentFolderID *string) int
 		CreateSyncPairingCode      func(childComplexity int) int
-		CreateTrackerStub          func(childComplexity int, trackerKey string, remoteID string, contentType model.ContentType, title string, coverURL *string) int
 		DeleteDatabaseBackup       func(childComplexity int, name string) int
 		DeleteDownload             func(childComplexity int, mediaID string, chapterIds []string) int
 		DeleteFolder               func(childComplexity int, folderID string) int
@@ -663,7 +662,6 @@ type ComplexityRoot struct {
 		TitleTags                func(childComplexity int, contentType *model.ContentType, search *string, limit *int32) int
 		TitlesByGenre            func(childComplexity int, genres []string, matchAll *bool, statuses []string, contentType *model.ContentType, limit *int32, offset *int32) int
 		TrackSearch              func(childComplexity int, trackerKey string, query string, contentType *model.ContentType) int
-		TrackerLibrary           func(childComplexity int, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) int
 		Trackers                 func(childComplexity int) int
 		WebUI                    func(childComplexity int) int
 	}
@@ -967,23 +965,6 @@ type ComplexityRoot struct {
 		Username              func(childComplexity int) int
 	}
 
-	TrackerLibraryEntry struct {
-		CoverURL      func(childComplexity int) int
-		MediaType     func(childComplexity int) int
-		Progress      func(childComplexity int) int
-		RemoteID      func(childComplexity int) int
-		Score         func(childComplexity int) int
-		Status        func(childComplexity int) int
-		StatusValue   func(childComplexity int) int
-		Synonyms      func(childComplexity int) int
-		Title         func(childComplexity int) int
-		TitleEnglish  func(childComplexity int) int
-		TitleNative   func(childComplexity int) int
-		TitleRomaji   func(childComplexity int) int
-		TotalChapters func(childComplexity int) int
-		URL           func(childComplexity int) int
-	}
-
 	TriStateFilter struct {
 		Name  func(childComplexity int) int
 		State func(childComplexity int) int
@@ -1177,7 +1158,6 @@ type MutationResolver interface {
 	TrackerLogin(ctx context.Context, trackerKey string, token string) (*model.Tracker, error)
 	TrackerLogout(ctx context.Context, trackerKey string) (bool, error)
 	BindTrack(ctx context.Context, mediaID string, trackerKey string, remoteID string) (*model.TrackLink, error)
-	CreateTrackerStub(ctx context.Context, trackerKey string, remoteID string, contentType model.ContentType, title string, coverURL *string) (*model.Media, error)
 	UpdateTrack(ctx context.Context, linkID string, status *int32, score *float64, lastChapterRead *float64) (*model.TrackLink, error)
 	UnbindTrack(ctx context.Context, linkID string) (bool, error)
 	ResyncTrack(ctx context.Context, linkID string) (*model.TrackLink, error)
@@ -1241,7 +1221,6 @@ type QueryResolver interface {
 	SyncNearby(ctx context.Context) ([]*model.SyncNearbyDevice, error)
 	Trackers(ctx context.Context) ([]*model.Tracker, error)
 	TrackSearch(ctx context.Context, trackerKey string, query string, contentType *model.ContentType) ([]*model.TrackSearchResult, error)
-	TrackerLibrary(ctx context.Context, trackerKey string, contentType model.ContentType, statuses []string, statusValues []int32) ([]*model.TrackerLibraryEntry, error)
 	WebUI(ctx context.Context) (*model.WebUIStatus, error)
 }
 
@@ -3484,17 +3463,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateSyncPairingCode(childComplexity), true
-	case "Mutation.createTrackerStub":
-		if e.ComplexityRoot.Mutation.CreateTrackerStub == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_createTrackerStub_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.CreateTrackerStub(childComplexity, args["trackerKey"].(string), args["remoteId"].(string), args["contentType"].(model.ContentType), args["title"].(string), args["coverUrl"].(*string)), true
 	case "Mutation.deleteDatabaseBackup":
 		if e.ComplexityRoot.Mutation.DeleteDatabaseBackup == nil {
 			break
@@ -4911,17 +4879,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.TrackSearch(childComplexity, args["trackerKey"].(string), args["query"].(string), args["contentType"].(*model.ContentType)), true
-	case "Query.trackerLibrary":
-		if e.ComplexityRoot.Query.TrackerLibrary == nil {
-			break
-		}
-
-		args, err := ec.field_Query_trackerLibrary_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Query.TrackerLibrary(childComplexity, args["trackerKey"].(string), args["contentType"].(model.ContentType), args["statuses"].([]string), args["statusValues"].([]int32)), true
 	case "Query.trackers":
 		if e.ComplexityRoot.Query.Trackers == nil {
 			break
@@ -6133,91 +6090,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Tracker.Username(childComplexity), true
-
-	case "TrackerLibraryEntry.coverUrl":
-		if e.ComplexityRoot.TrackerLibraryEntry.CoverURL == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.CoverURL(childComplexity), true
-	case "TrackerLibraryEntry.mediaType":
-		if e.ComplexityRoot.TrackerLibraryEntry.MediaType == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.MediaType(childComplexity), true
-	case "TrackerLibraryEntry.progress":
-		if e.ComplexityRoot.TrackerLibraryEntry.Progress == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.Progress(childComplexity), true
-	case "TrackerLibraryEntry.remoteId":
-		if e.ComplexityRoot.TrackerLibraryEntry.RemoteID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.RemoteID(childComplexity), true
-	case "TrackerLibraryEntry.score":
-		if e.ComplexityRoot.TrackerLibraryEntry.Score == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.Score(childComplexity), true
-	case "TrackerLibraryEntry.status":
-		if e.ComplexityRoot.TrackerLibraryEntry.Status == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.Status(childComplexity), true
-	case "TrackerLibraryEntry.statusValue":
-		if e.ComplexityRoot.TrackerLibraryEntry.StatusValue == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.StatusValue(childComplexity), true
-	case "TrackerLibraryEntry.synonyms":
-		if e.ComplexityRoot.TrackerLibraryEntry.Synonyms == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.Synonyms(childComplexity), true
-	case "TrackerLibraryEntry.title":
-		if e.ComplexityRoot.TrackerLibraryEntry.Title == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.Title(childComplexity), true
-	case "TrackerLibraryEntry.titleEnglish":
-		if e.ComplexityRoot.TrackerLibraryEntry.TitleEnglish == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.TitleEnglish(childComplexity), true
-	case "TrackerLibraryEntry.titleNative":
-		if e.ComplexityRoot.TrackerLibraryEntry.TitleNative == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.TitleNative(childComplexity), true
-	case "TrackerLibraryEntry.titleRomaji":
-		if e.ComplexityRoot.TrackerLibraryEntry.TitleRomaji == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.TitleRomaji(childComplexity), true
-	case "TrackerLibraryEntry.totalChapters":
-		if e.ComplexityRoot.TrackerLibraryEntry.TotalChapters == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.TotalChapters(childComplexity), true
-	case "TrackerLibraryEntry.url":
-		if e.ComplexityRoot.TrackerLibraryEntry.URL == nil {
-			break
-		}
-
-		return e.ComplexityRoot.TrackerLibraryEntry.URL(childComplexity), true
 
 	case "TriStateFilter.name":
 		if e.ComplexityRoot.TriStateFilter.Name == nil {
@@ -7920,40 +7792,6 @@ func (ec *executionContext) childFields_Tracker(ctx context.Context, field graph
 	return nil, fmt.Errorf("no field named %q was found under type Tracker", field.Name)
 }
 
-func (ec *executionContext) childFields_TrackerLibraryEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "remoteId":
-		return ec.fieldContext_TrackerLibraryEntry_remoteId(ctx, field)
-	case "title":
-		return ec.fieldContext_TrackerLibraryEntry_title(ctx, field)
-	case "titleRomaji":
-		return ec.fieldContext_TrackerLibraryEntry_titleRomaji(ctx, field)
-	case "titleEnglish":
-		return ec.fieldContext_TrackerLibraryEntry_titleEnglish(ctx, field)
-	case "titleNative":
-		return ec.fieldContext_TrackerLibraryEntry_titleNative(ctx, field)
-	case "synonyms":
-		return ec.fieldContext_TrackerLibraryEntry_synonyms(ctx, field)
-	case "status":
-		return ec.fieldContext_TrackerLibraryEntry_status(ctx, field)
-	case "statusValue":
-		return ec.fieldContext_TrackerLibraryEntry_statusValue(ctx, field)
-	case "progress":
-		return ec.fieldContext_TrackerLibraryEntry_progress(ctx, field)
-	case "score":
-		return ec.fieldContext_TrackerLibraryEntry_score(ctx, field)
-	case "coverUrl":
-		return ec.fieldContext_TrackerLibraryEntry_coverUrl(ctx, field)
-	case "mediaType":
-		return ec.fieldContext_TrackerLibraryEntry_mediaType(ctx, field)
-	case "url":
-		return ec.fieldContext_TrackerLibraryEntry_url(ctx, field)
-	case "totalChapters":
-		return ec.fieldContext_TrackerLibraryEntry_totalChapters(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type TrackerLibraryEntry", field.Name)
-}
-
 func (ec *executionContext) childFields_UpdateSettingResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "setting":
@@ -8517,52 +8355,6 @@ func (ec *executionContext) field_Mutation_createFolder_args(ctx context.Context
 		return nil, err
 	}
 	args["parentFolderId"] = arg1
-	return args, nil
-}
-
-func (ec *executionContext) field_Mutation_createTrackerStub_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "trackerKey",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["trackerKey"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "remoteId",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["remoteId"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "contentType",
-		func(ctx context.Context, v any) (model.ContentType, error) {
-			return ec.unmarshalNContentType2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐContentType(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["contentType"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "title",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["title"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "coverUrl",
-		func(ctx context.Context, v any) (*string, error) {
-			return ec.unmarshalOString2ᚖstring(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["coverUrl"] = arg4
 	return args, nil
 }
 
@@ -10901,44 +10693,6 @@ func (ec *executionContext) field_Query_trackSearch_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["contentType"] = arg2
-	return args, nil
-}
-
-func (ec *executionContext) field_Query_trackerLibrary_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "trackerKey",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["trackerKey"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "contentType",
-		func(ctx context.Context, v any) (model.ContentType, error) {
-			return ec.unmarshalNContentType2tsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐContentType(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["contentType"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "statuses",
-		func(ctx context.Context, v any) ([]string, error) {
-			return ec.unmarshalOString2ᚕstringᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["statuses"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "statusValues",
-		func(ctx context.Context, v any) ([]int32, error) {
-			return ec.unmarshalOInt2ᚕint32ᚄ(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["statusValues"] = arg3
 	return args, nil
 }
 
@@ -23203,50 +22957,6 @@ func (ec *executionContext) fieldContext_Mutation_bindTrack(ctx context.Context,
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_createTrackerStub(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_createTrackerStub(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateTrackerStub(ctx, fc.Args["trackerKey"].(string), fc.Args["remoteId"].(string), fc.Args["contentType"].(model.ContentType), fc.Args["title"].(string), fc.Args["coverUrl"].(*string))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.Media) graphql.Marshaler {
-			return ec.marshalNMedia2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐMedia(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Mutation_createTrackerStub(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Mutation",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Media(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_createTrackerStub_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
 func (ec *executionContext) _Mutation_updateTrack(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -25640,50 +25350,6 @@ func (ec *executionContext) fieldContext_Query_trackSearch(ctx context.Context, 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_trackSearch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Query_trackerLibrary(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_trackerLibrary(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Query().TrackerLibrary(ctx, fc.Args["trackerKey"].(string), fc.Args["contentType"].(model.ContentType), fc.Args["statuses"].([]string), fc.Args["statusValues"].([]int32))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*model.TrackerLibraryEntry) graphql.Marshaler {
-			return ec.marshalNTrackerLibraryEntry2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTrackerLibraryEntryᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_trackerLibrary(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_TrackerLibraryEntry(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Query_trackerLibrary_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -30366,328 +30032,6 @@ func (ec *executionContext) _Tracker_contentTypes(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_Tracker_contentTypes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Tracker", field, false, false, errors.New("field of type ContentType does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_remoteId(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_remoteId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.RemoteID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_remoteId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_title(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_title(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Title, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_titleRomaji(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_titleRomaji(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.TitleRomaji, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_titleRomaji(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_titleEnglish(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_titleEnglish(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.TitleEnglish, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_titleEnglish(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_titleNative(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_titleNative(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.TitleNative, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_titleNative(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_synonyms(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_synonyms(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Synonyms, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
-			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_synonyms(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_status(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_status(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Status, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_statusValue(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_statusValue(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.StatusValue, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
-			return ec.marshalNInt2int32(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_statusValue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type Int does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_progress(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_progress(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Progress, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
-			return ec.marshalNFloat2float64(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_progress(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type Float does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_score(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_score(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Score, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
-			return ec.marshalNFloat2float64(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_score(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type Float does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_coverUrl(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_coverUrl(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.CoverURL, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_coverUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_mediaType(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_mediaType(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.MediaType, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_mediaType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_url(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_url(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.URL, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOString2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type String does not have child fields"))
-}
-
-func (ec *executionContext) _TrackerLibraryEntry_totalChapters(ctx context.Context, field graphql.CollectedField, obj *model.TrackerLibraryEntry) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_TrackerLibraryEntry_totalChapters(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.TotalChapters, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *int32) graphql.Marshaler {
-			return ec.marshalOInt2ᚖint32(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_TrackerLibraryEntry_totalChapters(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("TrackerLibraryEntry", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
 func (ec *executionContext) _TriStateFilter_name(ctx context.Context, field graphql.CollectedField, obj *model.TriStateFilter) (ret graphql.Marshaler) {
@@ -38035,13 +37379,6 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "createTrackerStub":
-			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_createTrackerStub(ctx, field)
-			})
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
 		case "updateTrack":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateTrack(ctx, field)
@@ -39338,28 +38675,6 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 					}
 				}()
 				res = ec._Query_trackSearch(ctx, field)
-				if res == graphql.Null {
-					atomic.AddUint32(&fs.Invalids, 1)
-				}
-				return res
-			}
-
-			rrm := func(ctx context.Context) graphql.Marshaler {
-				return ec.OperationContext.RootResolverMiddleware(ctx,
-					func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
-			}
-
-			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return rrm(innerCtx) })
-		case "trackerLibrary":
-			field := field
-
-			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
-				defer func() {
-					if r := recover(); r != nil {
-						ec.Error(ctx, ec.Recover(ctx, r))
-					}
-				}()
-				res = ec._Query_trackerLibrary(ctx, field)
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
@@ -41531,109 +40846,6 @@ func (ec *executionContext) _Tracker(ctx context.Context, sel ast.SelectionSet, 
 		case "contentTypes":
 			out.Values[i] = ec._Tracker_contentTypes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	atomic.AddInt32(&ec.Deferred, int32(min(len(deferLabelToView), math.MaxInt32)))
-
-	ec.ProcessDeferredGroup(graphql.DeferredGroup{
-		Defers:   deferLabelToView,
-		Path:     graphql.GetPath(ctx),
-		FieldSet: deferredFieldSet,
-		Context:  ctx,
-	})
-
-	return out
-}
-
-var trackerLibraryEntryImplementors = []string{"TrackerLibraryEntry"}
-
-func (ec *executionContext) _TrackerLibraryEntry(ctx context.Context, sel ast.SelectionSet, obj *model.TrackerLibraryEntry) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, trackerLibraryEntryImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferredFieldSet := graphql.NewFieldSet(nil)
-	deferLabelToView := make(map[string]*graphql.FieldSetView)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("TrackerLibraryEntry")
-		case "remoteId":
-			out.Values[i] = ec._TrackerLibraryEntry_remoteId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "title":
-			out.Values[i] = ec._TrackerLibraryEntry_title(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "titleRomaji":
-			out.Values[i] = ec._TrackerLibraryEntry_titleRomaji(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "titleEnglish":
-			out.Values[i] = ec._TrackerLibraryEntry_titleEnglish(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "titleNative":
-			out.Values[i] = ec._TrackerLibraryEntry_titleNative(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "synonyms":
-			out.Values[i] = ec._TrackerLibraryEntry_synonyms(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "status":
-			out.Values[i] = ec._TrackerLibraryEntry_status(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "statusValue":
-			out.Values[i] = ec._TrackerLibraryEntry_statusValue(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "progress":
-			out.Values[i] = ec._TrackerLibraryEntry_progress(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "score":
-			out.Values[i] = ec._TrackerLibraryEntry_score(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "coverUrl":
-			out.Values[i] = ec._TrackerLibraryEntry_coverUrl(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "mediaType":
-			out.Values[i] = ec._TrackerLibraryEntry_mediaType(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "url":
-			out.Values[i] = ec._TrackerLibraryEntry_url(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "totalChapters":
-			out.Values[i] = ec._TrackerLibraryEntry_totalChapters(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -44093,32 +43305,6 @@ func (ec *executionContext) marshalNTracker2ᚖtsunaguᚋbackendᚋinternalᚋap
 		return graphql.Null
 	}
 	return ec._Tracker(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNTrackerLibraryEntry2ᚕᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTrackerLibraryEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TrackerLibraryEntry) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNTrackerLibraryEntry2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTrackerLibraryEntry(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNTrackerLibraryEntry2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐTrackerLibraryEntry(ctx context.Context, sel ast.SelectionSet, v *model.TrackerLibraryEntry) graphql.Marshaler {
-	if v == nil {
-		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
-			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
-		}
-		return graphql.Null
-	}
-	return ec._TrackerLibraryEntry(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNUpdateSettingResult2ᚖtsunaguᚋbackendᚋinternalᚋapiᚋgraphᚋmodelᚐUpdateSettingResult(ctx context.Context, sel ast.SelectionSet, v *model.UpdateSettingResult) graphql.Marshaler {

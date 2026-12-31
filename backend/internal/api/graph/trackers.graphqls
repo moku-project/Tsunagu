@@ -39,25 +39,6 @@ type TrackSearchResult {
   mediaType: String
 }
 
-type TrackerLibraryEntry {
-  remoteId: String!
-  title: String!
-  titleRomaji: String
-  titleEnglish: String
-  "The title in its original script, such as Japanese."
-  titleNative: String
-  "Other names the tracker lists for the title."
-  synonyms: [String!]!
-  status: String! @deprecated(reason: "The tracker's own status word. Use statusValue.")
-  statusValue: Int!
-  progress: Float!
-  score: Float!
-  coverUrl: String
-  mediaType: String
-  url: String
-  totalChapters: Int
-}
-
 type TrackLink {
   id: ID!
   mediaId: ID!
@@ -79,19 +60,12 @@ type TrackLink {
 extend type Query {
   trackers: [Tracker!]!
   trackSearch(trackerKey: String!, query: String!, contentType: ContentType): [TrackSearchResult!]!
-  trackerLibrary(
-    trackerKey: String!
-    contentType: ContentType!
-    statuses: [String!] @deprecated(reason: "AniList status words. Use statusValues.")
-    statusValues: [Int!]
-  ): [TrackerLibraryEntry!]!
 }
 
 extend type Mutation {
   trackerLogin(trackerKey: String!, token: String!): Tracker!
   trackerLogout(trackerKey: String!): Boolean!
   bindTrack(mediaId: ID!, trackerKey: String!, remoteId: String!): TrackLink!
-  createTrackerStub(trackerKey: String!, remoteId: String!, contentType: ContentType!, title: String!, coverUrl: String): Media!
   updateTrack(linkId: ID!, status: Int, score: Float, lastChapterRead: Float): TrackLink!
   unbindTrack(linkId: ID!): Boolean!
   resyncTrack(linkId: ID!): TrackLink!
