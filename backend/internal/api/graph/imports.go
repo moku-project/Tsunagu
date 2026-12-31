@@ -81,8 +81,8 @@ func toImportItem(it sqlcgen.ImportItem) *model.ImportItem {
 		Plan:        model.ImportPlan(strings.ToUpper(it.Plan)),
 		Error:       nullStringPtr(it.Error),
 	}
-	if it.Cover != "" {
-		m.CoverURL = &it.Cover
+	if u := proxyImageURL(it.Cover); u != "" {
+		m.CoverURL = &u
 	}
 	if it.PlanDetail != "" {
 		m.PlanDetail = &it.PlanDetail
