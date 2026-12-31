@@ -7,3 +7,6 @@ CREATE TABLE repository_sources (
     lang TEXT NOT NULL,
     PRIMARY KEY (source_id, repository_id)
 ) WITHOUT ROWID;
+
+-- Refetch every repo soon so the table fills without waiting for its next scheduled sync.
+UPDATE repositories SET last_synced_at = NULL;

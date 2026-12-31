@@ -203,7 +203,7 @@ func (idx *repoIndex) toParsedExtensions() []ParsedExtension {
 			VersionName: ext.VersionName,
 			Lang:        lang,
 
-			IsNsfw: ext.ContentWarning == contentNSFW,
+			IsNsfw:  ext.ContentWarning == contentNSFW,
 			Sources: parsedSources(ext.Sources),
 		})
 	}
