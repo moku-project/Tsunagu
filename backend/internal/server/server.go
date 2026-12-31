@@ -172,6 +172,11 @@ func Start(opts Options) (*Server, error) {
 	if err := db.CompactIfDue(conn); err != nil {
 		log.Printf("%v; carrying on uncompacted", err)
 	}
+	if n, err := db.RebaseLocalPaths(context.Background(), conn, bootCfg.DataDir); err != nil {
+		log.Printf("rebasing file paths: %v", err)
+	} else if n > 0 {
+		log.Printf("data directory moved; repointed %d file paths", n)
+	}
 	q := sqlcgen.New(conn)
 	s.q = q
 
