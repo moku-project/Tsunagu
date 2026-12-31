@@ -35,7 +35,7 @@ var trackerKeyToSyncID = map[string]int32{
 	tracker.AniListKey: 2,
 }
 
-func trackerKeyForSyncID(id int32) (string, bool) {
+func TrackerKeyForSyncID(id int32) (string, bool) {
 	for key, v := range trackerKeyToSyncID {
 		if v == id {
 			return key, true

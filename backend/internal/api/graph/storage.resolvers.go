@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 	"tsunagu/backend/internal/api/graph/model"
 	"tsunagu/backend/internal/backup"
@@ -87,32 +86,6 @@ func (r *mutationResolver) ExportMihonBackup(ctx context.Context) (*model.Databa
 		return nil, err
 	}
 	return toDatabaseBackup(backup.Info{Name: name, Path: dest, Bytes: info.Size(), CreatedAt: info.ModTime(), Kind: "mihon"}), nil
-}
-
-func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (*model.BackupImportResult, error) {
-	if name == "" || strings.ContainsAny(name, "/\\") {
-		return nil, fmt.Errorf("invalid backup name")
-	}
-	b, err := backup.ReadMihonFile(filepath.Join(r.backupDir(), name))
-	if err != nil {
-		return nil, err
-	}
-	// Detached so a client that stops waiting doesn't cut the import off.
-	ictx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Minute)
-	defer cancel()
-	res, err := backup.ImportDB(ictx, r.DB, b)
-	if err != nil {
-		return nil, err
-	}
-	// Imported titles arrive unranked, and unranked titles pass every filter.
-	go func() { _ = r.Cf.RecomputeAll(context.Background()) }()
-	return &model.BackupImportResult{
-		MangaImported:      int32(res.MangaImported),
-		MangaSkipped:       int32(res.MangaSkipped),
-		CategoriesImported: int32(res.CategoriesImported),
-		TrackingImported:   int32(res.TrackingImported),
-		Warnings:           res.Warnings,
-	}, nil
 }
 
 func (r *queryResolver) StorageInfo(ctx context.Context) (*model.StorageInfo, error) {

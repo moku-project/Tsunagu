@@ -1,0 +1,136 @@
+"""
+Titles brought in from a Mihon backup or a tracker's list. An import is read, reviewed (with fixes
+for what titles need), then run in the background; it keeps going without a client and resumes
+after a restart.
+"""
+type ImportJob {
+  id: ID!
+  kind: ImportKind!
+  "The backup's file name, or the tracker's name."
+  label: String!
+  state: ImportState!
+  "Why the run stopped short, when it did."
+  error: String
+  createdAt: String!
+  finishedAt: String
+  total: Int!
+  "Titles the run has finished with."
+  done: Int!
+  plans: ImportPlanCounts!
+  outcomes: ImportOutcomeCounts!
+  "Repos the backup was made with that aren't added here."
+  missingRepos: [String!]!
+  "Extensions titles are waiting on, most needed first."
+  missingExtensions: [ImportExtensionNeed!]!
+  "Trackers titles keep tracking on that aren't logged into."
+  missingTrackers: [ImportTrackerNeed!]!
+  "Sources searched for titles with no usable source: the ones picked, or the suggested ones."
+  searchSources: [Extension!]!
+  keepUnmatched: Boolean!
+  items(plan: ImportPlan, outcome: ImportOutcome, offset: Int, limit: Int): ImportItemPage!
+}
+
+enum ImportKind {
+  MIHON
+  TRACKER
+}
+
+enum ImportState {
+  REVIEW
+  RUNNING
+  DONE
+  CANCELLED
+}
+
+"What a title will do when the import runs."
+enum ImportPlan {
+  "Its source is installed."
+  READY
+  "The library has it; it merges into that title."
+  LIBRARY
+  "Its source's extension isn't installed yet."
+  EXTENSION
+  "No usable source, so the search sources are searched for it."
+  SEARCH
+  "Nothing to import it from."
+  SKIP
+}
+
+enum ImportOutcome {
+  IMPORTED
+  "Added to a title already in the library."
+  MERGED
+  "Kept with its tracking; a source can be attached later."
+  TRACKER_ONLY
+  SKIPPED
+  FAILED
+}
+
+type ImportPlanCounts {
+  ready: Int!
+  library: Int!
+  extension: Int!
+  search: Int!
+  skip: Int!
+}
+
+type ImportOutcomeCounts {
+  imported: Int!
+  merged: Int!
+  trackerOnly: Int!
+  skipped: Int!
+  failed: Int!
+}
+
+type ImportExtensionNeed {
+  packageName: String!
+  name: String!
+  titles: Int!
+}
+
+type ImportTrackerNeed {
+  trackerKey: String!
+  name: String!
+  titles: Int!
+}
+
+type ImportItem {
+  index: Int!
+  title: String!
+  contentType: ContentType!
+  coverUrl: String
+  plan: ImportPlan!
+  "The extension it waits on, or why it's skipped."
+  planDetail: String
+  outcome: ImportOutcome
+  error: String
+  "Where it was found, or what was left out (tracking without a login)."
+  note: String
+  "The title it landed on, or will merge into."
+  mediaId: ID
+}
+
+type ImportItemPage {
+  items: [ImportItem!]!
+  total: Int!
+}
+
+extend type Query {
+  imports: [ImportJob!]!
+  import(id: ID!): ImportJob
+}
+
+extend type Mutation {
+  "Reads a .tachibk in the backups folder; upload one with POST /api/imports/mihon."
+  startMihonImport(backupName: String!): ImportJob!
+  "Reads the tracker's list; statuses are canonical TrackStatus values, all when empty."
+  startTrackerImport(trackerKey: String!, contentType: ContentType!, statuses: [Int!]): ImportJob!
+  addImportRepos(id: ID!): ImportJob!
+  installImportExtensions(id: ID!): ImportJob!
+  "Plans again, after a login or installing things by hand."
+  refreshImport(id: ID!): ImportJob!
+  "searchSources null searches the suggested sources; an empty list searches none."
+  runImport(id: ID!, keepUnmatched: Boolean!, searchSources: [ID!]): ImportJob!
+  cancelImport(id: ID!): ImportJob!
+  deleteImport(id: ID!): Boolean!
+}

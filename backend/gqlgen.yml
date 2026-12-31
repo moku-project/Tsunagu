@@ -165,6 +165,10 @@ autobind:
 # modelgen, the others will be allowed when binding to fields. Configure them to
 # your liking
 models:
+  ImportJob:
+    fields:
+      items:
+        resolver: true
   ID:
     model:
       - github.com/99designs/gqlgen/graphql.ID

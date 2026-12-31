@@ -1,8 +1,6 @@
 package rest
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,25 +8,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"tsunagu/backend/internal/backup"
 	"tsunagu/backend/internal/config"
-	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/imports"
 )
 
-const importTimeout = 30 * time.Minute
-
-type BackupImportHandler struct {
-	Q   *sqlcgen.Queries
-	DB  *sql.DB
-	Cfg *config.Store
-	// Imported titles arrive unranked, and unranked titles pass every filter.
-	Rerank func()
+// MihonImportHandler keeps an uploaded Mihon backup with the others and opens an import of it for review.
+type MihonImportHandler struct {
+	Dir string
+	Im  *imports.Service
 }
 
-func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *MihonImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -48,15 +43,11 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "expected a .tachibk file", http.StatusBadRequest)
 		return
 	}
-
-	dir := filepath.Join(h.Cfg.Config().DataDir, "backups")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(h.Dir, 0o755); err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
 		return
 	}
-	name := "import-" + time.Now().Format("20060102-150405") + ".tachibk"
-	dest := filepath.Join(dir, name)
-
+	dest := filepath.Join(h.Dir, "import-"+time.Now().Format("20060102-150405")+".tachibk")
 	out, err := os.Create(dest)
 	if err != nil {
 		http.Error(w, "server error", http.StatusInternalServerError)
@@ -72,33 +63,18 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	b, err := backup.ReadMihonFile(dest)
+	job, err := h.Im.StartMihon(r.Context(), dest, filepath.Base(header.Filename))
 	if err != nil {
 		os.Remove(dest)
-		http.Error(w, fmt.Sprintf("invalid backup file: %v", err), http.StatusBadRequest)
+		status := http.StatusInternalServerError
+		if errors.Is(err, imports.ErrNotMihon) {
+			status = http.StatusBadRequest
+		}
+		http.Error(w, err.Error(), status)
 		return
 	}
-	// Not the request's context: a client giving up must not cut the import off.
-	ictx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), importTimeout)
-	defer cancel()
-	res, err := backup.ImportDB(ictx, h.DB, b)
-	if err != nil {
-		os.Remove(dest)
-		http.Error(w, fmt.Sprintf("import failed: %v", err), http.StatusInternalServerError)
-		return
-	}
-	if h.Rerank != nil {
-		h.Rerank()
-	}
-
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"mangaImported":      res.MangaImported,
-		"mangaSkipped":       res.MangaSkipped,
-		"categoriesImported": res.CategoriesImported,
-		"trackingImported":   res.TrackingImported,
-		"warnings":           res.Warnings,
-	})
+	_ = json.NewEncoder(w).Encode(map[string]any{"id": strconv.FormatInt(job.ID, 10)})
 }
 
 // DatabaseRestoreHandler stages a database snapshot to replace this one on next start.

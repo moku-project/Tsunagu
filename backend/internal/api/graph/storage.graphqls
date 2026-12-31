@@ -32,14 +32,6 @@ type DatabaseBackup {
   kind: String!
 }
 
-type BackupImportResult {
-  mangaImported: Int!
-  mangaSkipped: Int!
-  categoriesImported: Int!
-  trackingImported: Int!
-  warnings: [String!]!
-}
-
 extend type Query {
   storageInfo: StorageInfo!
   downloadsFreeBytes: Float!
@@ -53,5 +45,4 @@ extend type Mutation {
   createDatabaseBackup: DatabaseBackup!
   deleteDatabaseBackup(name: String!): Boolean!
   exportMihonBackup: DatabaseBackup!
-  importMihonBackup(name: String!): BackupImportResult!
 }

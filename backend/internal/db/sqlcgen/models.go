@@ -122,6 +122,37 @@ type Genre struct {
 	Name string `json:"name"`
 }
 
+type ImportItem struct {
+	JobID       int64          `json:"job_id"`
+	Idx         int64          `json:"idx"`
+	Entry       string         `json:"entry"`
+	Title       string         `json:"title"`
+	ContentType string         `json:"content_type"`
+	Cover       string         `json:"cover"`
+	Plan        string         `json:"plan"`
+	PlanDetail  string         `json:"plan_detail"`
+	MediaID     sql.NullInt64  `json:"media_id"`
+	Outcome     sql.NullString `json:"outcome"`
+	Error       sql.NullString `json:"error"`
+	Note        string         `json:"note"`
+}
+
+type ImportJob struct {
+	ID            int64          `json:"id"`
+	Kind          string         `json:"kind"`
+	Label         string         `json:"label"`
+	Tracker       string         `json:"tracker"`
+	ContentType   string         `json:"content_type"`
+	Repos         string         `json:"repos"`
+	Folders       string         `json:"folders"`
+	State         string         `json:"state"`
+	KeepUnmatched bool           `json:"keep_unmatched"`
+	SearchSources string         `json:"search_sources"`
+	Error         sql.NullString `json:"error"`
+	CreatedAt     time.Time      `json:"created_at"`
+	FinishedAt    sql.NullTime   `json:"finished_at"`
+}
+
 type LocalTitleStamp struct {
 	Path    string `json:"path"`
 	MediaID int64  `json:"media_id"`

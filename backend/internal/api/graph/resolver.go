@@ -15,6 +15,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/download"
 	"tsunagu/backend/internal/flaresolverr"
+	"tsunagu/backend/internal/imports"
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/metadata/dataset"
@@ -46,6 +47,8 @@ type Resolver struct {
 	Wu  *webui.Manager
 	// Downloads of the sources that publish one, by source.
 	Imports map[string]*dataset.Importer
+	// Im runs imports of Mihon backups and tracker lists.
+	Im *imports.Service
 	// Sv picks which source serves a chapter, falling back when one can't.
 	Sv *titles.Serving
 

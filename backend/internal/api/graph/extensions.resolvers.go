@@ -81,28 +81,17 @@ func (r *mutationResolver) SetSourcePreference(ctx context.Context, extensionID 
 }
 
 func (r *mutationResolver) InstallExtension(ctx context.Context, packageName string) (*model.Extension, error) {
-	ext, err := r.Sy.InstallExtension(ctx, packageName)
-	if err != nil {
-		return nil, err
-	}
 	c, err := r.Sc.Ensure(ctx)
 	if err != nil {
 		return nil, err
 	}
-	loaded, err := c.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
-		ExtensionId: ext.PackageName,
-		JarPath:     ext.JarPath.String,
-		ContentType: sandbox.ContentTypeToProto(ext.ContentType),
-		Lang:        ext.Lang,
-	}})
+	ext, err := r.Sy.InstallAndLoad(ctx, c, packageName)
 	if err != nil {
 		return nil, err
 	}
-	ext = r.Sy.RecordLoaded(ctx, ext, loaded.GetExtensions())
 	if r.Ms != nil {
 		r.Ms.ExtensionsChanged()
 	}
-	r.Sy.WakePrefetch()
 	return toExtension(ext), nil
 }
 

@@ -25,6 +25,7 @@ import (
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/download"
 	"tsunagu/backend/internal/flaresolverr"
+	"tsunagu/backend/internal/imports"
 	"tsunagu/backend/internal/localsource"
 	"tsunagu/backend/internal/metadata"
 	"tsunagu/backend/internal/metadata/anilist"
@@ -247,7 +248,7 @@ func Start(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve the database folder: %w", err)
 	}
-	imports := map[string]*dataset.Importer{}
+	datasets := map[string]*dataset.Importer{}
 	for _, src := range metadataMgr.Sources() {
 		if src.Download == nil {
 			continue
@@ -257,12 +258,12 @@ func Start(opts Options) (*Server, error) {
 			AllowMetered: func() bool { return store.Config().MetadataImportMetered },
 			Keep:         func() (bool, error) { return metadataMgr.Switch(life, src, "keep") },
 		}, cfMgr)
-		imports[src.Key] = im
+		datasets[src.Key] = im
 		metadataMgr.UseLocal(src.Key, im)
 	}
-	dataset.RemoveRetired(datasetDir, imports)
+	dataset.RemoveRetired(datasetDir, datasets)
 	store.OnChange("metadata_import_metered", func(ctx context.Context) {
-		for _, im := range imports {
+		for _, im := range datasets {
 			im.Wake(ctx)
 		}
 	})
@@ -403,7 +404,7 @@ func Start(opts Options) (*Server, error) {
 		syncer.RunDetailsFetch(life, supervised, func() bool { return store.Config().SourceDetailsFetch })
 	})
 	store.OnChange("source_details_fetch", func(context.Context) { syncer.WakeDetailsFetch() })
-	for _, im := range imports {
+	for _, im := range datasets {
 		s.goBG(func() { im.Run(life) })
 	}
 	s.goBG(func() {
@@ -439,7 +440,6 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/proxy/img/", remoteImg)
 	mux.Handle("/proxy/icon/", &rest.IconProxyHandler{Q: q, IconCacheDir: filepath.Join(absMediaDir, "icons")})
 	mux.Handle("/internal/flaresolverr/", fsMgr.SolveHandler("/internal/flaresolverr"))
-	mux.Handle("/api/backups/import-file", &rest.BackupImportHandler{Q: q, DB: conn, Cfg: store, Rerank: func() { s.goBG(func() { _ = cfMgr.RecomputeAll(life) }) }})
 	mux.Handle("/api/backups/restore-file", &rest.DatabaseRestoreHandler{Cfg: store})
 	mux.Handle("/api/extensions/install-file", &rest.ExtensionUploadHandler{Sy: syncer, Sc: supervised})
 	mux.HandleFunc(tracker.CallbackPattern, trackerMgr.ServeCallback)
@@ -455,6 +455,11 @@ func Start(opts Options) (*Server, error) {
 	syncCtx, stopSync := context.WithCancel(life)
 	s.cleanups = append(s.cleanups, stopSync)
 	s.Sync = syncEngine
+	importer := imports.New(conn, q, syncer, supervised.Ensure, trackerMgr)
+	importer.OnImported = func() { s.goBG(func() { _ = cfMgr.RecomputeAll(life) }) }
+	importer.OnExtensions = syncEngine.ExtensionsChanged
+	importer.Start(life)
+	mux.Handle("/api/imports/mihon", &rest.MihonImportHandler{Dir: filepath.Join(cfg.DataDir, "backups"), Im: importer})
 	syncEngine.SetDiscovery(mokusync.BrowseLAN)
 	if opts.SyncDiscovery != nil {
 		syncEngine.SetDiscovery(opts.SyncDiscovery)
@@ -473,7 +478,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/", webUI)
 	registerGraphQL(mux, &graph.Resolver{
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,
-		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Imports: imports, Sv: serving,
+		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Imports: datasets, Im: importer, Sv: serving,
 		MediaDir: absMediaDir, Name: Name, Version: opts.Version, BuildTime: opts.BuildTime,
 	})
 

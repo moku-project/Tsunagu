@@ -12,6 +12,13 @@ message Backup {
   repeated BackupManga manga = 1;
   repeated BackupCategory categories = 2;
   repeated BackupSource sources = 101;
+  repeated BackupExtensionStore extension_stores = 106;
+}
+
+// Older Mihon wrote a repo base URL in field 1, newer writes the index URL.
+message BackupExtensionStore {
+  string index_url = 1;
+  string name = 2;
 }
 
 message BackupManga {

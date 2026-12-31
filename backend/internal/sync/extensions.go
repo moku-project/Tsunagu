@@ -226,6 +226,26 @@ func (s *Syncer) InstallExtension(ctx context.Context, packageName string) (sqlc
 	})
 }
 
+// InstallAndLoad installs an extension from its repo and loads it into the sandbox.
+func (s *Syncer) InstallAndLoad(ctx context.Context, c *sandbox.Client, packageName string) (sqlcgen.Extension, error) {
+	ext, err := s.InstallExtension(ctx, packageName)
+	if err != nil {
+		return sqlcgen.Extension{}, err
+	}
+	loaded, err := c.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
+		ExtensionId: ext.PackageName,
+		JarPath:     ext.JarPath.String,
+		ContentType: sandbox.ContentTypeToProto(ext.ContentType),
+		Lang:        ext.Lang,
+	}})
+	if err != nil {
+		return sqlcgen.Extension{}, err
+	}
+	ext = s.RecordLoaded(ctx, ext, loaded.GetExtensions())
+	s.WakePrefetch()
+	return ext, nil
+}
+
 func (s *Syncer) UninstallExtension(ctx context.Context, packageName string) (sqlcgen.Extension, error) {
 	if !repository.IsValidPackageName(packageName) {
 		return sqlcgen.Extension{}, fmt.Errorf("invalid package name: %q", packageName)

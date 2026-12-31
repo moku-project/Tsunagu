@@ -71,14 +71,6 @@ type AutomationSettingsInput struct {
 	UpdateOnOpen     *bool            `json:"updateOnOpen,omitempty"`
 }
 
-type BackupImportResult struct {
-	MangaImported      int32    `json:"mangaImported"`
-	MangaSkipped       int32    `json:"mangaSkipped"`
-	CategoriesImported int32    `json:"categoriesImported"`
-	TrackingImported   int32    `json:"trackingImported"`
-	Warnings           []string `json:"warnings"`
-}
-
 type Chapter struct {
 	ID          string     `json:"id"`
 	MediaID     string     `json:"mediaId"`
@@ -268,6 +260,85 @@ type HeaderFilter struct {
 }
 
 func (HeaderFilter) IsFilterNode() {}
+
+type ImportExtensionNeed struct {
+	PackageName string `json:"packageName"`
+	Name        string `json:"name"`
+	Titles      int32  `json:"titles"`
+}
+
+type ImportItem struct {
+	Index       int32       `json:"index"`
+	Title       string      `json:"title"`
+	ContentType ContentType `json:"contentType"`
+	CoverURL    *string     `json:"coverUrl,omitempty"`
+	Plan        ImportPlan  `json:"plan"`
+	// The extension it waits on, or why it's skipped.
+	PlanDetail *string        `json:"planDetail,omitempty"`
+	Outcome    *ImportOutcome `json:"outcome,omitempty"`
+	Error      *string        `json:"error,omitempty"`
+	// Where it was found, or what was left out (tracking without a login).
+	Note *string `json:"note,omitempty"`
+	// The title it landed on, or will merge into.
+	MediaID *string `json:"mediaId,omitempty"`
+}
+
+type ImportItemPage struct {
+	Items []*ImportItem `json:"items"`
+	Total int32         `json:"total"`
+}
+
+// Titles brought in from a Mihon backup or a tracker's list. An import is read, reviewed (with fixes
+// for what titles need), then run in the background; it keeps going without a client and resumes
+// after a restart.
+type ImportJob struct {
+	ID   string     `json:"id"`
+	Kind ImportKind `json:"kind"`
+	// The backup's file name, or the tracker's name.
+	Label string      `json:"label"`
+	State ImportState `json:"state"`
+	// Why the run stopped short, when it did.
+	Error      *string `json:"error,omitempty"`
+	CreatedAt  string  `json:"createdAt"`
+	FinishedAt *string `json:"finishedAt,omitempty"`
+	Total      int32   `json:"total"`
+	// Titles the run has finished with.
+	Done     int32                `json:"done"`
+	Plans    *ImportPlanCounts    `json:"plans"`
+	Outcomes *ImportOutcomeCounts `json:"outcomes"`
+	// Repos the backup was made with that aren't added here.
+	MissingRepos []string `json:"missingRepos"`
+	// Extensions titles are waiting on, most needed first.
+	MissingExtensions []*ImportExtensionNeed `json:"missingExtensions"`
+	// Trackers titles keep tracking on that aren't logged into.
+	MissingTrackers []*ImportTrackerNeed `json:"missingTrackers"`
+	// Sources searched for titles with no usable source: the ones picked, or the suggested ones.
+	SearchSources []*Extension    `json:"searchSources"`
+	KeepUnmatched bool            `json:"keepUnmatched"`
+	Items         *ImportItemPage `json:"items"`
+}
+
+type ImportOutcomeCounts struct {
+	Imported    int32 `json:"imported"`
+	Merged      int32 `json:"merged"`
+	TrackerOnly int32 `json:"trackerOnly"`
+	Skipped     int32 `json:"skipped"`
+	Failed      int32 `json:"failed"`
+}
+
+type ImportPlanCounts struct {
+	Ready     int32 `json:"ready"`
+	Library   int32 `json:"library"`
+	Extension int32 `json:"extension"`
+	Search    int32 `json:"search"`
+	Skip      int32 `json:"skip"`
+}
+
+type ImportTrackerNeed struct {
+	TrackerKey string `json:"trackerKey"`
+	Name       string `json:"name"`
+	Titles     int32  `json:"titles"`
+}
 
 type LibraryFilter struct {
 	ContentType    *ContentType `json:"contentType,omitempty"`
@@ -1306,6 +1377,250 @@ func (e *FilterField) UnmarshalJSON(b []byte) error {
 }
 
 func (e FilterField) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ImportKind string
+
+const (
+	ImportKindMihon   ImportKind = "MIHON"
+	ImportKindTracker ImportKind = "TRACKER"
+)
+
+var AllImportKind = []ImportKind{
+	ImportKindMihon,
+	ImportKindTracker,
+}
+
+func (e ImportKind) IsValid() bool {
+	switch e {
+	case ImportKindMihon, ImportKindTracker:
+		return true
+	}
+	return false
+}
+
+func (e ImportKind) String() string {
+	return string(e)
+}
+
+func (e *ImportKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportKind", str)
+	}
+	return nil
+}
+
+func (e ImportKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ImportOutcome string
+
+const (
+	ImportOutcomeImported ImportOutcome = "IMPORTED"
+	// Added to a title already in the library.
+	ImportOutcomeMerged ImportOutcome = "MERGED"
+	// Kept with its tracking; a source can be attached later.
+	ImportOutcomeTrackerOnly ImportOutcome = "TRACKER_ONLY"
+	ImportOutcomeSkipped     ImportOutcome = "SKIPPED"
+	ImportOutcomeFailed      ImportOutcome = "FAILED"
+)
+
+var AllImportOutcome = []ImportOutcome{
+	ImportOutcomeImported,
+	ImportOutcomeMerged,
+	ImportOutcomeTrackerOnly,
+	ImportOutcomeSkipped,
+	ImportOutcomeFailed,
+}
+
+func (e ImportOutcome) IsValid() bool {
+	switch e {
+	case ImportOutcomeImported, ImportOutcomeMerged, ImportOutcomeTrackerOnly, ImportOutcomeSkipped, ImportOutcomeFailed:
+		return true
+	}
+	return false
+}
+
+func (e ImportOutcome) String() string {
+	return string(e)
+}
+
+func (e *ImportOutcome) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportOutcome(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportOutcome", str)
+	}
+	return nil
+}
+
+func (e ImportOutcome) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportOutcome) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportOutcome) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a title will do when the import runs.
+type ImportPlan string
+
+const (
+	// Its source is installed.
+	ImportPlanReady ImportPlan = "READY"
+	// The library has it; it merges into that title.
+	ImportPlanLibrary ImportPlan = "LIBRARY"
+	// Its source's extension isn't installed yet.
+	ImportPlanExtension ImportPlan = "EXTENSION"
+	// No usable source, so the search sources are searched for it.
+	ImportPlanSearch ImportPlan = "SEARCH"
+	// Nothing to import it from.
+	ImportPlanSkip ImportPlan = "SKIP"
+)
+
+var AllImportPlan = []ImportPlan{
+	ImportPlanReady,
+	ImportPlanLibrary,
+	ImportPlanExtension,
+	ImportPlanSearch,
+	ImportPlanSkip,
+}
+
+func (e ImportPlan) IsValid() bool {
+	switch e {
+	case ImportPlanReady, ImportPlanLibrary, ImportPlanExtension, ImportPlanSearch, ImportPlanSkip:
+		return true
+	}
+	return false
+}
+
+func (e ImportPlan) String() string {
+	return string(e)
+}
+
+func (e *ImportPlan) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportPlan(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportPlan", str)
+	}
+	return nil
+}
+
+func (e ImportPlan) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportPlan) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportPlan) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ImportState string
+
+const (
+	ImportStateReview    ImportState = "REVIEW"
+	ImportStateRunning   ImportState = "RUNNING"
+	ImportStateDone      ImportState = "DONE"
+	ImportStateCancelled ImportState = "CANCELLED"
+)
+
+var AllImportState = []ImportState{
+	ImportStateReview,
+	ImportStateRunning,
+	ImportStateDone,
+	ImportStateCancelled,
+}
+
+func (e ImportState) IsValid() bool {
+	switch e {
+	case ImportStateReview, ImportStateRunning, ImportStateDone, ImportStateCancelled:
+		return true
+	}
+	return false
+}
+
+func (e ImportState) String() string {
+	return string(e)
+}
+
+func (e *ImportState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ImportState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ImportState", str)
+	}
+	return nil
+}
+
+func (e ImportState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ImportState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ImportState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

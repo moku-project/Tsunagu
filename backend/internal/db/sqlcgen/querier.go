@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	AddGenreToMedia(ctx context.Context, arg AddGenreToMediaParams) error
+	AddImportItem(ctx context.Context, arg AddImportItemParams) error
 	AddMediaSyncAlias(ctx context.Context, arg AddMediaSyncAliasParams) error
 	AddMediaToFolder(ctx context.Context, arg AddMediaToFolderParams) error
 	AddMediaToLibrary(ctx context.Context, id int64) (Medium, error)
@@ -49,11 +50,13 @@ type Querier interface {
 	CountDownloadedPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]CountDownloadedPagesByChapterIDsRow, error)
 	CountDownloadsByStatus(ctx context.Context) ([]CountDownloadsByStatusRow, error)
 	CountExtensions(ctx context.Context, arg CountExtensionsParams) (int64, error)
+	CountImportItems(ctx context.Context, jobID int64) ([]CountImportItemsRow, error)
 	CountUnreadChaptersByMediaIDs(ctx context.Context, mediaIds []int64) ([]CountUnreadChaptersByMediaIDsRow, error)
 	CreateChapter(ctx context.Context, arg CreateChapterParams) (Chapter, error)
 	CreateContentFilterRule(ctx context.Context, arg CreateContentFilterRuleParams) (ContentFilterRule, error)
 	CreateFolder(ctx context.Context, arg CreateFolderParams) (Folder, error)
 	CreateGenre(ctx context.Context, name string) (Genre, error)
+	CreateImportJob(ctx context.Context, arg CreateImportJobParams) (ImportJob, error)
 	CreateLocalMedia(ctx context.Context, arg CreateLocalMediaParams) (Medium, error)
 	CreateMediaSource(ctx context.Context, arg CreateMediaSourceParams) (MediaSource, error)
 	CreateRepository(ctx context.Context, arg CreateRepositoryParams) (Repository, error)
@@ -67,6 +70,7 @@ type Querier interface {
 	DeleteDownloadByChapter(ctx context.Context, chapterID int64) error
 	DeleteDownloadsByChapters(ctx context.Context, chapterIds []int64) error
 	DeleteFolder(ctx context.Context, id int64) error
+	DeleteImportJob(ctx context.Context, id int64) error
 	DeleteLocalTitleStamp(ctx context.Context, path string) error
 	DeleteMangaPage(ctx context.Context, arg DeleteMangaPageParams) error
 	DeleteMangaPages(ctx context.Context, chapterID int64) error
@@ -94,6 +98,7 @@ type Querier interface {
 	// Files on record block it whatever the history says.
 	EnqueueDownload(ctx context.Context, chapterID int64) (Download, error)
 	FailDownload(ctx context.Context, arg FailDownloadParams) error
+	FinishImportJob(ctx context.Context, arg FinishImportJobParams) error
 	GapFillMediaCover(ctx context.Context, arg GapFillMediaCoverParams) error
 	GetAnimeEpisodeStream(ctx context.Context, chapterID int64) (AnimeEpisodeStream, error)
 	GetAutomationSettings(ctx context.Context) (AutomationSetting, error)
@@ -109,6 +114,7 @@ type Querier interface {
 	GetExtensionsByIDs(ctx context.Context, ids []int64) ([]Extension, error)
 	GetFolder(ctx context.Context, id int64) (Folder, error)
 	GetFolderBySystemKey(ctx context.Context, systemKey sql.NullString) (Folder, error)
+	GetImportJob(ctx context.Context, id int64) (ImportJob, error)
 	GetLatestDownloadForChapter(ctx context.Context, chapterID int64) (Download, error)
 	GetLatestDownloadsByChapterIDs(ctx context.Context, chapterIds []int64) ([]Download, error)
 	GetLocalMediaByExternalID(ctx context.Context, externalID string) (Medium, error)
@@ -182,6 +188,10 @@ type Querier interface {
 	ListFoldersByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListFoldersByMediaIDsRow, error)
 	ListGenresByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListGenresByMediaIDsRow, error)
 	ListGenresForMedia(ctx context.Context, mediaID int64) ([]Genre, error)
+	ListImportItems(ctx context.Context, jobID int64) ([]ImportItem, error)
+	ListImportJobs(ctx context.Context) ([]ImportJob, error)
+	// Installed sources of a kind, the ones the library uses most first.
+	ListImportSearchSources(ctx context.Context, contentType string) ([]ListImportSearchSourcesRow, error)
 	ListInstalledExtensions(ctx context.Context) ([]Extension, error)
 	ListInstalledExtensionsWithSourceID(ctx context.Context) ([]Extension, error)
 	// Same-type titles sharing an entry or normalized name, minus conflicting or dismissed pairs.
@@ -216,6 +226,7 @@ type Querier interface {
 	ListMetadataRecords(ctx context.Context, mediaID int64) ([]MetadataRecord, error)
 	ListMetadataTags(ctx context.Context, mediaID int64) ([]MetadataTag, error)
 	ListNamesToMatch(ctx context.Context, ids interface{}) ([]ListNamesToMatchRow, error)
+	ListPendingImportItems(ctx context.Context, jobID int64) ([]ImportItem, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
 	ListReadingPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingPage, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
@@ -228,6 +239,7 @@ type Querier interface {
 	ListRecomputableMediaIDs(ctx context.Context) ([]int64, error)
 	ListRepositories(ctx context.Context) ([]Repository, error)
 	ListRepositorySourcesByIDs(ctx context.Context, ids []int64) ([]RepositorySource, error)
+	ListRunningImportJobs(ctx context.Context) ([]ImportJob, error)
 	ListSourceGenres(ctx context.Context, sourceID int64) ([]string, error)
 	// Source titles only; local rows point at the user's own files.
 	ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error)
@@ -243,6 +255,7 @@ type Querier interface {
 	ListTitlesWithOtherMetadata(ctx context.Context, mediaID int64) ([]int64, error)
 	// Titles linked to the same metadata entry: certainly the same work.
 	ListTitlesWithTheSameMetadata(ctx context.Context, mediaID int64) ([]int64, error)
+	ListTrackedRemoteIDs(ctx context.Context) ([]ListTrackedRemoteIDsRow, error)
 	ListTrackerAccounts(ctx context.Context) ([]TrackerAccount, error)
 	ListTrackerLinksByMedia(ctx context.Context, mediaID int64) ([]TrackerLink, error)
 	ListTrackerLinksByMediaIDs(ctx context.Context, mediaIds []int64) ([]TrackerLink, error)
@@ -304,6 +317,8 @@ type Querier interface {
 	SetExtensionEnabled(ctx context.Context, arg SetExtensionEnabledParams) (Extension, error)
 	SetFolderContentTypes(ctx context.Context, arg SetFolderContentTypesParams) (Folder, error)
 	SetFolderSortOrder(ctx context.Context, arg SetFolderSortOrderParams) (Folder, error)
+	SetImportItemOutcome(ctx context.Context, arg SetImportItemOutcomeParams) error
+	SetImportItemPlan(ctx context.Context, arg SetImportItemPlanParams) error
 	SetLastLibraryUpdateAt(ctx context.Context, lastLibraryUpdateAt sql.NullTime) error
 	SetLocalTitleStamp(ctx context.Context, arg SetLocalTitleStampParams) error
 	SetMangaPagePath(ctx context.Context, arg SetMangaPagePathParams) error
@@ -322,6 +337,7 @@ type Querier interface {
 	SetResolvedDetails(ctx context.Context, arg SetResolvedDetailsParams) error
 	SetSetting(ctx context.Context, arg SetSettingParams) error
 	SourceHasGenres(ctx context.Context, sourceID int64) (bool, error)
+	StartImportJob(ctx context.Context, arg StartImportJobParams) error
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
 	// The AniList entry another provider's match ties a title to.
 	TiedAniListID(ctx context.Context, arg TiedAniListIDParams) (string, error)
