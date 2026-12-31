@@ -273,7 +273,7 @@ type ImportItem struct {
 	ContentType ContentType `json:"contentType"`
 	CoverURL    *string     `json:"coverUrl,omitempty"`
 	Plan        ImportPlan  `json:"plan"`
-	// The extension it waits on, or why it's skipped.
+	// The extension it waits on, or why it's skipped: no_title or local_file.
 	PlanDetail *string        `json:"planDetail,omitempty"`
 	Outcome    *ImportOutcome `json:"outcome,omitempty"`
 	Error      *string        `json:"error,omitempty"`

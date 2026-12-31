@@ -19,6 +19,12 @@ const (
 	PlanSkip      = "skip"      // nothing to import it from
 )
 
+// Why a skipped item is skipped, as its plan detail.
+const (
+	SkipNoTitle   = "no_title"
+	SkipLocalFile = "local_file"
+)
+
 type plan struct {
 	kind    string
 	detail  string // the extension package, or why it's skipped
@@ -121,7 +127,7 @@ func (p *planner) planAll(entries []Entry) []plan {
 
 func (p *planner) plan(e Entry) plan {
 	if strings.TrimSpace(e.Title) == "" {
-		return plan{kind: PlanSkip, detail: "no title"}
+		return plan{kind: PlanSkip, detail: SkipNoTitle}
 	}
 	for _, t := range e.Tracks {
 		if id, ok := p.tracked[trackKey(t.Tracker, t.RemoteID)]; ok {
@@ -130,7 +136,7 @@ func (p *planner) plan(e Entry) plan {
 	}
 	if e.Source != nil && e.Source.ID == mihonLocalSource {
 		if _, ok := localsource.ParseLocalExternalID(e.Source.URL); !ok {
-			return plan{kind: PlanSkip, detail: "local file the backup can't place"}
+			return plan{kind: PlanSkip, detail: SkipLocalFile}
 		}
 		return plan{kind: PlanReady, detail: localsource.ExtensionName}
 	}
