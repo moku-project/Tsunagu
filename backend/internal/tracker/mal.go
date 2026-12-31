@@ -570,10 +570,10 @@ func malPushForm(kind string, t Track) url.Values {
 	form.Set("score", strconv.Itoa(int(t.Score+0.5)))
 	rereading := strconv.FormatBool(t.Status == StatusRereading)
 	if kind == "anime" {
-		form.Set("num_watched_episodes", strconv.Itoa(int(t.LastChapterRead+0.5)))
+		form.Set("num_watched_episodes", strconv.Itoa(int(t.LastChapterRead)))
 		form.Set("is_rewatching", rereading)
 	} else {
-		form.Set("num_chapters_read", strconv.Itoa(int(t.LastChapterRead+0.5)))
+		form.Set("num_chapters_read", strconv.Itoa(int(t.LastChapterRead)))
 		form.Set("is_rereading", rereading)
 	}
 	return form

@@ -2,18 +2,20 @@ package tracker
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"tsunagu/backend/internal/chapternum"
 )
 
+// maxRead is in whole chapters, the only unit trackers store.
 func (m *Manager) maxRead(ctx context.Context, mediaID int64) (float64, error) {
 	n, err := m.q.MaxReadChapterNumber(ctx, mediaID)
 	if err != nil {
 		return 0, err
 	}
 	if n > 0 {
-		return n, nil
+		return math.Floor(n), nil
 	}
 	rows, err := m.q.ListCompletedChapterTitles(ctx, mediaID)
 	if err != nil {
@@ -31,7 +33,7 @@ func (m *Manager) maxRead(ctx context.Context, mediaID int64) (float64, error) {
 			best = v
 		}
 	}
-	return best, nil
+	return math.Floor(best), nil
 }
 
 // Keep existing dates: stamping today would overwrite real tracker history.
