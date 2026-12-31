@@ -249,9 +249,9 @@ type ComplexityRoot struct {
 		ContentType func(childComplexity int) int
 		CoverURL    func(childComplexity int) int
 		Error       func(childComplexity int) int
+		FoundOn     func(childComplexity int) int
 		Index       func(childComplexity int) int
 		MediaID     func(childComplexity int) int
-		Note        func(childComplexity int) int
 		Outcome     func(childComplexity int) int
 		Plan        func(childComplexity int) int
 		PlanDetail  func(childComplexity int) int
@@ -2136,6 +2136,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ImportItem.Error(childComplexity), true
+	case "ImportItem.foundOn":
+		if e.ComplexityRoot.ImportItem.FoundOn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ImportItem.FoundOn(childComplexity), true
 	case "ImportItem.index":
 		if e.ComplexityRoot.ImportItem.Index == nil {
 			break
@@ -2148,12 +2154,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ImportItem.MediaID(childComplexity), true
-	case "ImportItem.note":
-		if e.ComplexityRoot.ImportItem.Note == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ImportItem.Note(childComplexity), true
 	case "ImportItem.outcome":
 		if e.ComplexityRoot.ImportItem.Outcome == nil {
 			break
@@ -6886,8 +6886,8 @@ func (ec *executionContext) childFields_ImportItem(ctx context.Context, field gr
 		return ec.fieldContext_ImportItem_outcome(ctx, field)
 	case "error":
 		return ec.fieldContext_ImportItem_error(ctx, field)
-	case "note":
-		return ec.fieldContext_ImportItem_note(ctx, field)
+	case "foundOn":
+		return ec.fieldContext_ImportItem_foundOn(ctx, field)
 	case "mediaId":
 		return ec.fieldContext_ImportItem_mediaId(ctx, field)
 	}
@@ -14455,16 +14455,16 @@ func (ec *executionContext) fieldContext_ImportItem_error(_ context.Context, fie
 	return graphql.NewScalarFieldContext("ImportItem", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
-func (ec *executionContext) _ImportItem_note(ctx context.Context, field graphql.CollectedField, obj *model.ImportItem) (ret graphql.Marshaler) {
+func (ec *executionContext) _ImportItem_foundOn(ctx context.Context, field graphql.CollectedField, obj *model.ImportItem) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ImportItem_note(ctx, field)
+			return ec.fieldContext_ImportItem_foundOn(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Note, nil
+			return obj.FoundOn, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -14474,7 +14474,7 @@ func (ec *executionContext) _ImportItem_note(ctx context.Context, field graphql.
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_ImportItem_note(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ImportItem_foundOn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ImportItem", field, false, false, errors.New("field of type String does not have child fields"))
 }
 
@@ -34896,8 +34896,8 @@ func (ec *executionContext) _ImportItem(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
-		case "note":
-			out.Values[i] = ec._ImportItem_note(ctx, field, obj)
+		case "foundOn":
+			out.Values[i] = ec._ImportItem_foundOn(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

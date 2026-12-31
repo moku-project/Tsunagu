@@ -277,8 +277,8 @@ type ImportItem struct {
 	PlanDetail *string        `json:"planDetail,omitempty"`
 	Outcome    *ImportOutcome `json:"outcome,omitempty"`
 	Error      *string        `json:"error,omitempty"`
-	// Where it was found, or what was left out (tracking without a login).
-	Note *string `json:"note,omitempty"`
+	// The source a search found it on.
+	FoundOn *string `json:"foundOn,omitempty"`
 	// The title it landed on, or will merge into.
 	MediaID *string `json:"mediaId,omitempty"`
 }

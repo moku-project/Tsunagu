@@ -284,12 +284,6 @@ func TestReviewSaysWhatEachTitleNeeds(t *testing.T) {
 	if v.Outcomes[OutcomeImported] != 1 || v.Outcomes[OutcomeTrackerOnly] != 1 || v.Outcomes[OutcomeSkipped] != 2 {
 		t.Fatalf("outcomes = %v", v.Outcomes)
 	}
-	skipped, _ := f.svc.Items(ctx, job.ID, "", OutcomeSkipped)
-	for _, it := range skipped {
-		if it.Note == "" {
-			t.Errorf("%q skipped without saying why", it.Title)
-		}
-	}
 	if n := f.count(`SELECT COUNT(*) FROM media WHERE external_id = 'anilist:77' AND added_at IS NOT NULL`); n != 1 {
 		t.Fatalf("tracker-only titles = %d, want 1", n)
 	}
@@ -492,8 +486,8 @@ func TestUnmatchedTitlesAreSearchedFor(t *testing.T) {
 	if err != nil || m.Title != "Sousou no Frieren" {
 		t.Fatalf("matched %+v, %v", m, err)
 	}
-	if !strings.Contains(items[0].Note, "Test Source") {
-		t.Errorf("note %q doesn't say where it was found", items[0].Note)
+	if items[0].FoundOn != "Test Source" {
+		t.Errorf("found on %q, want Test Source", items[0].FoundOn)
 	}
 	// Its chapters came from the source and the tracker's progress marked chapter 1 read.
 	if c, r := f.count(`SELECT COUNT(*) FROM chapters WHERE media_id = ?`, m.ID), f.count(`SELECT COUNT(*) FROM reading_progress WHERE media_id = ? AND completed = 1`, m.ID); c != 2 || r != 1 {

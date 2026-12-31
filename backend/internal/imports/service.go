@@ -411,7 +411,7 @@ func (s *Service) runItems(ctx context.Context, id int64) (int, error) {
 			imported++
 		}
 		if err := s.q.SetImportItemOutcome(ctx, sqlcgen.SetImportItemOutcomeParams{
-			Outcome: sql.NullString{String: res.outcome, Valid: true}, Error: errText, Note: res.note,
+			Outcome: sql.NullString{String: res.outcome, Valid: true}, Error: errText, FoundOn: res.foundOn,
 			MediaID: nullID(res.mediaID), JobID: id, Idx: it.Idx,
 		}); err != nil {
 			return imported, err
@@ -628,14 +628,4 @@ func nonNil(ss []string) []string {
 		return []string{}
 	}
 	return ss
-}
-
-func joinNotes(notes ...string) string {
-	var kept []string
-	for _, n := range notes {
-		if n != "" {
-			kept = append(kept, n)
-		}
-	}
-	return strings.Join(kept, "; ")
 }

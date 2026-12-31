@@ -34,7 +34,7 @@ SELECT * FROM import_items WHERE job_id = ? AND outcome IS NULL ORDER BY idx;
 UPDATE import_items SET plan = ?, plan_detail = ?, media_id = ? WHERE job_id = ? AND idx = ?;
 
 -- name: SetImportItemOutcome :exec
-UPDATE import_items SET outcome = ?, error = ?, note = ?, media_id = ? WHERE job_id = ? AND idx = ?;
+UPDATE import_items SET outcome = ?, error = ?, found_on = ?, media_id = ? WHERE job_id = ? AND idx = ?;
 
 -- name: CountImportItems :many
 SELECT plan, COALESCE(outcome, '') AS outcome, COUNT(*) AS n FROM import_items WHERE job_id = ? GROUP BY plan, outcome;

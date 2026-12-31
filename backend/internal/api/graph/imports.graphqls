@@ -104,8 +104,8 @@ type ImportItem {
   planDetail: String
   outcome: ImportOutcome
   error: String
-  "Where it was found, or what was left out (tracking without a login)."
-  note: String
+  "The source a search found it on."
+  foundOn: String
   "The title it landed on, or will merge into."
   mediaId: ID
 }

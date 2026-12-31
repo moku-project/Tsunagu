@@ -167,7 +167,7 @@ func (q *Queries) GetImportJob(ctx context.Context, id int64) (ImportJob, error)
 }
 
 const listImportItems = `-- name: ListImportItems :many
-SELECT job_id, idx, entry, title, content_type, cover, "plan", plan_detail, media_id, outcome, error, note FROM import_items WHERE job_id = ? ORDER BY idx
+SELECT job_id, idx, entry, title, content_type, cover, "plan", plan_detail, media_id, outcome, error, found_on FROM import_items WHERE job_id = ? ORDER BY idx
 `
 
 func (q *Queries) ListImportItems(ctx context.Context, jobID int64) ([]ImportItem, error) {
@@ -191,7 +191,7 @@ func (q *Queries) ListImportItems(ctx context.Context, jobID int64) ([]ImportIte
 			&i.MediaID,
 			&i.Outcome,
 			&i.Error,
-			&i.Note,
+			&i.FoundOn,
 		); err != nil {
 			return nil, err
 		}
@@ -309,7 +309,7 @@ func (q *Queries) ListImportSearchSources(ctx context.Context, contentType strin
 }
 
 const listPendingImportItems = `-- name: ListPendingImportItems :many
-SELECT job_id, idx, entry, title, content_type, cover, "plan", plan_detail, media_id, outcome, error, note FROM import_items WHERE job_id = ? AND outcome IS NULL ORDER BY idx
+SELECT job_id, idx, entry, title, content_type, cover, "plan", plan_detail, media_id, outcome, error, found_on FROM import_items WHERE job_id = ? AND outcome IS NULL ORDER BY idx
 `
 
 func (q *Queries) ListPendingImportItems(ctx context.Context, jobID int64) ([]ImportItem, error) {
@@ -333,7 +333,7 @@ func (q *Queries) ListPendingImportItems(ctx context.Context, jobID int64) ([]Im
 			&i.MediaID,
 			&i.Outcome,
 			&i.Error,
-			&i.Note,
+			&i.FoundOn,
 		); err != nil {
 			return nil, err
 		}
@@ -424,13 +424,13 @@ func (q *Queries) ListTrackedRemoteIDs(ctx context.Context) ([]ListTrackedRemote
 }
 
 const setImportItemOutcome = `-- name: SetImportItemOutcome :exec
-UPDATE import_items SET outcome = ?, error = ?, note = ?, media_id = ? WHERE job_id = ? AND idx = ?
+UPDATE import_items SET outcome = ?, error = ?, found_on = ?, media_id = ? WHERE job_id = ? AND idx = ?
 `
 
 type SetImportItemOutcomeParams struct {
 	Outcome sql.NullString `json:"outcome"`
 	Error   sql.NullString `json:"error"`
-	Note    string         `json:"note"`
+	FoundOn string         `json:"found_on"`
 	MediaID sql.NullInt64  `json:"media_id"`
 	JobID   int64          `json:"job_id"`
 	Idx     int64          `json:"idx"`
@@ -440,7 +440,7 @@ func (q *Queries) SetImportItemOutcome(ctx context.Context, arg SetImportItemOut
 	_, err := q.db.ExecContext(ctx, setImportItemOutcome,
 		arg.Outcome,
 		arg.Error,
-		arg.Note,
+		arg.FoundOn,
 		arg.MediaID,
 		arg.JobID,
 		arg.Idx,

@@ -134,7 +134,7 @@ type ImportItem struct {
 	MediaID     sql.NullInt64  `json:"media_id"`
 	Outcome     sql.NullString `json:"outcome"`
 	Error       sql.NullString `json:"error"`
-	Note        string         `json:"note"`
+	FoundOn     string         `json:"found_on"`
 }
 
 type ImportJob struct {

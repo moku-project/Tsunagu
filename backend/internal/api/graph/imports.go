@@ -87,8 +87,8 @@ func toImportItem(it sqlcgen.ImportItem) *model.ImportItem {
 	if it.PlanDetail != "" {
 		m.PlanDetail = &it.PlanDetail
 	}
-	if it.Note != "" {
-		m.Note = &it.Note
+	if it.FoundOn != "" {
+		m.FoundOn = &it.FoundOn
 	}
 	if it.Outcome.Valid {
 		o := model.ImportOutcome(strings.ToUpper(it.Outcome.String))

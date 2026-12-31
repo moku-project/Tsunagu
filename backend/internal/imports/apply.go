@@ -25,13 +25,13 @@ const (
 type result struct {
 	outcome string
 	mediaID int64
-	note    string
+	foundOn string
 }
 
 func (r *runner) importItem(ctx context.Context, e Entry, pl plan) (result, error) {
 	switch pl.kind {
 	case PlanSkip:
-		return result{outcome: OutcomeSkipped, note: pl.detail}, nil
+		return result{outcome: OutcomeSkipped}, nil
 
 	case PlanReady:
 		var m sqlcgen.Medium
@@ -48,8 +48,8 @@ func (r *runner) importItem(ctx context.Context, e Entry, pl plan) (result, erro
 		if err != nil {
 			return result{}, err
 		}
-		note, err := r.restore(ctx, m.ID, &src, e)
-		return result{outcome: OutcomeImported, mediaID: m.ID, note: note}, err
+		err = r.restore(ctx, m.ID, &src, e)
+		return result{outcome: OutcomeImported, mediaID: m.ID}, err
 
 	case PlanLibrary:
 		var src *sqlcgen.MediaSource
@@ -64,8 +64,8 @@ func (r *runner) importItem(ctx context.Context, e Entry, pl plan) (result, erro
 				}
 			}
 		}
-		note, err := r.restore(ctx, pl.mediaID, src, e)
-		return result{outcome: OutcomeMerged, mediaID: pl.mediaID, note: note}, err
+		err := r.restore(ctx, pl.mediaID, src, e)
+		return result{outcome: OutcomeMerged, mediaID: pl.mediaID}, err
 	}
 
 	h, err := r.find(ctx, e)
@@ -85,21 +85,20 @@ func (r *runner) importItem(ctx context.Context, e Entry, pl plan) (result, erro
 				log.Printf("import: chapters of %q on %s: %v", e.Title, h.ext.Name, err)
 			}
 		}
-		note, err := r.restore(ctx, m.ID, nil, e)
-		if err != nil {
+		if err := r.restore(ctx, m.ID, nil, e); err != nil {
 			return result{}, err
 		}
-		return result{outcome: OutcomeImported, mediaID: m.ID, note: joinNotes(fmt.Sprintf("found on %s", h.ext.Name), note)}, nil
+		return result{outcome: OutcomeImported, mediaID: m.ID, foundOn: h.ext.Name}, nil
 	}
 	if r.keepUnmatched && len(e.Tracks) > 0 {
 		m, err := r.trackerOnly(ctx, e)
 		if err != nil {
 			return result{}, err
 		}
-		note, err := r.restore(ctx, m.ID, nil, e)
-		return result{outcome: OutcomeTrackerOnly, mediaID: m.ID, note: note}, err
+		err = r.restore(ctx, m.ID, nil, e)
+		return result{outcome: OutcomeTrackerOnly, mediaID: m.ID}, err
 	}
-	return result{outcome: OutcomeSkipped, note: "no source has it"}, nil
+	return result{outcome: OutcomeSkipped}, nil
 }
 
 func listing(ext sqlcgen.Extension, e Entry) titles.Listing {
@@ -156,9 +155,8 @@ func (r *runner) trackerOnly(ctx context.Context, e Entry) (sqlcgen.Medium, erro
 
 // restore puts the entry's library state on the title: folders, chapters read, history and tracking.
 // With src, the backup's chapters are that source's own; otherwise read state carries over by number.
-func (r *runner) restore(ctx context.Context, mediaID int64, src *sqlcgen.MediaSource, e Entry) (string, error) {
-	var notes []string
-	err := r.s.inTx(ctx, func(q *sqlcgen.Queries) error {
+func (r *runner) restore(ctx context.Context, mediaID int64, src *sqlcgen.MediaSource, e Entry) error {
+	return r.s.inTx(ctx, func(q *sqlcgen.Queries) error {
 		if _, err := q.AddMediaToLibrary(ctx, mediaID); err != nil {
 			return err
 		}
@@ -184,11 +182,8 @@ func (r *runner) restore(ctx context.Context, mediaID int64, src *sqlcgen.MediaS
 		if err := pullProgress(ctx, q, mediaID, e.Tracks); err != nil {
 			return err
 		}
-		var err error
-		notes, err = r.linkTracks(ctx, q, mediaID, e.Tracks)
-		return err
+		return r.linkTracks(ctx, q, mediaID, e.Tracks)
 	})
-	return joinNotes(notes...), err
 }
 
 // enabled is the source's extension, switched on: languages a backup reads from are browsed too.
@@ -339,12 +334,10 @@ func pullProgress(ctx context.Context, q *sqlcgen.Queries, mediaID int64, tracks
 }
 
 // linkTracks keeps the entry's tracking for trackers the user is logged into.
-func (r *runner) linkTracks(ctx context.Context, q *sqlcgen.Queries, mediaID int64, tracks []Track) ([]string, error) {
-	var notes []string
+func (r *runner) linkTracks(ctx context.Context, q *sqlcgen.Queries, mediaID int64, tracks []Track) error {
 	for _, t := range tracks {
 		acct, ok := r.accounts[t.Tracker]
 		if !ok {
-			notes = append(notes, fmt.Sprintf("not logged into %s, tracking left out", r.s.tk.Name(t.Tracker)))
 			continue
 		}
 		if _, err := q.UpsertTrackerLink(ctx, sqlcgen.UpsertTrackerLinkParams{
@@ -355,8 +348,8 @@ func (r *runner) linkTracks(ctx context.Context, q *sqlcgen.Queries, mediaID int
 			StartedAt: nullTime(t.Started), FinishedAt: nullTime(t.Finished),
 			Private: b2i(t.Private), SyncProgress: true,
 		}); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return notes, nil
+	return nil
 }
