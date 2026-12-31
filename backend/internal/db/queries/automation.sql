@@ -91,3 +91,10 @@ SELECT
 FROM chapters c
 WHERE c.media_id = ? AND c.source_id IN (SELECT source_id FROM active_sources)
 ORDER BY c.source_order, c.number;
+
+-- name: ListFinishedMediaIDs :many
+-- Titles published to the end that have chapters; the caller drops any with unread ones.
+SELECT m.id FROM media m
+WHERE m.id IN (sqlc.slice('media_ids'))
+  AND m.status IN ('Completed', 'Cancelled')
+  AND EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id);

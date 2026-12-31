@@ -183,6 +183,8 @@ type Querier interface {
 	ListExtensionSources(ctx context.Context, packageName string) ([]Extension, error)
 	ListExtensionsByRepository(ctx context.Context, repositoryID int64) ([]Extension, error)
 	ListExtensionsWithoutTitles(ctx context.Context) ([]int64, error)
+	// Titles published to the end that have chapters; the caller drops any with unread ones.
+	ListFinishedMediaIDs(ctx context.Context, mediaIds []int64) ([]int64, error)
 	ListFirstMangaPagePathsByChapterIDs(ctx context.Context, chapterIds []int64) ([]ListFirstMangaPagePathsByChapterIDsRow, error)
 	ListFolders(ctx context.Context) ([]Folder, error)
 	ListFoldersByMediaIDs(ctx context.Context, mediaIds []int64) ([]ListFoldersByMediaIDsRow, error)

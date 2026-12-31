@@ -496,3 +496,38 @@ func TestEnqueueDownloadSkipsActiveChapters(t *testing.T) {
 		t.Fatalf("queued chapter queued twice: %v", err)
 	}
 }
+
+func TestFinishedSeriesAreSkippedAndFiled(t *testing.T) {
+	f := newFixture(t)
+	f.exec(`UPDATE media SET status = 'Completed' WHERE id = 1`)
+	f.exec(`INSERT INTO folders (id, name, kind) VALUES (91, 'Completed', 'custom')`)
+	ctx := context.Background()
+	s, err := f.q.GetAutomationSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filed := func() bool {
+		var n int
+		if err := f.conn.QueryRow(`SELECT COUNT(*) FROM media_folders WHERE media_id = 1 AND folder_id = 91`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+
+	f.markRead(1, 2, 3, 4)
+	f.m.ChaptersRead(ctx, 1, []int64{4})
+	if got, _ := f.m.filterTargets(ctx, s, []int64{1}, TriggerManual, time.Now()); len(got) != 1 || filed() {
+		t.Fatalf("one chapter left: targets %v, filed %v; want updated and not filed", got, filed())
+	}
+
+	f.markRead(5)
+	f.m.ChaptersRead(ctx, 1, []int64{5})
+	if got, _ := f.m.filterTargets(ctx, s, []int64{1}, TriggerManual, time.Now()); len(got) != 0 || !filed() {
+		t.Fatalf("all read: targets %v, filed %v; want skipped and filed", got, filed())
+	}
+
+	f.exec(`UPDATE media SET status = 'Ongoing' WHERE id = 1`)
+	if got, _ := f.m.filterTargets(ctx, s, []int64{1}, TriggerManual, time.Now()); len(got) != 1 {
+		t.Fatalf("ongoing and caught up: targets %v, want it still updated", got)
+	}
+}

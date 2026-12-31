@@ -148,6 +148,7 @@ func (m *Manager) ChaptersRead(ctx context.Context, mediaID int64, chapterIDs []
 	if len(chapterIDs) == 0 {
 		return
 	}
+	m.fileIfFinished(ctx, mediaID)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -420,10 +421,15 @@ func (m *Manager) filterTargets(ctx context.Context, s sqlcgen.AutomationSetting
 		}
 	}
 
+	finished, err := m.finished(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+
 	out := ids[:0:0]
 	for _, id := range ids {
 		r := RulesFor(s, byID[id])
-		if r.PauseUpdates {
+		if r.PauseUpdates || finished[id] {
 			continue
 		}
 		if trigger != TriggerManual && r.RefreshInterval == IntervalManual {

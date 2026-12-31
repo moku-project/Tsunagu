@@ -183,6 +183,47 @@ func (q *Queries) ListDueChapterDeletions(ctx context.Context, deleteAt time.Tim
 	return items, nil
 }
 
+const listFinishedMediaIDs = `-- name: ListFinishedMediaIDs :many
+SELECT m.id FROM media m
+WHERE m.id IN (/*SLICE:media_ids*/?)
+  AND m.status IN ('Completed', 'Cancelled')
+  AND EXISTS (SELECT 1 FROM chapters c WHERE c.media_id = m.id)
+`
+
+// Titles published to the end that have chapters; the caller drops any with unread ones.
+func (q *Queries) ListFinishedMediaIDs(ctx context.Context, mediaIds []int64) ([]int64, error) {
+	query := listFinishedMediaIDs
+	var queryParams []interface{}
+	if len(mediaIds) > 0 {
+		for _, v := range mediaIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:media_ids*/?", strings.Repeat(",?", len(mediaIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:media_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMediaAutomation = `-- name: ListMediaAutomation :many
 SELECT media_id, auto_download, download_ahead, delete_on_read, delete_delay_hours, max_keep_chapters, pause_updates, refresh_interval FROM media_automation ORDER BY media_id
 `
