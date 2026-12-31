@@ -196,7 +196,7 @@ func (m *Manager) Bind(ctx context.Context, key string, mediaID int64, remoteID 
 	if err != nil {
 		return sqlcgen.TrackerLink{}, m.checkReauth(ctx, acct, err)
 	}
-	t = m.pushLocalProgress(ctx, svc, auth, acct, mediaID, t)
+	t = m.reconcileBound(ctx, svc, auth, acct, mediaID, t)
 	return m.persist(ctx, mediaID, acct.ID, t)
 }
 
@@ -295,6 +295,16 @@ func (m *Manager) invalidateAccountCache() {
 }
 
 func (m *Manager) SyncMediaProgress(ctx context.Context, mediaID int64) {
+	m.syncProgress(ctx, mediaID, false)
+}
+
+// ResyncMediaProgress also pulls tracker progress that covers chapters marked unread here.
+func (m *Manager) ResyncMediaProgress(ctx context.Context, mediaID int64) {
+	m.syncProgress(ctx, mediaID, true)
+}
+
+// Without force, chapters marked unread here are only re-marked once the tracker moves on.
+func (m *Manager) syncProgress(ctx context.Context, mediaID int64, force bool) {
 	links, err := m.q.ListTrackerLinksByMedia(ctx, mediaID)
 	if err != nil || len(links) == 0 {
 		return
@@ -320,11 +330,8 @@ func (m *Manager) SyncMediaProgress(ctx context.Context, mediaID int64) {
 			t = remote
 		}
 
-		if t.LastChapterRead > maxRead {
-			if err := m.q.MarkChaptersReadUpToNumber(ctx, sqlcgen.MarkChaptersReadUpToNumberParams{
-				MediaID: mediaID,
-				UpTo:    sql.NullFloat64{Float64: t.LastChapterRead, Valid: true},
-			}); err != nil {
+		if t.LastChapterRead > maxRead && (force || t.LastChapterRead > local.LastChapterRead || !m.unreadMarked(ctx, mediaID, maxRead, t.LastChapterRead)) {
+			if err := m.pull(ctx, mediaID, t.LastChapterRead); err != nil {
 				log.Printf("tracker sync: pull media %d: %v", mediaID, err)
 			} else {
 				log.Printf("tracker sync: media %d <- %s pulled progress %.1f (local was %.1f)",
@@ -388,9 +395,35 @@ func (m *Manager) PollAll(ctx context.Context) {
 	}
 }
 
-func (m *Manager) pushLocalProgress(ctx context.Context, svc Service, auth Auth, acct sqlcgen.TrackerAccount, mediaID int64, t Track) Track {
+func (m *Manager) unreadMarked(ctx context.Context, mediaID int64, above, upTo float64) bool {
+	marked, err := m.q.HasUnreadMarksBetween(ctx, sqlcgen.HasUnreadMarksBetweenParams{
+		MediaID: mediaID,
+		Above:   sql.NullFloat64{Float64: above, Valid: true},
+		UpTo:    sql.NullFloat64{Float64: upTo, Valid: true},
+	})
+	return err == nil && marked
+}
+
+func (m *Manager) pull(ctx context.Context, mediaID int64, upTo float64) error {
+	return m.q.MarkChaptersReadUpToNumber(ctx, sqlcgen.MarkChaptersReadUpToNumberParams{
+		MediaID: mediaID,
+		UpTo:    sql.NullFloat64{Float64: upTo, Valid: true},
+	})
+}
+
+// reconcileBound evens out a newly bound track: whichever side is further ahead wins.
+func (m *Manager) reconcileBound(ctx context.Context, svc Service, auth Auth, acct sqlcgen.TrackerAccount, mediaID int64, t Track) Track {
 	maxRead, err := m.maxRead(ctx, mediaID)
-	if err != nil || maxRead <= 0 || maxRead <= t.LastChapterRead {
+	if err != nil {
+		return t
+	}
+	if t.LastChapterRead > maxRead {
+		if err := m.pull(ctx, mediaID, t.LastChapterRead); err != nil {
+			log.Printf("tracker bind: pull media %d: %v", mediaID, err)
+		}
+		return t
+	}
+	if maxRead == t.LastChapterRead {
 		return t
 	}
 	t.LastChapterRead = maxRead

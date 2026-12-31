@@ -130,6 +130,8 @@ type Querier interface {
 	GetSetting(ctx context.Context, key string) (string, error)
 	GetTrackerAccount(ctx context.Context, trackerType string) (TrackerAccount, error)
 	GetTrackerLink(ctx context.Context, id int64) (TrackerLink, error)
+	// Chapters marked unread, not just never opened.
+	HasUnreadMarksBetween(ctx context.Context, arg HasUnreadMarksBetweenParams) (bool, error)
 	// Skipped when history already reaches that far, so restoring twice doesn't double count.
 	ImportChapterHistory(ctx context.Context, arg ImportChapterHistoryParams) error
 	// sync_key is set here because the library trigger reads it on insert.

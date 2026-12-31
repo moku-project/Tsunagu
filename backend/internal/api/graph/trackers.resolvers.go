@@ -142,7 +142,7 @@ func (r *mutationResolver) ResyncTrack(ctx context.Context, linkID string) (*mod
 	if err != nil {
 		return nil, err
 	}
-	r.Tk.SyncMediaProgress(ctx, link.MediaID)
+	r.Tk.ResyncMediaProgress(ctx, link.MediaID)
 	fresh, err := r.Tk.GetLink(ctx, lid)
 	if err != nil {
 		return nil, err

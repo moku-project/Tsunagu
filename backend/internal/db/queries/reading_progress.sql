@@ -115,3 +115,11 @@ SELECT end_chapter_id AS chapter_id, CAST(MAX(ended_at) AS INTEGER) AS last_read
 FROM reading_sessions
 WHERE media_id = ? AND end_chapter_id IS NOT NULL AND hidden = 0
 GROUP BY end_chapter_id;
+
+-- name: HasUnreadMarksBetween :one
+-- Chapters marked unread, not just never opened.
+SELECT CAST(EXISTS (
+    SELECT 1 FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+    WHERE rp.media_id = sqlc.arg(media_id) AND rp.completed = 0 AND rp.position_at IS NULL
+      AND c.number > sqlc.arg(above) AND c.number <= sqlc.arg(up_to)
+) AS BOOLEAN) AS marked;

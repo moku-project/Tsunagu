@@ -53,6 +53,28 @@ func (q *Queries) ClearReadingPage(ctx context.Context, chapterID int64) error {
 	return err
 }
 
+const hasUnreadMarksBetween = `-- name: HasUnreadMarksBetween :one
+SELECT CAST(EXISTS (
+    SELECT 1 FROM reading_progress rp JOIN chapters c ON c.id = rp.chapter_id
+    WHERE rp.media_id = ?1 AND rp.completed = 0 AND rp.position_at IS NULL
+      AND c.number > ?2 AND c.number <= ?3
+) AS BOOLEAN) AS marked
+`
+
+type HasUnreadMarksBetweenParams struct {
+	MediaID int64           `json:"media_id"`
+	Above   sql.NullFloat64 `json:"above"`
+	UpTo    sql.NullFloat64 `json:"up_to"`
+}
+
+// Chapters marked unread, not just never opened.
+func (q *Queries) HasUnreadMarksBetween(ctx context.Context, arg HasUnreadMarksBetweenParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, hasUnreadMarksBetween, arg.MediaID, arg.Above, arg.UpTo)
+	var marked bool
+	err := row.Scan(&marked)
+	return marked, err
+}
+
 const importChapterHistory = `-- name: ImportChapterHistory :exec
 INSERT OR IGNORE INTO reading_sessions (id, media_id, start_chapter_id, end_chapter_id, started_at, ended_at, duration_ms)
 SELECT ?1, ?2, ?3, ?3, ?4, ?5, ?6
