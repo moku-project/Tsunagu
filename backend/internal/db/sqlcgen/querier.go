@@ -17,6 +17,7 @@ type Querier interface {
 	AddMediaToLibrary(ctx context.Context, id int64) (Medium, error)
 	// A duplicate name keeps its strongest role and weight.
 	AddMetadataTag(ctx context.Context, arg AddMetadataTagParams) error
+	AddRepositorySource(ctx context.Context, arg AddRepositorySourceParams) error
 	AddSourceGenre(ctx context.Context, arg AddSourceGenreParams) error
 	AddTagToMedia(ctx context.Context, arg AddTagToMediaParams) error
 	AddTitleName(ctx context.Context, arg AddTitleNameParams) error
@@ -36,6 +37,7 @@ type Querier interface {
 	ClearMediaCoverPaths(ctx context.Context) error
 	ClearMetadataTags(ctx context.Context, arg ClearMetadataTagsParams) error
 	ClearReadingPage(ctx context.Context, chapterID int64) error
+	ClearRepositorySources(ctx context.Context, repositoryID int64) error
 	ClearSourceGenres(ctx context.Context, sourceID int64) error
 	ClearTagsForMedia(ctx context.Context, mediaID int64) error
 	CompleteDownload(ctx context.Context, id int64) error
@@ -225,6 +227,7 @@ type Querier interface {
 	ListRecentChapters(ctx context.Context, arg ListRecentChaptersParams) ([]ListRecentChaptersRow, error)
 	ListRecomputableMediaIDs(ctx context.Context) ([]int64, error)
 	ListRepositories(ctx context.Context) ([]Repository, error)
+	ListRepositorySourcesByIDs(ctx context.Context, ids []int64) ([]RepositorySource, error)
 	ListSourceGenres(ctx context.Context, sourceID int64) ([]string, error)
 	// Source titles only; local rows point at the user's own files.
 	ListSourceMangaPagePaths(ctx context.Context) ([]MangaPage, error)

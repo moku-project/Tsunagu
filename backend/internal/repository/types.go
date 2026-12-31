@@ -17,6 +17,14 @@ type ParsedExtension struct {
 	Lang        string
 	ContentType string
 	IsNsfw      bool
+	Sources     []ParsedSource
+}
+
+// ParsedSource is one source an extension provides, under the ID Mihon backups use.
+type ParsedSource struct {
+	ID   int64
+	Name string
+	Lang string
 }
 
 // The JSON tags read index.json, the same message as index.pb in protobuf's JSON form.
@@ -88,11 +96,18 @@ func (c *contentWarning) UnmarshalJSON(b []byte) error {
 }
 
 type legacyRepoExtension struct {
-	Name    string `json:"name"`
-	Pkg     string `json:"pkg"`
-	Apk     string `json:"apk"`
-	Lang    string `json:"lang"`
-	Version string `json:"version"`
+	Name    string         `json:"name"`
+	Pkg     string         `json:"pkg"`
+	Apk     string         `json:"apk"`
+	Lang    string         `json:"lang"`
+	Version string         `json:"version"`
+	Sources []legacySource `json:"sources"`
+}
+
+type legacySource struct {
+	ID   json.Number `json:"id"`
+	Name string      `json:"name"`
+	Lang string      `json:"lang"`
 }
 
 type novelRepoEntry struct {
@@ -189,7 +204,28 @@ func (idx *repoIndex) toParsedExtensions() []ParsedExtension {
 			Lang:        lang,
 
 			IsNsfw: ext.ContentWarning == contentNSFW,
+			Sources: parsedSources(ext.Sources),
 		})
+	}
+	return out
+}
+
+func parsedSources(in []source) []ParsedSource {
+	out := make([]ParsedSource, 0, len(in))
+	for _, s := range in {
+		if s.ID != 0 {
+			out = append(out, ParsedSource{ID: s.ID, Name: s.Name, Lang: normalizeLang(s.Language)})
+		}
+	}
+	return out
+}
+
+func legacySources(in []legacySource) []ParsedSource {
+	out := make([]ParsedSource, 0, len(in))
+	for _, s := range in {
+		if id, err := s.ID.Int64(); err == nil && id != 0 {
+			out = append(out, ParsedSource{ID: id, Name: s.Name, Lang: normalizeLang(s.Lang)})
+		}
 	}
 	return out
 }
@@ -205,6 +241,7 @@ func legacyToParsedExtensions(exts []legacyRepoExtension, apkBaseURL string) []P
 			IconURL:     "",
 			VersionName: ext.Version,
 			Lang:        ext.Lang,
+			Sources:     legacySources(ext.Sources),
 		})
 	}
 	return out

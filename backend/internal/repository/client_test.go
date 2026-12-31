@@ -161,3 +161,31 @@ func TestDownloadExtensionFileStaysInCache(t *testing.T) {
 		t.Fatalf("downloaded to %s, outside %s", path, cache)
 	}
 }
+
+// Backups name sources by ID, so every index format keeps them.
+func TestFetchIndexKeepsSourceIDs(t *testing.T) {
+	legacy := `[{"name":"Tachiyomi: Example","pkg":"eu.kanade.tachiyomi.extension.all.example","apk":"x.apk","lang":"all","version":"1.4.1",
+		"sources":[{"name":"Example","lang":"en","id":"2499283573021220255"},{"name":"Example","lang":"ja","id":7}]}]`
+	index := `{"name":"Repo","extensionList":{"extensions":[{"name":"Example","packageName":"eu.kanade.tachiyomi.extension.en.example",
+		"resources":{"apkUrl":"https://example.com/x.apk"},"versionName":"1.4.1","sources":[{"id":"42","name":"Example","language":"en"}]}]}}`
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	mux.HandleFunc("/legacy/index.min.json", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(legacy)) })
+	mux.HandleFunc("/new/index.json", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(index)) })
+
+	exts, err := FetchIndex(srv.URL + "/legacy/index.min.json")
+	if err != nil || len(exts) != 1 {
+		t.Fatalf("legacy: %+v %v", exts, err)
+	}
+	if got := exts[0].Sources; len(got) != 2 || got[0].ID != 2499283573021220255 || got[1].ID != 7 || got[1].Lang != "ja" {
+		t.Fatalf("legacy sources: %+v", got)
+	}
+	exts, err = FetchIndex(srv.URL + "/new/index.json")
+	if err != nil || len(exts) != 1 {
+		t.Fatalf("index.json: %+v %v", exts, err)
+	}
+	if got := exts[0].Sources; len(got) != 1 || got[0].ID != 42 || got[0].Lang != "en" {
+		t.Fatalf("index.json sources: %+v", got)
+	}
+}

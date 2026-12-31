@@ -76,12 +76,28 @@ func (s *Syncer) repoInFolder(ctx context.Context, indexURL string) (sqlcgen.Rep
 }
 
 func (s *Syncer) applyRepoIndex(ctx context.Context, repoID int64, parsed []repository.ParsedExtension) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	q := s.q.WithTx(tx)
+	if err := q.ClearRepositorySources(ctx, repoID); err != nil {
+		return fmt.Errorf("clear repository sources: %w", err)
+	}
 	for _, ext := range parsed {
 		contentType := ext.ContentType
 		if contentType == "" {
 			contentType = repository.ClassifyContentType(ext.PackageName)
 		}
-		if _, err := s.q.UpsertExtension(ctx, sqlcgen.UpsertExtensionParams{
+		for _, src := range ext.Sources {
+			if err := q.AddRepositorySource(ctx, sqlcgen.AddRepositorySourceParams{
+				SourceID: src.ID, RepositoryID: repoID, PackageName: ext.PackageName, Name: src.Name, Lang: src.Lang,
+			}); err != nil {
+				return fmt.Errorf("add source %d of %s: %w", src.ID, ext.PackageName, err)
+			}
+		}
+		if _, err := q.UpsertExtension(ctx, sqlcgen.UpsertExtensionParams{
 			RepositoryID: repoID,
 			PackageName:  ext.PackageName,
 			Name:         ext.Name,
@@ -96,10 +112,10 @@ func (s *Syncer) applyRepoIndex(ctx context.Context, repoID int64, parsed []repo
 			return fmt.Errorf("upsert extension %s: %w", ext.PackageName, err)
 		}
 	}
-	if err := s.q.TouchRepositorySync(ctx, repoID); err != nil {
+	if err := q.TouchRepositorySync(ctx, repoID); err != nil {
 		return fmt.Errorf("touch repository sync: %w", err)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (s *Syncer) ListRepositories(ctx context.Context) ([]sqlcgen.Repository, error) {

@@ -24,3 +24,12 @@ RETURNING *;
 
 -- name: UpdateRepositoryURL :exec
 UPDATE repositories SET index_url = ? WHERE id = ?;
+
+-- name: ClearRepositorySources :exec
+DELETE FROM repository_sources WHERE repository_id = ?;
+
+-- name: AddRepositorySource :exec
+INSERT OR IGNORE INTO repository_sources (source_id, repository_id, package_name, name, lang) VALUES (?, ?, ?, ?, ?);
+
+-- name: ListRepositorySourcesByIDs :many
+SELECT * FROM repository_sources WHERE source_id IN (sqlc.slice('ids'));

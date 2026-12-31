@@ -8,7 +8,40 @@ package sqlcgen
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
+
+const addRepositorySource = `-- name: AddRepositorySource :exec
+INSERT OR IGNORE INTO repository_sources (source_id, repository_id, package_name, name, lang) VALUES (?, ?, ?, ?, ?)
+`
+
+type AddRepositorySourceParams struct {
+	SourceID     int64  `json:"source_id"`
+	RepositoryID int64  `json:"repository_id"`
+	PackageName  string `json:"package_name"`
+	Name         string `json:"name"`
+	Lang         string `json:"lang"`
+}
+
+func (q *Queries) AddRepositorySource(ctx context.Context, arg AddRepositorySourceParams) error {
+	_, err := q.db.ExecContext(ctx, addRepositorySource,
+		arg.SourceID,
+		arg.RepositoryID,
+		arg.PackageName,
+		arg.Name,
+		arg.Lang,
+	)
+	return err
+}
+
+const clearRepositorySources = `-- name: ClearRepositorySources :exec
+DELETE FROM repository_sources WHERE repository_id = ?
+`
+
+func (q *Queries) ClearRepositorySources(ctx context.Context, repositoryID int64) error {
+	_, err := q.db.ExecContext(ctx, clearRepositorySources, repositoryID)
+	return err
+}
 
 const createRepository = `-- name: CreateRepository :one
 INSERT INTO repositories (index_url, name, content_type)
@@ -101,6 +134,49 @@ func (q *Queries) ListRepositories(ctx context.Context) ([]Repository, error) {
 			&i.ContentType,
 			&i.AddedAt,
 			&i.LastSyncedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRepositorySourcesByIDs = `-- name: ListRepositorySourcesByIDs :many
+SELECT source_id, repository_id, package_name, name, lang FROM repository_sources WHERE source_id IN (/*SLICE:ids*/?)
+`
+
+func (q *Queries) ListRepositorySourcesByIDs(ctx context.Context, ids []int64) ([]RepositorySource, error) {
+	query := listRepositorySourcesByIDs
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepositorySource{}
+	for rows.Next() {
+		var i RepositorySource
+		if err := rows.Scan(
+			&i.SourceID,
+			&i.RepositoryID,
+			&i.PackageName,
+			&i.Name,
+			&i.Lang,
 		); err != nil {
 			return nil, err
 		}

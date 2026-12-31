@@ -338,6 +338,14 @@ type Repository struct {
 	LastSyncedAt sql.NullTime   `json:"last_synced_at"`
 }
 
+type RepositorySource struct {
+	SourceID     int64  `json:"source_id"`
+	RepositoryID int64  `json:"repository_id"`
+	PackageName  string `json:"package_name"`
+	Name         string `json:"name"`
+	Lang         string `json:"lang"`
+}
+
 type ScheduledDeletion struct {
 	ChapterID int64     `json:"chapter_id"`
 	DeleteAt  time.Time `json:"delete_at"`
