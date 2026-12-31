@@ -9,6 +9,7 @@ import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import com.google.protobuf.Message
 import java.lang.management.ManagementFactory
+import java.lang.management.ThreadMXBean
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -57,7 +58,13 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
             @Volatile var reported = false
         }
 
-        private val threads = ManagementFactory.getThreadMXBean()
+        // iOS's JVM ships without libmanagement; there the watchdog just can't measure CPU time.
+        private val threads: ThreadMXBean? = try {
+            ManagementFactory.getThreadMXBean()
+        } catch (e: Throwable) {
+            logger.warn { "thread CPU time unavailable, runaway extensions won't be detected: $e" }
+            null
+        }
         private val active = ConcurrentHashMap.newKeySet<Active>()
 
         @Volatile var lastFinishedAt = 0L
@@ -130,7 +137,8 @@ class CallGuard(private val watchdog: Watchdog) : ServerInterceptor {
         internal fun activeCount() = active.size
 
         private fun cpuNanos(t: Thread): Long =
-            if (threads.isThreadCpuTimeSupported && threads.isThreadCpuTimeEnabled) threads.getThreadCpuTime(t.threadId()) else -1
+            threads?.takeIf { it.isThreadCpuTimeSupported && it.isThreadCpuTimeEnabled }
+                ?.getThreadCpuTime(t.threadId()) ?: -1
 
         private fun stackOf(t: Thread): String =
             t.stackTrace.take(12).joinToString("\n") { "    at $it" }
