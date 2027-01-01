@@ -2,6 +2,8 @@
 
 Self-hosted backend for manga, light novels, and anime.
 
+Docs: https://moku-project.github.io/docs/tsunagu/overview
+
 ```sh
 nix develop
 cd backend && go run ./cmd/server

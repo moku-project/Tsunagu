@@ -8,7 +8,7 @@ pkgver=0.8.1
 pkgrel=1
 pkgdesc='Self-hosted backend for manga, light novels, and anime (Moku backend)'
 arch=('x86_64' 'aarch64')
-url='https://github.com/moku-project/Tsunagu'
+url='https://moku-project.github.io/docs/tsunagu/overview'
 license=('Apache-2.0')
 depends=('java-runtime-headless>=21' 'ffmpeg')
 makedepends=('go' 'jdk21-openjdk' 'gradle')
