@@ -218,3 +218,61 @@ func TestScanSkipsCorruptArchive(t *testing.T) {
 		t.Errorf("got %+v, want 2 media, 2 chapters, 3 files", res)
 	}
 }
+
+func TestScanEpubNumbersChaptersBySpine(t *testing.T) {
+	q := openTestDB(t)
+	mediaDir := t.TempDir()
+	titleDir := filepath.Join(mediaDir, "local", "novels", "Botchan")
+	if err := os.MkdirAll(titleDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	entries := map[string]string{
+		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>`,
+		"OEBPS/content.opf": `<package><manifest>` +
+			`<item id="a" href="5247433_8868-h-1.xhtml"/><item id="b" href="5247433_8868-h-2.xhtml"/><item id="c" href="5247433_8868-h-3.xhtml"/>` +
+			`</manifest><spine><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/></spine></package>`,
+		"OEBPS/5247433_8868-h-1.xhtml": `<html><head><title>CHAPTER I</title></head></html>`,
+		"OEBPS/5247433_8868-h-2.xhtml": `<html><head><title>CHAPTER II</title></head></html>`,
+		"OEBPS/5247433_8868-h-3.xhtml": `<html><head><title>CHAPTER III</title></head></html>`,
+	}
+	f, err := os.Create(filepath.Join(titleDir, "Botchan.epub"))
+	if err != nil {
+		t.Fatalf("create epub: %v", err)
+	}
+	zw := zip.NewWriter(f)
+	for name, body := range entries {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatalf("create entry %q: %v", name, err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatalf("write entry %q: %v", name, err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close epub: %v", err)
+	}
+	f.Close()
+
+	ctx := context.Background()
+	if _, err := localsource.New(q, mediaDir).Scan(ctx); err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	media, err := q.GetLocalMediaByExternalID(ctx, "local:novels/Botchan")
+	if err != nil {
+		t.Fatalf("get media: %v", err)
+	}
+	chapters, err := q.ListChaptersByMedia(ctx, media.ID)
+	if err != nil {
+		t.Fatalf("list chapters: %v", err)
+	}
+	want := map[string]float64{"CHAPTER I": 1, "CHAPTER II": 2, "CHAPTER III": 3}
+	if len(chapters) != len(want) {
+		t.Fatalf("got %d chapters, want %d", len(chapters), len(want))
+	}
+	for _, c := range chapters {
+		if n, ok := want[c.Title.String]; !ok || c.Number.Float64 != n {
+			t.Errorf("%q has number %v, want %v", c.Title.String, c.Number.Float64, n)
+		}
+	}
+}

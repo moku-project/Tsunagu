@@ -259,10 +259,17 @@ func (s *Scanner) ingestKind(ctx context.Context, kindDir, kindSegment, ct strin
 }
 
 func (w chapterWriter) upsertChapterRow(ctx context.Context, chapName string, idx int) (sqlcgen.Chapter, bool, error) {
-	return w.upsertChapterRowNamed(ctx, chapName, chapName, idx)
+	return w.upsertChapterRowNamed(ctx, chapName, chapName, numberFromName(chapName, idx), idx)
 }
 
-func (w chapterWriter) upsertChapterRowNamed(ctx context.Context, key, title string, idx int) (sqlcgen.Chapter, bool, error) {
+func numberFromName(name string, idx int) float64 {
+	if n := parseLeadingNumber(name); n >= 0 {
+		return n
+	}
+	return float64(idx + 1)
+}
+
+func (w chapterWriter) upsertChapterRowNamed(ctx context.Context, key, title string, num float64, idx int) (sqlcgen.Chapter, bool, error) {
 	chExternalID := w.externalID + "/" + key
 	_, getErr := w.q.GetChapterBySourceAndExternalID(ctx, sqlcgen.GetChapterBySourceAndExternalIDParams{
 		SourceID:   w.sourceID,
@@ -270,10 +277,6 @@ func (w chapterWriter) upsertChapterRowNamed(ctx context.Context, key, title str
 	})
 	created := getErr == sql.ErrNoRows
 
-	num := parseLeadingNumber(key)
-	if num < 0 {
-		num = float64(idx + 1)
-	}
 	ch, err := w.q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
 		MediaID:     w.mediaID,
 		SourceID:    w.sourceID,
@@ -321,7 +324,8 @@ func (w chapterWriter) ingestEpubBook(ctx context.Context, epubPath string, star
 		return false, 0, err
 	}
 	for i, c := range chapters {
-		ch, chCreated, err := w.upsertChapterRowNamed(ctx, c.EntryPath, c.Title, startIdx+i)
+		// Spine order, since EPUB file names are often ids with digits in them.
+		ch, chCreated, err := w.upsertChapterRowNamed(ctx, c.EntryPath, c.Title, float64(startIdx+i+1), startIdx+i)
 		if err != nil {
 			return created, linked, err
 		}
@@ -342,7 +346,7 @@ func (w chapterWriter) ingestEpubBook(ctx context.Context, epubPath string, star
 func (w chapterWriter) ingestDocxBook(ctx context.Context, docxPath string, idx int) (created bool, linked int, err error) {
 	key := filepath.Base(docxPath)
 	title := strings.TrimSuffix(key, filepath.Ext(key))
-	ch, created, err := w.upsertChapterRowNamed(ctx, key, title, idx)
+	ch, created, err := w.upsertChapterRowNamed(ctx, key, title, numberFromName(key, idx), idx)
 	if err != nil {
 		return created, 0, err
 	}
